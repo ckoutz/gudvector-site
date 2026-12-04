@@ -7,7 +7,8 @@ import { DISPLAY_COOKIE, fetchDisplay } from "@/lib/household";
 export async function POST(request: Request) {
   // Only this site's own link page may pair a screen.
   const origin = request.headers.get("origin");
-  if (!origin || origin !== new URL(request.url).origin) {
+  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+  if (!origin || !host || URL.parse(origin)?.host !== host) {
     return Response.json({ ok: false }, { status: 403 });
   }
   let key = "";
