@@ -5,6 +5,11 @@ import { DISPLAY_COOKIE, fetchDisplay } from "@/lib/household";
 // log) into an httpOnly cookie for this screen. The key is checked with GVAS
 // first, so a mistyped or revoked link stores nothing.
 export async function POST(request: Request) {
+  // Only this site's own link page may pair a screen.
+  const origin = request.headers.get("origin");
+  if (!origin || origin !== new URL(request.url).origin) {
+    return Response.json({ ok: false }, { status: 403 });
+  }
   let key = "";
   try {
     const body = (await request.json()) as { key?: unknown };
