@@ -119,11 +119,11 @@ function ringLabel(data: DisplayData, e: Placed): string {
 
 function Rings({ colors, theme, radius, children, style }: { colors: string[]; theme: Theme; radius: number; children: ReactNode; style?: CSSProperties }) {
   if (colors.length === 0) {
-    return <div style={{ border: `1.5px solid ${theme.line}`, borderRadius: radius, height: "100%", ...style }}>{children}</div>;
+    return <div style={{ border: `1.5px solid ${theme.line}`, borderRadius: radius, height: "100%", minWidth: 0, ...style }}>{children}</div>;
   }
   return colors.reduceRight<ReactNode>(
     (inner, color, i) => (
-      <div style={{ border: `${colors.length > 2 ? 2 : 2.5}px solid ${color}`, borderRadius: radius + (colors.length - 1 - i) * 3, padding: i === colors.length - 1 ? 0 : 1, height: "100%", ...(i === colors.length - 1 ? style : {}) }}>
+      <div style={{ border: `${colors.length > 2 ? 2 : 2.5}px solid ${color}`, borderRadius: radius + (colors.length - 1 - i) * 3, padding: i === colors.length - 1 ? 0 : 1, height: "100%", minWidth: 0, ...(i === colors.length - 1 ? style : {}) }}>
         {inner}
       </div>
     ),
@@ -267,8 +267,8 @@ export function Counter({ sample }: { sample: boolean }) {
 
   return (
     <div ref={own} className="fixed inset-0 z-[60] overflow-hidden" style={{ background: theme.bg, color: theme.ink }} onPointerDown={touch}>
-      <div className="grid h-full grid-cols-[1fr_232px] gap-4 p-4 min-[1100px]:grid-cols-[1fr_280px] min-[1100px]:gap-5 min-[1100px]:p-5" style={{ transform: `translate(${dx}px, ${dy}px)`, transition: "transform 20s linear" }}>
-        <main className="flex min-h-0 flex-col">
+      <div className="grid h-full grid-cols-[minmax(0,1fr)_232px] gap-4 p-4 min-[1100px]:grid-cols-[minmax(0,1fr)_280px] min-[1100px]:gap-5 min-[1100px]:p-5" style={{ transform: `translate(${dx}px, ${dy}px)`, transition: "transform 20s linear" }}>
+        <main className="flex min-h-0 min-w-0 flex-col">
           <header className="flex items-start justify-between">
             <div>
               <h1 className="text-[28px] font-bold leading-tight min-[1100px]:text-[34px]" style={SERIF}>
