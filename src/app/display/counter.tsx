@@ -609,7 +609,9 @@ function MomBot({ data, tz, now, theme }: { data: DisplayData | null; tz: string
   for (const e of placed.filter((x) => x.all_day && ringIndex(data, x) < 0 && onDay(x, here.day)).slice(0, 2)) {
     lines.push(`${name(e)}: ${e.title} today.`);
   }
-  const next = placed.find((e) => !e.all_day && e.startDay === here.day && e.startMin >= here.minutes);
+  const next = placed
+    .filter((e) => !e.all_day && e.startDay === here.day && e.startMin >= here.minutes)
+    .sort((a, b) => a.startMin - b.startMin)[0];
   lines.push(next ? `Next: ${next.title} at ${timeLabel(next.startMin)}.` : "Nothing else on the calendar today.");
   const tomorrow = placed.filter((e) => !e.all_day && e.startDay === shift(here.day, 1)).sort((a, b) => a.startMin - b.startMin)[0];
   if (tomorrow) lines.push(`Tomorrow: ${name(tomorrow)}'s ${tomorrow.title.toLowerCase()} at ${timeLabel(tomorrow.startMin)}.`);
