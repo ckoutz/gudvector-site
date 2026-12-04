@@ -17,7 +17,8 @@ export async function GET(request: NextRequest) {
   const result = await fetchDisplay(key, start!, end!);
   if (result.ok) return Response.json(result.data, { headers: NO_STORE });
   if (result.status === "unauthorized") {
-    store.delete({ name: DISPLAY_COOKIE, path: "/display" });
+    // The cookie is left as is: deleting it here could erase a new pairing
+    // made while this request for the old key was in flight.
     return Response.json({ error: "not linked" }, { status: 401, headers: NO_STORE });
   }
   return Response.json({ error: result.status }, { status: result.status === "bad_range" ? 400 : 503, headers: NO_STORE });
