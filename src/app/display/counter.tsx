@@ -1,0 +1,615 @@
+"use client";
+
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import type { DisplayData, DisplayEvent, DisplayMember } from "@/lib/household";
+
+type View = "day" | "week" | "month";
+
+const SERIF: CSSProperties = { fontFamily: 'Georgia, "Times New Roman", serif' };
+const REFRESH_MS = 5 * 60_000;
+const IDLE_MS = 5 * 60_000;
+const STALE_MS = 15 * 60_000;
+const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+// Outer to inner ring colours (same order as the rings GVAS sends).
+const RING_DAY = ["#d0612a", "#b8456b", "#6a4bc4", "#1d6b8f", "#4b5563"];
+const RING_NIGHT = ["#f0a06a", "#e58aa8", "#a58cf0", "#6cc4dc", "#9ca3af"];
+
+// Event cards by member position: background, bar/text.
+const CARD_DAY = [["#d6e8f0", "#1d4f6b"], ["#f5dbe4", "#7a2445"], ["#f5e3c3", "#7a4d10"], ["#ebe6da", "#3d3a33"]];
+const CARD_NIGHT = [["#17323d", "#9fd3e6"], ["#3a1b27", "#f0a9c2"], ["#3a2c14", "#f0c98a"], ["#2a2924", "#ddd7c8"]];
+
+type Theme = {
+  night: boolean;
+  bg: string;
+  panel: string;
+  line: string;
+  ink: string;
+  muted: string;
+  today: string;
+  rings: string[];
+  cards: string[][];
+};
+
+const DAY_THEME: Theme = {
+  night: false, bg: "#f8f5ee", panel: "#ffffff", line: "#e7e1d4", ink: "#24211c", muted: "#6b665c",
+  today: "#fcefc0", rings: RING_DAY, cards: CARD_DAY,
+};
+const NIGHT_THEME: Theme = {
+  night: true, bg: "#15181a", panel: "#1e2224", line: "#30363a", ink: "#ece8df", muted: "#9a978f",
+  today: "#4a4220", rings: RING_NIGHT, cards: CARD_NIGHT,
+};
+
+// ---- dates (all as YYYY-MM-DD in the household's time zone) ---------------
+
+function shift(day: string, days: number): string {
+  const d = new Date(`${day}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+const dow = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay();
+const dom = (day: string) => Number(day.slice(8, 10));
+
+function local(instant: Date, tz: string): { day: string; minutes: number } {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(instant);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "00";
+  return { day: `${get("year")}-${get("month")}-${get("day")}`, minutes: Number(get("hour")) * 60 + Number(get("minute")) };
+}
+
+function clock(minutes: number): { time: string; ampm: string } {
+  const h = Math.floor(minutes / 60) % 24;
+  const m = minutes % 60;
+  return { time: `${h % 12 || 12}${m ? `:${String(m).padStart(2, "0")}` : ""}`, ampm: h < 12 ? "AM" : "PM" };
+}
+const timeLabel = (minutes: number) => {
+  const c = clock(minutes);
+  return `${c.time} ${c.ampm}`;
+};
+
+function range(view: View, anchor: string): [string, string] {
+  if (view === "day") return [anchor, shift(anchor, 1)];
+  if (view === "week") {
+    const start = shift(anchor, -dow(anchor));
+    return [start, shift(start, 7)];
+  }
+  const first = `${anchor.slice(0, 8)}01`;
+  const start = shift(first, -dow(first));
+  const nextMonth = shift(`${anchor.slice(0, 8)}28`, 7).slice(0, 8) + "01";
+  const rows = Math.ceil((dow(first) + (Date.parse(nextMonth) - Date.parse(first)) / 86_400_000) / 7);
+  return [start, shift(start, rows * 7)];
+}
+
+// ---- events ----------------------------------------------------------------
+
+type Placed = DisplayEvent & { startDay: string; endDay: string; startMin: number; endMin: number };
+
+function place(events: DisplayEvent[], tz: string): Placed[] {
+  return events.map((e) => {
+    if (e.all_day) return { ...e, startDay: e.start, endDay: e.end, startMin: 0, endMin: 0 };
+    const s = local(new Date(e.start), tz);
+    const f = local(new Date(e.end), tz);
+    return { ...e, startDay: s.day, endDay: f.day, startMin: s.minutes, endMin: f.minutes };
+  });
+}
+
+const onDay = (e: Placed, day: string) =>
+  e.all_day ? e.startDay <= day && day < e.endDay : e.startDay <= day && (day < e.endDay || (e.endDay === day && (e.startDay === day || e.endMin > 0)));
+
+function ringIndex(data: DisplayData, e: Placed): number {
+  return e.block ? data.rings.findIndex((r) => r.member_id === e.member_id && r.block === e.block) : -1;
+}
+
+function ringName(data: DisplayData, i: number): string {
+  const r = data.rings[i];
+  const who = data.members.find((m) => m.id === r.member_id)?.name ?? "";
+  return `${who} ${r.block === "working" ? "working" : "vacation"}`;
+}
+
+function ringLabel(data: DisplayData, e: Placed): string {
+  const i = ringIndex(data, e);
+  const detail = e.title.replace(/^\s*(vacation|working)\s*:?\s*/i, "").trim();
+  return detail ? `${ringName(data, i)}: ${detail}` : ringName(data, i);
+}
+
+// ---- small pieces ----------------------------------------------------------
+
+function Rings({ colors, theme, radius, children, style }: { colors: string[]; theme: Theme; radius: number; children: ReactNode; style?: CSSProperties }) {
+  if (colors.length === 0) {
+    return <div style={{ border: `1.5px solid ${theme.line}`, borderRadius: radius, height: "100%", ...style }}>{children}</div>;
+  }
+  return colors.reduceRight<ReactNode>(
+    (inner, color, i) => (
+      <div style={{ border: `${colors.length > 2 ? 2.5 : 3}px solid ${color}`, borderRadius: radius + (colors.length - 1 - i) * 3, padding: i === colors.length - 1 ? 0 : 1, height: "100%", ...(i === colors.length - 1 ? style : {}) }}>
+        {inner}
+      </div>
+    ),
+    children,
+  ) as ReactNode;
+}
+
+function memberIndex(members: DisplayMember[], id: string) {
+  return Math.max(0, members.findIndex((m) => m.id === id));
+}
+
+function Dots({ data, e, theme }: { data: DisplayData; e: Placed; theme: Theme }) {
+  const owner = data.members.find((m) => m.id === e.member_id);
+  const who = owner?.is_group ? data.members.filter((m) => !m.is_group) : owner ? [owner] : [];
+  return (
+    <div className="mt-1 flex gap-1">
+      {who.map((m) => (
+        <span key={m.id} className="h-2.5 w-2.5 rounded-full" style={{ background: theme.night ? theme.cards[memberIndex(data.members, m.id)][1] : m.color ?? theme.muted }} />
+      ))}
+    </div>
+  );
+}
+
+// ---- the screen ------------------------------------------------------------
+
+export function Counter({ sample }: { sample: boolean }) {
+  const [now, setNow] = useState(() => new Date());
+  const [tz, setTz] = useState("America/Los_Angeles");
+  const [view, setView] = useState<View>("day");
+  const [anchor, setAnchor] = useState<string | null>(null);
+  const [data, setData] = useState<DisplayData | null>(null);
+  const [upcoming, setUpcoming] = useState<DisplayData | null>(null);
+  const [okAt, setOkAt] = useState<number | null>(null);
+  const [unlinked, setUnlinked] = useState(false);
+  const [override, setOverride] = useState<{ night: boolean; auto: boolean } | null>(null);
+  const [touchedAt, setTouchedAt] = useState(0);
+  const [nudge, setNudge] = useState(0);
+
+  const here = local(now, tz);
+  const today = here.day;
+  const shown = anchor ?? today;
+  const [start, end] = range(view, shown);
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 15_000);
+    const p = setInterval(() => setNudge((n) => (n + 1) % 8), 120_000);
+    return () => {
+      clearInterval(t);
+      clearInterval(p);
+    };
+  }, []);
+
+  // Back to today's Day view after a few idle minutes.
+  useEffect(() => {
+    if (!touchedAt) return;
+    const t = setTimeout(() => {
+      setView("day");
+      setAnchor(null);
+    }, IDLE_MS);
+    return () => clearTimeout(t);
+  }, [touchedAt]);
+
+  useEffect(() => {
+    let live = true;
+    const load = async (from: string, to: string): Promise<DisplayData | null> => {
+      try {
+        const res = await fetch(`/display/data?start=${from}&end=${to}&today=${today}`, { cache: "no-store" });
+        if (res.status === 401) {
+          setUnlinked(true);
+          return null;
+        }
+        if (!res.ok) return null;
+        const body = (await res.json()) as DisplayData;
+        setTz(body.time_zone);
+        setOkAt(Date.now());
+        return body;
+      } catch {
+        return null;
+      }
+    };
+
+    const run = async () => {
+      const [main, next] = await Promise.all([load(start, end), load(today, shift(today, 8))]);
+      if (!live) return;
+      if (main) setData(main);
+      if (next) setUpcoming(next);
+    };
+    run();
+    const t = setInterval(run, REFRESH_MS);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, [start, end, today]);
+
+  const autoNight = here.minutes >= 21 * 60 || here.minutes < 6 * 60;
+  const night = override && override.auto === autoNight ? override.night : autoNight;
+  const theme = night ? NIGHT_THEME : DAY_THEME;
+
+  const placed = useMemo(() => (data ? place(data.events, tz) : []), [data, tz]);
+  const offsets = [[0, 0], [2, 1], [3, -1], [1, -3], [-1, -2], [-3, 0], [-2, 2], [0, 3]];
+  const [dx, dy] = offsets[nudge];
+
+  if (unlinked) {
+    return (
+      <div className="fixed inset-0 z-[60] flex items-center justify-center p-8 text-center text-xl" style={{ background: theme.bg, color: theme.ink }}>
+        This screen&apos;s link was turned off. Make a new display link in setup and open it here.
+      </div>
+    );
+  }
+
+  const offline = !okAt || now.getTime() - okAt > STALE_MS;
+  const notes: string[] = [];
+  if (sample) notes.push("Sample events. Nothing here is connected to a real calendar.");
+  if (data?.needs_reconnect) notes.push("Google sign-in needs redoing in setup.");
+  else if (offline && data) notes.push("Can't reach the calendar right now; showing the last copy.");
+  else if (data?.stale) notes.push("Calendar copy is behind; it will catch up shortly.");
+  notes.push('Titles that make rings: "Vacation: Tahoe", "Working".');
+
+  const touch = () => setTouchedAt((n) => n + 1);
+  const step = (n: number) => {
+    touch();
+    const unit = view === "day" ? n : view === "week" ? n * 7 : 0;
+    if (view === "month") {
+      const d = new Date(`${shown.slice(0, 8)}01T12:00:00Z`);
+      d.setUTCMonth(d.getUTCMonth() + n);
+      setAnchor(d.toISOString().slice(0, 10));
+    } else setAnchor(shift(shown, unit));
+  };
+
+  const people = data ? data.members.filter((m) => !m.is_group) : [];
+  const c = clock(here.minutes);
+  const heading = new Date(`${today}T12:00:00Z`);
+
+  return (
+    <div className="fixed inset-0 z-[60] overflow-hidden" style={{ background: theme.bg, color: theme.ink }} onPointerDown={touch}>
+      <div className="grid h-full grid-cols-[1fr_300px] gap-5 p-5" style={{ transform: `translate(${dx}px, ${dy}px)`, transition: "transform 20s linear" }}>
+        <main className="flex min-h-0 flex-col">
+          <header className="flex items-start justify-between">
+            <div>
+              <h1 className="text-[34px] font-bold leading-tight" style={SERIF}>
+                {DOW[heading.getUTCDay()] === "Sun" ? "Sunday" : heading.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" })}, {MONTHS[heading.getUTCMonth()]} {heading.getUTCDate()}
+              </h1>
+              <p className="text-[17px]" style={{ color: theme.muted }}>
+                {people.length ? people.map((m) => m.name).join(", ").replace(/, ([^,]*)$/, " and $1") : " "}
+              </p>
+            </div>
+            <div className="text-right" style={SERIF}>
+              <span className="text-[46px] font-bold leading-none">{c.time.includes(":") ? c.time : `${c.time}:00`}</span>
+              <span className="ml-1 text-[18px] font-bold">{c.ampm}</span>
+            </div>
+          </header>
+
+          <div className="mt-3 flex items-center gap-3">
+            <div className="flex rounded-xl p-1" style={{ background: theme.night ? "#262b2e" : "#ebe6da" }}>
+              {(["day", "week", "month"] as View[]).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => {
+                    touch();
+                    setView(v);
+                    setAnchor(null);
+                  }}
+                  className="rounded-lg px-5 py-2.5 text-[17px] font-medium"
+                  style={view === v ? { background: theme.night ? "#ece8df" : "#2f6b3a", color: theme.night ? "#15181a" : "#fff" } : {}}
+                >
+                  {v === "day" ? "Day by person" : v === "week" ? "Week" : "Month"}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                touch();
+                setOverride({ night: !night, auto: autoNight });
+              }}
+              className="rounded-xl border px-4 py-2.5 text-[16px]"
+              style={{ borderColor: theme.line, background: night ? "#ece8df" : theme.panel, color: night ? "#15181a" : theme.ink }}
+            >
+              {night ? "Day mode" : "Night mode"}
+            </button>
+          </div>
+          <p className="mt-2 text-[13px]" style={{ color: theme.muted }}>
+            {notes.join(" ")}
+          </p>
+
+          <section className="mt-3 flex min-h-0 flex-1 flex-col">
+            {!data ? (
+              <div className="flex flex-1 items-center justify-center text-xl" style={{ color: theme.muted }}>
+                Loading the calendar…
+              </div>
+            ) : view === "day" ? (
+              <DayView data={data} placed={placed} day={shown} theme={theme} nowMin={shown === today ? here.minutes : null} />
+            ) : (
+              <>
+                <div className="mb-2 flex items-center justify-between">
+                  <h2 className="text-[26px] font-bold" style={SERIF}>
+                    {view === "month" ? `${MONTHS[Number(shown.slice(5, 7)) - 1]} ${shown.slice(0, 4)}` : `Week of ${MONTHS[Number(start.slice(5, 7)) - 1]} ${dom(start)}`}
+                  </h2>
+                  <div className="flex gap-2">
+                    {[["Back", -1], ["Today", 0], ["Next", 1]].map(([label, n]) => (
+                      <button
+                        key={label}
+                        type="button"
+                        onClick={() => (n === 0 ? (touch(), setAnchor(null)) : step(n as number))}
+                        className="rounded-xl border px-4 py-2 text-[16px]"
+                        style={{ borderColor: theme.line, background: theme.panel }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <Legend data={data} theme={theme} />
+                {view === "week" ? (
+                  <WeekView data={data} placed={placed} start={start} today={today} theme={theme} />
+                ) : (
+                  <MonthView data={data} placed={placed} start={start} end={end} month={shown.slice(0, 7)} today={today} theme={theme} />
+                )}
+              </>
+            )}
+          </section>
+        </main>
+
+        <aside className="flex min-h-0 flex-col gap-4">
+          <Upcoming data={upcoming} tz={tz} now={now} theme={theme} />
+          <MomBot data={upcoming} tz={tz} now={now} theme={theme} />
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function Legend({ data, theme }: { data: DisplayData; theme: Theme }) {
+  return (
+    <div className="mb-2 flex flex-wrap gap-4 text-[13px]" style={{ color: theme.muted }}>
+      {[...data.rings].reverse().map((r) => {
+        const i = data.rings.indexOf(r);
+        return (
+          <span key={`${r.member_id}-${r.block}`} className="flex items-center gap-1.5">
+            <span className="h-3 w-3 rounded-[3px]" style={{ border: `2.5px solid ${theme.rings[i]}` }} />
+            {ringName(data, i)}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+function ringsOn(data: DisplayData, placed: Placed[], day: string, short = false) {
+  const hits = placed.filter((e) => e.all_day && ringIndex(data, e) >= 0 && onDay(e, day));
+  const order = [...new Set(hits.map((e) => ringIndex(data, e)))].sort((a, b) => a - b);
+  const labels = hits
+    .filter((e) => e.startDay === day || dow(day) === 0)
+    .sort((a, b) => ringIndex(data, b) - ringIndex(data, a))
+    .map((e) => ({
+      id: e.id,
+      text: short ? ringName(data, ringIndex(data, e)) : ringLabel(data, e),
+      i: ringIndex(data, e),
+    }));
+  return { order, labels };
+}
+
+function Card({ data, e, theme, compact }: { data: DisplayData; e: Placed; theme: Theme; compact?: boolean }) {
+  const [bg, fg] = theme.cards[Math.min(memberIndex(data.members, e.member_id), theme.cards.length - 1)];
+  return (
+    <div className="rounded-md px-2 py-1.5" style={{ background: bg, borderLeft: `4px solid ${fg}`, color: theme.night ? fg : theme.ink }}>
+      {!e.all_day && <div className="text-[12px] font-medium" style={{ color: fg }}>{timeLabel(e.startMin)}</div>}
+      <div className={`font-semibold leading-tight ${compact ? "text-[14px]" : "text-[15px]"}`}>{e.title}</div>
+      <Dots data={data} e={e} theme={theme} />
+    </div>
+  );
+}
+
+function DayView({ data, placed, day, theme, nowMin }: { data: DisplayData; placed: Placed[]; day: string; theme: Theme; nowMin: number | null }) {
+  const people = data.members.filter((m) => !m.is_group);
+  const groups = new Set(data.members.filter((m) => m.is_group).map((m) => m.id));
+  const todays = placed.filter((e) => onDay(e, day));
+  const timed = todays.filter((e) => !e.all_day);
+  const first = Math.min(7 * 60, ...timed.map((e) => (e.startDay === day ? e.startMin : 0)));
+  const last = Math.max(21 * 60, ...timed.map((e) => (e.endDay === day ? e.endMin : 24 * 60)));
+  const from = Math.floor(first / 60) * 60;
+  const to = Math.min(24 * 60, Math.ceil(last / 60) * 60);
+  const span = to - from;
+  const pct = (m: number) => `${((Math.min(Math.max(m, from), to) - from) / span) * 100}%`;
+  const hours = Array.from({ length: span / 60 }, (_, i) => from + i * 60);
+  return (
+    <div className="flex min-h-0 flex-1 flex-col rounded-2xl border p-4" style={{ background: theme.panel, borderColor: theme.line }}>
+      <div className="grid gap-3" style={{ gridTemplateColumns: `56px repeat(${people.length}, 1fr)` }}>
+        <div />
+        {people.map((p, i) => {
+          const mine = todays.filter((e) => e.member_id === p.id || groups.has(e.member_id));
+          const strip = mine.filter((e) => e.all_day && (e.member_id === p.id || e.block === "vacation"));
+          return (
+            <div key={p.id}>
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-10 w-10 items-center justify-center rounded-full text-[18px] font-semibold text-white" style={{ background: p.color ?? theme.cards[i][1] }}>
+                  {p.name.slice(0, 1)}
+                </span>
+                <div>
+                  <div className="text-[19px] font-semibold leading-tight">{p.name}</div>
+                  <div className="text-[13px]" style={{ color: theme.muted }}>{mine.filter((e) => !e.all_day).length} today</div>
+                </div>
+              </div>
+              <div className="mt-2 flex min-h-[26px] flex-col gap-1">
+                {strip.map((e) => {
+                  const r = ringIndex(data, e);
+                  return (
+                    <div key={e.id} className="truncate rounded-md px-2 py-0.5 text-[13px] font-medium" style={r >= 0 ? { border: `2.5px solid ${theme.rings[r]}`, color: theme.rings[r] } : { background: theme.night ? "#2a2924" : "#ebe6da" }}>
+                      {r >= 0 ? ringLabel(data, e) : e.title}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="relative mt-2 min-h-0 flex-1">
+        {hours.map((h) => (
+          <div key={h} className="absolute left-0 right-0 flex items-start" style={{ top: pct(h) }}>
+            <span className="w-[56px] -translate-y-2 text-[12px]" style={{ color: theme.muted }}>{timeLabel(h)}</span>
+            <span className="flex-1 border-t" style={{ borderColor: theme.line }} />
+          </div>
+        ))}
+        {nowMin !== null && nowMin >= from && nowMin <= to && (
+          <div className="absolute left-[56px] right-0 z-10 border-t-2" style={{ top: pct(nowMin), borderColor: "#e0483e" }} />
+        )}
+        <div className="absolute inset-0 left-[68px] grid gap-3" style={{ gridTemplateColumns: `repeat(${people.length}, 1fr)` }}>
+          {people.map((p) => (
+            <div key={p.id} className="relative">
+              {timed
+                .filter((e) => e.member_id === p.id || groups.has(e.member_id))
+                .map((e) => {
+                  const s = e.startDay === day ? e.startMin : 0;
+                  const f = e.endDay === day ? e.endMin : 24 * 60;
+                  const [bg, fg] = theme.cards[Math.min(memberIndex(data.members, e.member_id), theme.cards.length - 1)];
+                  return (
+                    <div key={e.id} className="absolute left-0 right-0 overflow-hidden rounded-md px-2 py-1" style={{ top: pct(s), height: `max(26px, calc(${pct(f)} - ${pct(s)} - 2px))`, background: bg, borderLeft: `4px solid ${fg}` }}>
+                      <div className="truncate text-[14px] font-semibold" style={{ color: theme.night ? fg : theme.ink }}>
+                        {e.title}
+                        <span className="ml-2 text-[12px] font-normal" style={{ color: fg }}>
+                          {timeLabel(s)} to {timeLabel(f)}
+                        </span>
+                      </div>
+                      
+                    </div>
+                  );
+                })}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function WeekView({ data, placed, start, today, theme }: { data: DisplayData; placed: Placed[]; start: string; today: string; theme: Theme }) {
+  const days = Array.from({ length: 7 }, (_, i) => shift(start, i));
+  return (
+    <div className="grid min-h-0 flex-1 grid-cols-7 gap-2">
+      {days.map((day) => {
+        const { order, labels } = ringsOn(data, placed, day);
+        const items = placed
+          .filter((e) => onDay(e, day) && ringIndex(data, e) < 0)
+          .sort((a, b) => Number(b.all_day) - Number(a.all_day) || a.startMin - b.startMin);
+        return (
+          <Rings key={day} colors={order.map((i) => theme.rings[i])} theme={theme} radius={14} style={{ background: day === today ? theme.today : theme.panel, overflow: "hidden" }}>
+            <div className="flex h-full flex-col gap-1.5 p-2">
+              <div>
+                <div className="text-[14px]" style={{ color: theme.muted }}>{DOW[dow(day)]}</div>
+                <div className="text-[26px] font-bold leading-none" style={SERIF}>{dom(day)}</div>
+              </div>
+              {labels.map((l) => (
+                <div key={l.id} className="text-[12px] font-semibold leading-tight" style={{ color: theme.rings[l.i] }}>{l.text}</div>
+              ))}
+              <div className="flex min-h-0 flex-col gap-1.5 overflow-hidden">
+                {items.map((e) => <Card key={e.id} data={data} e={e} theme={theme} compact />)}
+              </div>
+            </div>
+          </Rings>
+        );
+      })}
+    </div>
+  );
+}
+
+function MonthView({ data, placed, start, end, month, today, theme }: { data: DisplayData; placed: Placed[]; start: string; end: string; month: string; today: string; theme: Theme }) {
+  const days: string[] = [];
+  for (let d = start; d < end; d = shift(d, 1)) days.push(d);
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="grid grid-cols-7 gap-1.5 pb-1 text-center text-[13px]" style={{ color: theme.muted }}>
+        {DOW.map((d) => <div key={d}>{d}</div>)}
+      </div>
+      <div className="grid min-h-0 flex-1 grid-cols-7 gap-1.5" style={{ gridTemplateRows: `repeat(${days.length / 7}, 1fr)` }}>
+        {days.map((day) => {
+          const { order, labels } = ringsOn(data, placed, day, true);
+          const items = placed.filter((e) => onDay(e, day) && ringIndex(data, e) < 0).sort((a, b) => Number(b.all_day) - Number(a.all_day) || a.startMin - b.startMin);
+          const inMonth = day.startsWith(month);
+          return (
+            <Rings key={day} colors={order.map((i) => theme.rings[i])} theme={theme} radius={10} style={{ background: day === today ? theme.today : inMonth ? theme.panel : "transparent", overflow: "hidden", opacity: inMonth ? 1 : 0.55 }}>
+              <div className="flex h-full flex-col gap-0.5 p-1.5">
+                <div className="text-[14px] font-bold">{dom(day)}</div>
+                {labels.map((l) => (
+                  <div key={l.id} className="truncate text-[11px] font-semibold" style={{ color: theme.rings[l.i] }}>{l.text}</div>
+                ))}
+                {items.slice(0, 3).map((e) => {
+                  const [bg, fg] = theme.cards[Math.min(memberIndex(data.members, e.member_id), theme.cards.length - 1)];
+                  return (
+                    <div key={e.id} className="truncate rounded px-1 text-[11px]" style={{ background: bg, borderLeft: `3px solid ${fg}`, color: theme.night ? fg : theme.ink }}>
+                      {e.title}{e.all_day ? "" : ` ${timeLabel(e.startMin)}`}
+                    </div>
+                  );
+                })}
+                {items.length > 3 && <div className="text-[11px]" style={{ color: theme.muted }}>+{items.length - 3} more</div>}
+              </div>
+            </Rings>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function soon(data: DisplayData | null, tz: string, now: Date) {
+  if (!data) return [];
+  return place(data.events, tz)
+    .filter((e) => (e.all_day ? ringIndex(data, e) < 0 && e.endDay > local(now, tz).day : new Date(e.end) > now))
+    .sort((a, b) => (a.startDay + String(a.startMin).padStart(4, "0")).localeCompare(b.startDay + String(b.startMin).padStart(4, "0")));
+}
+
+function whenLabel(e: Placed, today: string) {
+  const d = new Date(`${e.startDay}T12:00:00Z`);
+  const day = e.startDay <= today ? "Today" : e.startDay === shift(today, 1) ? "Tomorrow" : `${DOW[d.getUTCDay()]} ${MONTHS[d.getUTCMonth()].slice(0, 3)} ${d.getUTCDate()}`;
+  return e.all_day ? day : `${day}, ${timeLabel(e.startMin)}`;
+}
+
+function Upcoming({ data, tz, now, theme }: { data: DisplayData | null; tz: string; now: Date; theme: Theme }) {
+  const today = local(now, tz).day;
+  const items = soon(data, tz, now).slice(0, 6);
+  return (
+    <div className="rounded-2xl border p-4" style={{ background: theme.panel, borderColor: theme.line }}>
+      <h2 className="text-[22px] font-bold" style={SERIF}>Coming up</h2>
+      <div className="mt-3 flex flex-col gap-2">
+        {data && items.length === 0 && <p style={{ color: theme.muted }}>Nothing on the calendar this week.</p>}
+        {data &&
+          items.map((e) => {
+            const who = data.members.find((m) => m.id === e.member_id);
+            const [bg, fg] = theme.cards[Math.min(memberIndex(data.members, e.member_id), theme.cards.length - 1)];
+            return (
+              <div key={e.id} className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2" style={{ borderColor: theme.line }}>
+                <div className="min-w-0">
+                  <div className="truncate text-[16px] font-medium">{e.title}</div>
+                  <div className="text-[13px]" style={{ color: theme.muted }}>{whenLabel(e, today)}</div>
+                </div>
+                <span className="shrink-0 rounded-full px-2 py-0.5 text-[12px] font-semibold" style={{ background: bg, color: fg }}>{who?.name}</span>
+              </div>
+            );
+          })}
+      </div>
+    </div>
+  );
+}
+
+// Fixed template, not AI-written: it can only repeat what's on the calendar.
+function MomBot({ data, tz, now, theme }: { data: DisplayData | null; tz: string; now: Date; theme: Theme }) {
+  if (!data) return null;
+  const here = local(now, tz);
+  const placed = place(data.events, tz);
+  const name = (e: Placed) => data.members.find((m) => m.id === e.member_id)?.name ?? "";
+  const greeting = here.minutes < 12 * 60 ? "Good morning!" : here.minutes < 17 * 60 ? "Good afternoon!" : "Good evening!";
+  const lines = [greeting];
+  const blocks = placed.filter((e) => e.all_day && ringIndex(data, e) >= 0 && onDay(e, here.day));
+  if (blocks.length) lines.push(`Today: ${blocks.map((e) => ringName(data, ringIndex(data, e))).join(", ")}.`);
+  for (const e of placed.filter((x) => x.all_day && ringIndex(data, x) < 0 && onDay(x, here.day)).slice(0, 2)) {
+    lines.push(`${name(e)}: ${e.title} today.`);
+  }
+  const next = placed.find((e) => !e.all_day && e.startDay === here.day && e.startMin >= here.minutes);
+  lines.push(next ? `Next: ${next.title} at ${timeLabel(next.startMin)}.` : "Nothing else on the calendar today.");
+  const tomorrow = placed.filter((e) => !e.all_day && e.startDay === shift(here.day, 1)).sort((a, b) => a.startMin - b.startMin)[0];
+  if (tomorrow) lines.push(`Tomorrow: ${name(tomorrow)}'s ${tomorrow.title.toLowerCase()} at ${timeLabel(tomorrow.startMin)}.`);
+  return (
+    <div className="rounded-2xl p-4" style={{ background: theme.night ? "#1f2a27" : "#e4efe6" }}>
+      <div className="text-[13px] font-semibold tracking-wide" style={{ color: theme.muted }}>MOM BOT</div>
+      <p className="mt-2 text-[17px] leading-snug">{lines.join(" ")}</p>
+    </div>
+  );
+}

@@ -2,7 +2,7 @@ import type { MetadataRoute } from "next";
 import { isGudVector } from "@/lib/brand";
 import { siteConfig } from "@/lib/site-config";
 
-const disallow = ["/portal", "/portal/", "/api/", "/q/"];
+const disallow = ["/portal", "/portal/", "/api/", "/q/", "/display"];
 
 const searchAndRetrievalBots = [
   "Googlebot",
