@@ -123,7 +123,7 @@ function Rings({ colors, theme, radius, children, style }: { colors: string[]; t
   }
   return colors.reduceRight<ReactNode>(
     (inner, color, i) => (
-      <div style={{ border: `${colors.length > 2 ? 2.5 : 3}px solid ${color}`, borderRadius: radius + (colors.length - 1 - i) * 3, padding: i === colors.length - 1 ? 0 : 1, height: "100%", ...(i === colors.length - 1 ? style : {}) }}>
+      <div style={{ border: `${colors.length > 2 ? 2 : 2.5}px solid ${color}`, borderRadius: radius + (colors.length - 1 - i) * 3, padding: i === colors.length - 1 ? 0 : 1, height: "100%", ...(i === colors.length - 1 ? style : {}) }}>
         {inner}
       </div>
     ),
@@ -267,19 +267,19 @@ export function Counter({ sample }: { sample: boolean }) {
 
   return (
     <div ref={own} className="fixed inset-0 z-[60] overflow-hidden" style={{ background: theme.bg, color: theme.ink }} onPointerDown={touch}>
-      <div className="grid h-full grid-cols-[1fr_300px] gap-5 p-5" style={{ transform: `translate(${dx}px, ${dy}px)`, transition: "transform 20s linear" }}>
+      <div className="grid h-full grid-cols-[1fr_232px] gap-4 p-4 min-[1100px]:grid-cols-[1fr_280px] min-[1100px]:gap-5 min-[1100px]:p-5" style={{ transform: `translate(${dx}px, ${dy}px)`, transition: "transform 20s linear" }}>
         <main className="flex min-h-0 flex-col">
           <header className="flex items-start justify-between">
             <div>
-              <h1 className="text-[34px] font-bold leading-tight" style={SERIF}>
+              <h1 className="text-[28px] font-bold leading-tight min-[1100px]:text-[34px]" style={SERIF}>
                 {DOW[heading.getUTCDay()] === "Sun" ? "Sunday" : heading.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" })}, {MONTHS[heading.getUTCMonth()]} {heading.getUTCDate()}
               </h1>
-              <p className="text-[17px]" style={{ color: theme.muted }}>
+              <p className="text-[15px] min-[1100px]:text-[17px]" style={{ color: theme.muted }}>
                 {people.length ? people.map((m) => m.name).join(", ").replace(/, ([^,]*)$/, " and $1") : " "}
               </p>
             </div>
             <div className="text-right" style={SERIF}>
-              <span className="text-[46px] font-bold leading-none">{c.time.includes(":") ? c.time : `${c.time}:00`}</span>
+              <span className="text-[40px] font-bold leading-none min-[1100px]:text-[46px]">{c.time.includes(":") ? c.time : `${c.time}:00`}</span>
               <span className="ml-1 text-[18px] font-bold">{c.ampm}</span>
             </div>
           </header>
@@ -295,7 +295,7 @@ export function Counter({ sample }: { sample: boolean }) {
                     setView(v);
                     setAnchor(null);
                   }}
-                  className="rounded-lg px-5 py-2.5 text-[17px] font-medium"
+                  className="rounded-lg px-4 py-2 text-[16px] font-medium min-[1100px]:px-5 min-[1100px]:py-2.5 min-[1100px]:text-[17px]"
                   style={view === v ? { background: theme.night ? "#ece8df" : "#2f6b3a", color: theme.night ? "#15181a" : "#fff" } : {}}
                 >
                   {v === "day" ? "Day by person" : v === "week" ? "Week" : "Month"}
@@ -308,13 +308,13 @@ export function Counter({ sample }: { sample: boolean }) {
                 touch();
                 setOverride({ night: !night, period });
               }}
-              className="rounded-xl border px-4 py-2.5 text-[16px]"
+              className="rounded-xl border px-4 py-2 text-[16px] min-[1100px]:py-2.5"
               style={{ borderColor: theme.line, background: night ? "#ece8df" : theme.panel, color: night ? "#15181a" : theme.ink }}
             >
               {night ? "Day mode" : "Night mode"}
             </button>
           </div>
-          <p className="mt-2 text-[13px]" style={{ color: theme.muted }}>
+          <p className="mt-2 text-[12px] min-[1100px]:text-[13px]" style={{ color: theme.muted }}>
             {notes.join(" ")}
           </p>
 
@@ -327,17 +327,18 @@ export function Counter({ sample }: { sample: boolean }) {
               <DayView data={data} placed={placed} day={shown} theme={theme} nowMin={shown === today ? here.minutes : null} />
             ) : (
               <>
-                <div className="mb-2 flex items-center justify-between">
-                  <h2 className="text-[26px] font-bold" style={SERIF}>
+                <div className="mb-2 flex items-center justify-between gap-3">
+                  <h2 className="text-[22px] font-bold min-[1100px]:text-[26px]" style={SERIF}>
                     {view === "month" ? `${MONTHS[Number(shown.slice(5, 7)) - 1]} ${shown.slice(0, 4)}` : `Week of ${MONTHS[Number(start.slice(5, 7)) - 1]} ${dom(start)}`}
                   </h2>
+                  <Legend data={data} theme={theme} />
                   <div className="flex gap-2">
                     {[["Back", -1], ["Today", 0], ["Next", 1]].map(([label, n]) => (
                       <button
                         key={label}
                         type="button"
                         onClick={() => (n === 0 ? (touch(), setAnchor(null)) : step(n as number))}
-                        className="rounded-xl border px-4 py-2 text-[16px]"
+                        className="rounded-xl border px-3.5 py-1.5 text-[15px] min-[1100px]:px-4 min-[1100px]:py-2 min-[1100px]:text-[16px]"
                         style={{ borderColor: theme.line, background: theme.panel }}
                       >
                         {label}
@@ -345,7 +346,6 @@ export function Counter({ sample }: { sample: boolean }) {
                     ))}
                   </div>
                 </div>
-                <Legend data={data} theme={theme} />
                 {view === "week" ? (
                   <WeekView data={data} placed={placed} start={start} today={today} theme={theme} />
                 ) : (
@@ -367,7 +367,7 @@ export function Counter({ sample }: { sample: boolean }) {
 
 function Legend({ data, theme }: { data: DisplayData; theme: Theme }) {
   return (
-    <div className="mb-2 flex flex-wrap gap-4 text-[13px]" style={{ color: theme.muted }}>
+    <div className="flex flex-1 flex-wrap justify-center gap-x-3 gap-y-0.5 text-[12px] min-[1100px]:gap-x-4 min-[1100px]:text-[13px]" style={{ color: theme.muted }}>
       {[...data.rings].reverse().map((r) => {
         const i = data.rings.indexOf(r);
         return (
@@ -499,7 +499,7 @@ function DayView({ data, placed, day, theme, nowMin }: { data: DisplayData; plac
                   const [bg, fg] = theme.cards[Math.min(memberIndex(data.members, e.member_id), theme.cards.length - 1)];
                   return (
                     <div key={e.id} className="absolute overflow-hidden rounded-md px-2 py-1" style={{ left: `calc(${(lane / of) * 100}% + ${lane ? 2 : 0}px)`, width: `calc(${100 / of}% - ${of > 1 ? 2 : 0}px)`, top: pct(s), height: `max(26px, calc(${pct(f)} - ${pct(s)} - 2px))`, background: bg, borderLeft: `4px solid ${fg}` }}>
-                      <div className="truncate text-[14px] font-semibold" style={{ color: theme.night ? fg : theme.ink }}>
+                      <div className={of > 1 ? "line-clamp-2 text-[12px] font-semibold leading-[1.15]" : "truncate text-[14px] font-semibold"} style={{ color: theme.night ? fg : theme.ink }}>
                         {e.title}
                         <span className={`ml-2 text-[12px] font-normal ${of > 1 ? "hidden" : ""}`} style={{ color: fg }}>
                           {timeLabel(s)} to {timeLabel(f)}
@@ -566,7 +566,7 @@ function MonthView({ data, placed, start, end, month, today, theme }: { data: Di
               <div className="flex h-full flex-col gap-0.5 p-1.5">
                 <div className="text-[14px] font-bold">{dom(day)}</div>
                 {labels.map((l) => (
-                  <div key={l.id} className="truncate text-[11px] font-semibold" style={{ color: theme.rings[l.i] }}>{l.text}</div>
+                  <div key={l.id} className="line-clamp-2 text-[11px] font-semibold leading-tight" style={{ color: theme.rings[l.i] }}>{l.text}</div>
                 ))}
                 {items.slice(0, 3).map((e) => {
                   const [bg, fg] = theme.cards[Math.min(memberIndex(data.members, e.member_id), theme.cards.length - 1)];
@@ -604,7 +604,7 @@ function Upcoming({ data, tz, now, theme }: { data: DisplayData | null; tz: stri
   const items = soon(data, tz, now).slice(0, 6);
   return (
     <div className="rounded-2xl border p-4" style={{ background: theme.panel, borderColor: theme.line }}>
-      <h2 className="text-[22px] font-bold" style={SERIF}>Coming up</h2>
+      <h2 className="text-[20px] font-bold min-[1100px]:text-[22px]" style={SERIF}>Coming up</h2>
       <div className="mt-3 flex flex-col gap-2">
         {data && items.length === 0 && <p style={{ color: theme.muted }}>Nothing on the calendar this week.</p>}
         {data &&
@@ -614,7 +614,7 @@ function Upcoming({ data, tz, now, theme }: { data: DisplayData | null; tz: stri
             return (
               <div key={e.id} className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2" style={{ borderColor: theme.line }}>
                 <div className="min-w-0">
-                  <div className="truncate text-[16px] font-medium">{e.title}</div>
+                  <div className="truncate text-[15px] font-medium min-[1100px]:text-[16px]">{e.title}</div>
                   <div className="text-[13px]" style={{ color: theme.muted }}>{whenLabel(e, today)}</div>
                 </div>
                 <span className="shrink-0 rounded-full px-2 py-0.5 text-[12px] font-semibold" style={{ background: bg, color: fg }}>{who?.name}</span>
@@ -648,7 +648,7 @@ function MomBot({ data, tz, now, theme }: { data: DisplayData | null; tz: string
   return (
     <div className="rounded-2xl p-4" style={{ background: theme.night ? "#1f2a27" : "#e4efe6" }}>
       <div className="text-[13px] font-semibold tracking-wide" style={{ color: theme.muted }}>MOM BOT</div>
-      <p className="mt-2 text-[17px] leading-snug">{lines.join(" ")}</p>
+      <p className="mt-2 text-[15px] leading-snug min-[1100px]:text-[17px]">{lines.join(" ")}</p>
     </div>
   );
 }
