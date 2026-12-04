@@ -561,28 +561,28 @@ function MonthView({ data, placed, start, end, month, today, theme }: { data: Di
           const { order, labels } = ringsOn(data, placed, day, true);
           const items = placed.filter((e) => onDay(e, day) && ringIndex(data, e) < 0).sort((a, b) => Number(b.all_day) - Number(a.all_day) || a.startMin - b.startMin);
           const inMonth = day.startsWith(month);
+          // Snippets that fit under the ring labels: two at 1024 wide, three on larger iPads.
+          const small = Math.max(0, 2 - labels.length);
+          const large = Math.max(0, 3 - labels.length);
           return (
             <Rings key={day} colors={order.map((i) => theme.rings[i])} theme={theme} radius={10} style={{ background: day === today ? theme.today : inMonth ? theme.panel : "transparent", overflow: "hidden", opacity: inMonth ? 1 : 0.55 }}>
               <div className="flex h-full flex-col gap-0.5 p-1.5">
-                <div className="shrink-0 text-[14px] font-bold">{dom(day)}</div>
+                <div className="flex shrink-0 items-baseline justify-between gap-1">
+                  <span className="text-[14px] font-bold">{dom(day)}</span>
+                  {/* The count sits on the date row so it can never be pushed out of the cell. */}
+                  {items.length > small && <span className={`text-[11px] ${items.length <= large ? "min-[1100px]:hidden" : ""}`} style={{ color: theme.muted }}><span className="min-[1100px]:hidden">+{items.length - small} more</span>{items.length > large && <span className="hidden min-[1100px]:inline">+{items.length - large} more</span>}</span>}
+                </div>
                 {labels.map((l) => (
                   <div key={l.id} className="line-clamp-2 shrink-0 text-[11px] font-semibold leading-tight" style={{ color: theme.rings[l.i] }}>{l.text}</div>
                 ))}
-                {items.slice(0, 3).map((e, n) => {
+                {items.slice(0, large).map((e, n) => {
                   const [bg, fg] = theme.cards[Math.min(memberIndex(data.members, e.member_id), theme.cards.length - 1)];
                   return (
-                    <div key={e.id} className={`shrink-0 truncate rounded px-1 text-[11px] leading-[1.35] ${n === 2 ? "hidden min-[1100px]:block" : ""}`} style={{ background: bg, borderLeft: `3px solid ${fg}`, color: theme.night ? fg : theme.ink }}>
+                    <div key={e.id} className={`shrink-0 truncate rounded px-1 text-[11px] leading-[1.35] ${n >= small ? "hidden min-[1100px]:block" : ""}`} style={{ background: bg, borderLeft: `3px solid ${fg}`, color: theme.night ? fg : theme.ink }}>
                       {e.title}{e.all_day ? "" : ` ${timeLabel(e.startMin)}`}
                     </div>
                   );
                 })}
-                {/* The 1024-wide cell fits two snippets; larger screens fit three. */}
-                {items.length > 2 && (
-                  <div className={`shrink-0 text-[11px] leading-[1.35] ${items.length === 3 ? "min-[1100px]:hidden" : ""}`} style={{ color: theme.muted }}>
-                    <span className="min-[1100px]:hidden">+{items.length - 2} more</span>
-                    {items.length > 3 && <span className="hidden min-[1100px]:inline">+{items.length - 3} more</span>}
-                  </div>
-                )}
               </div>
             </Rings>
           );
