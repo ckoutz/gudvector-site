@@ -405,6 +405,32 @@ function Card({ data, e, theme, compact }: { data: DisplayData; e: Placed; theme
   );
 }
 
+// Side-by-side lanes for events that overlap in one column (each card is at
+// least 30 minutes tall on screen, so that counts as overlapping too).
+function lanes(events: { id: string; s: number; f: number }[]) {
+  const out = new Map<string, { lane: number; of: number }>();
+  const sorted = [...events].sort((a, b) => a.s - b.s || b.f - a.f);
+  let cluster: { id: string; lane: number }[] = [];
+  let ends: number[] = [];
+  let clusterEnd = -1;
+  const flush = () => {
+    for (const c of cluster) out.set(c.id, { lane: c.lane, of: ends.length });
+    cluster = [];
+    ends = [];
+  };
+  for (const e of sorted) {
+    const f = Math.max(e.f, e.s + 30);
+    if (e.s >= clusterEnd) flush();
+    let lane = ends.findIndex((end) => end <= e.s);
+    if (lane < 0) lane = ends.push(f) - 1;
+    else ends[lane] = f;
+    cluster.push({ id: e.id, lane });
+    clusterEnd = Math.max(clusterEnd, f);
+  }
+  flush();
+  return out;
+}
+
 function DayView({ data, placed, day, theme, nowMin }: { data: DisplayData; placed: Placed[]; day: string; theme: Theme; nowMin: number | null }) {
   const people = data.members.filter((m) => !m.is_group);
   const groups = new Set(data.members.filter((m) => m.is_group).map((m) => m.id));
@@ -462,14 +488,16 @@ function DayView({ data, placed, day, theme, nowMin }: { data: DisplayData; plac
         <div className="absolute inset-0 left-[68px] grid gap-3" style={{ gridTemplateColumns: `repeat(${people.length}, 1fr)` }}>
           {people.map((p) => (
             <div key={p.id} className="relative">
-              {timed
-                .filter((e) => e.member_id === p.id || groups.has(e.member_id))
-                .map((e) => {
-                  const s = e.startDay === day ? e.startMin : 0;
-                  const f = e.endDay === day ? e.endMin : 24 * 60;
+              {(() => {
+                const column = timed
+                  .filter((e) => e.member_id === p.id || groups.has(e.member_id))
+                  .map((e) => ({ e, s: e.startDay === day ? e.startMin : 0, f: e.endDay === day ? e.endMin : 24 * 60 }));
+                const placedLanes = lanes(column.map(({ e, s, f }) => ({ id: e.id, s, f })));
+                return column.map(({ e, s, f }) => {
+                  const { lane, of } = placedLanes.get(e.id) ?? { lane: 0, of: 1 };
                   const [bg, fg] = theme.cards[Math.min(memberIndex(data.members, e.member_id), theme.cards.length - 1)];
                   return (
-                    <div key={e.id} className="absolute left-0 right-0 overflow-hidden rounded-md px-2 py-1" style={{ top: pct(s), height: `max(26px, calc(${pct(f)} - ${pct(s)} - 2px))`, background: bg, borderLeft: `4px solid ${fg}` }}>
+                    <div key={e.id} className="absolute overflow-hidden rounded-md px-2 py-1" style={{ left: `calc(${(lane / of) * 100}% + ${lane ? 2 : 0}px)`, width: `calc(${100 / of}% - ${of > 1 ? 2 : 0}px)`, top: pct(s), height: `max(26px, calc(${pct(f)} - ${pct(s)} - 2px))`, background: bg, borderLeft: `4px solid ${fg}` }}>
                       <div className="truncate text-[14px] font-semibold" style={{ color: theme.night ? fg : theme.ink }}>
                         {e.title}
                         <span className="ml-2 text-[12px] font-normal" style={{ color: fg }}>
@@ -479,7 +507,8 @@ function DayView({ data, placed, day, theme, nowMin }: { data: DisplayData; plac
                       
                     </div>
                   );
-                })}
+                });
+              })()}
             </div>
           ))}
         </div>

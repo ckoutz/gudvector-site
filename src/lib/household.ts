@@ -69,7 +69,9 @@ function shift(day: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-function at(day: string, hour: number, minute = 0): string {
+function at(day: string, hours: number): string {
+  const hour = Math.floor(hours);
+  const minute = Math.round((hours - hour) * 60);
   // Sample times are Pacific; -08:00 is close enough for made-up data.
   return `${day}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:00-08:00`;
 }
@@ -97,6 +99,7 @@ export function sampleDisplay(start: string, end: string, today: string): Displa
     if (dow === 2 || dow === 4) timed(m.murphy, "Walk", day, 16, 17);
   }
   timed(m.cam, "Lunch with Sam", today, 12, 13);
+  timed(m.cam, "Work call", today, 12.5, 13.5);
   timed(m.emily, "Dentist", shift(today, 1), 16, 17);
   timed(m.murphy, "Vet visit", shift(today, 1), 10, 11);
   timed(m.cam, "Dinner with Sam", shift(week0, 14), 19, 21);
