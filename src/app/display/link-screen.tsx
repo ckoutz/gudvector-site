@@ -28,18 +28,23 @@ export type PairState = "none" | "linking" | "refused" | "offline";
 export function usePairFromLink(): PairState {
   const [state, setState] = useState<PairState>("none");
   useEffect(() => {
-    const key = new URLSearchParams(window.location.hash.slice(1)).get("key");
-    if (!key) return;
-    history.replaceState(null, "", window.location.pathname);
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setState("linking");
-    fetch("/display/session", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ key }),
-    })
-      .then((res) => (res.ok ? window.location.reload() : setState(res.status === 401 ? "refused" : "offline")))
-      .catch(() => setState("offline"));
+    const pair = () => {
+      const key = new URLSearchParams(window.location.hash.slice(1)).get("key");
+      if (!key) return;
+      history.replaceState(null, "", window.location.pathname);
+      setState("linking");
+      fetch("/display/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key }),
+      })
+        .then((res) => (res.ok ? window.location.reload() : setState(res.status === 401 ? "refused" : "offline")))
+        .catch(() => setState("offline"));
+    };
+    pair();
+    // A link opened in a tab already showing /display only changes the hash.
+    window.addEventListener("hashchange", pair);
+    return () => window.removeEventListener("hashchange", pair);
   }, []);
   return state;
 }
