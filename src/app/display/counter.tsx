@@ -158,7 +158,7 @@ export function Counter({ sample }: { sample: boolean }) {
   const [upcoming, setUpcoming] = useState<DisplayData | null>(null);
   const [okAt, setOkAt] = useState<number | null>(null);
   const [unlinked, setUnlinked] = useState(false);
-  const [override, setOverride] = useState<{ night: boolean; auto: boolean } | null>(null);
+  const [override, setOverride] = useState<{ night: boolean; period: string } | null>(null);
   const [touchedAt, setTouchedAt] = useState(0);
   const [nudge, setNudge] = useState(0);
 
@@ -221,7 +221,9 @@ export function Counter({ sample }: { sample: boolean }) {
   }, [start, end, today]);
 
   const autoNight = here.minutes >= 21 * 60 || here.minutes < 6 * 60;
-  const night = override && override.auto === autoNight ? override.night : autoNight;
+  // One period per 9 PM–6 AM night or 6 AM–9 PM day; a manual switch lasts until it ends.
+  const period = autoNight ? `${here.minutes < 6 * 60 ? shift(here.day, -1) : here.day}-night` : `${here.day}-day`;
+  const night = override && override.period === period ? override.night : autoNight;
   const theme = night ? NIGHT_THEME : DAY_THEME;
 
   const placed = useMemo(() => (data ? place(data.events, tz) : []), [data, tz]);
@@ -303,7 +305,7 @@ export function Counter({ sample }: { sample: boolean }) {
               type="button"
               onClick={() => {
                 touch();
-                setOverride({ night: !night, auto: autoNight });
+                setOverride({ night: !night, period });
               }}
               className="rounded-xl border px-4 py-2.5 text-[16px]"
               style={{ borderColor: theme.line, background: night ? "#ece8df" : theme.panel, color: night ? "#15181a" : theme.ink }}
