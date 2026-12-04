@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import type { DisplayData, DisplayEvent, DisplayMember } from "@/lib/household";
-import { usePairFromLink } from "./link-screen";
+import { useOwnScreen, usePairFromLink } from "./link-screen";
 
 type View = "day" | "week" | "month";
 
@@ -163,6 +163,7 @@ export function Counter({ sample }: { sample: boolean }) {
   const [nudge, setNudge] = useState(0);
 
   const pairing = usePairFromLink();
+  const own = useOwnScreen();
   const here = local(now, tz);
   const today = here.day;
   const shown = anchor ?? today;
@@ -232,7 +233,7 @@ export function Counter({ sample }: { sample: boolean }) {
 
   if (unlinked) {
     return (
-      <div className="fixed inset-0 z-[60] flex items-center justify-center p-8 text-center text-xl" style={{ background: theme.bg, color: theme.ink }}>
+      <div ref={own} className="fixed inset-0 z-[60] flex items-center justify-center p-8 text-center text-xl" style={{ background: theme.bg, color: theme.ink }}>
         This screen&apos;s link was turned off. Make a new display link in setup and open it here.
       </div>
     );
@@ -265,7 +266,7 @@ export function Counter({ sample }: { sample: boolean }) {
   const heading = new Date(`${today}T12:00:00Z`);
 
   return (
-    <div className="fixed inset-0 z-[60] overflow-hidden" style={{ background: theme.bg, color: theme.ink }} onPointerDown={touch}>
+    <div ref={own} className="fixed inset-0 z-[60] overflow-hidden" style={{ background: theme.bg, color: theme.ink }} onPointerDown={touch}>
       <div className="grid h-full grid-cols-[1fr_300px] gap-5 p-5" style={{ transform: `translate(${dx}px, ${dy}px)`, transition: "transform 20s linear" }}>
         <main className="flex min-h-0 flex-col">
           <header className="flex items-start justify-between">

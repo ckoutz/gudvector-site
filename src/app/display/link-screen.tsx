@@ -1,6 +1,25 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+
+// The display sits on top of the site's header, footer and chat; this makes
+// everything outside it inert so it can't be reached by keyboard or screen
+// reader either.
+export function useOwnScreen() {
+  return useCallback((node: HTMLElement | null) => {
+    if (!node) return;
+    const hidden: Element[] = [];
+    for (let el: HTMLElement | null = node; el && el !== document.body; el = el.parentElement) {
+      for (const sib of Array.from(el.parentElement?.children ?? [])) {
+        if (sib !== el && !sib.hasAttribute("inert") && !["SCRIPT", "STYLE", "LINK"].includes(sib.tagName)) {
+          sib.setAttribute("inert", "");
+          hidden.push(sib);
+        }
+      }
+    }
+    return () => hidden.forEach((el) => el.removeAttribute("inert"));
+  }, []);
+}
 
 export type PairState = "none" | "linking" | "refused" | "offline";
 
@@ -27,6 +46,7 @@ export function usePairFromLink(): PairState {
 
 export function LinkScreen() {
   const state = usePairFromLink();
+  const own = useOwnScreen();
   const text = {
     none: "This screen isn't linked yet. Open the display link from setup once on this iPad.",
     linking: "Linking this screen…",
@@ -34,7 +54,7 @@ export function LinkScreen() {
     offline: "Couldn't reach the calendar. Check the Wi-Fi and open the link again.",
   }[state];
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#f7f3ea] p-8 text-[#24211c]">
+    <div ref={own} className="fixed inset-0 z-[60] flex items-center justify-center bg-[#f7f3ea] p-8 text-[#24211c]">
       <div className="max-w-xl text-center">
         <h1 className="font-serif text-4xl">Counter calendar</h1>
         <p className="mt-4 text-xl">{text}</p>
