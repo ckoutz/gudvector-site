@@ -501,7 +501,7 @@ function DayView({ data, placed, day, theme, nowMin }: { data: DisplayData; plac
                     <div key={e.id} className="absolute overflow-hidden rounded-md px-2 py-1" style={{ left: `calc(${(lane / of) * 100}% + ${lane ? 2 : 0}px)`, width: `calc(${100 / of}% - ${of > 1 ? 2 : 0}px)`, top: pct(s), height: `max(26px, calc(${pct(f)} - ${pct(s)} - 2px))`, background: bg, borderLeft: `4px solid ${fg}` }}>
                       <div className="truncate text-[14px] font-semibold" style={{ color: theme.night ? fg : theme.ink }}>
                         {e.title}
-                        <span className="ml-2 text-[12px] font-normal" style={{ color: fg }}>
+                        <span className={`ml-2 text-[12px] font-normal ${of > 1 ? "hidden" : ""}`} style={{ color: fg }}>
                           {timeLabel(s)} to {timeLabel(f)}
                         </span>
                       </div>
