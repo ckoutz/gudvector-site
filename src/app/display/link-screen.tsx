@@ -2,8 +2,12 @@
 
 import { useEffect, useState } from "react";
 
-export function LinkScreen() {
-  const [state, setState] = useState<"none" | "linking" | "refused" | "offline">("none");
+export type PairState = "none" | "linking" | "refused" | "offline";
+
+// Reads a display link (#key=...) once, clears it from the address bar and
+// pairs this screen with it, replacing any earlier pairing.
+export function usePairFromLink(): PairState {
+  const [state, setState] = useState<PairState>("none");
   useEffect(() => {
     const key = new URLSearchParams(window.location.hash.slice(1)).get("key");
     if (!key) return;
@@ -18,6 +22,11 @@ export function LinkScreen() {
       .then((res) => (res.ok ? window.location.reload() : setState(res.status === 401 ? "refused" : "offline")))
       .catch(() => setState("offline"));
   }, []);
+  return state;
+}
+
+export function LinkScreen() {
+  const state = usePairFromLink();
   const text = {
     none: "This screen isn't linked yet. Open the display link from setup once on this iPad.",
     linking: "Linking this screen…",

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import type { DisplayData, DisplayEvent, DisplayMember } from "@/lib/household";
+import { usePairFromLink } from "./link-screen";
 
 type View = "day" | "week" | "month";
 
@@ -161,6 +162,7 @@ export function Counter({ sample }: { sample: boolean }) {
   const [touchedAt, setTouchedAt] = useState(0);
   const [nudge, setNudge] = useState(0);
 
+  const pairing = usePairFromLink();
   const here = local(now, tz);
   const today = here.day;
   const shown = anchor ?? today;
@@ -237,6 +239,9 @@ export function Counter({ sample }: { sample: boolean }) {
   const offline = !okAt || now.getTime() - okAt > STALE_MS;
   const notes: string[] = [];
   if (sample) notes.push("Sample events. Nothing here is connected to a real calendar.");
+  if (pairing === "linking") notes.push("Linking this screen to the new link…");
+  if (pairing === "refused") notes.push("That new link was turned off or mistyped; still showing the old one.");
+  if (pairing === "offline") notes.push("Couldn't check the new link; still showing the old one.");
   if (data?.needs_reconnect) notes.push("Google sign-in needs redoing in setup.");
   else if (offline && data) notes.push("Can't reach the calendar right now; showing the last copy.");
   else if (data?.stale) notes.push("Calendar copy is behind; it will catch up shortly.");
