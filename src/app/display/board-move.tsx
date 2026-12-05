@@ -63,7 +63,12 @@ export function useBoardMove(boardRef: RefObject<HTMLElement | null>, saved: Box
   // Put it down after a while untouched, or on a tap anywhere else.
   useEffect(() => {
     if (!held) return;
-    const t = setTimeout(() => setHeld(null), DROP_MS);
+    // Not while it is being dragged or resized: that redraws nothing to restart this.
+    const drop = () => {
+      if (g.current && g.current.mode !== "wait") t = setTimeout(drop, DROP_MS);
+      else setHeld(null);
+    };
+    let t = setTimeout(drop, DROP_MS);
     const away = (e: Event) => {
       if (!(e.target as Element | null)?.closest?.(`[data-move="${CSS.escape(held)}"]`)) setHeld(null);
     };
