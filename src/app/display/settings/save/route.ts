@@ -42,7 +42,9 @@ export async function POST(request: Request) {
   const action = form.get("do");
   if (action === "values") {
     const current = await fetchSettings(key);
-    const was: ScreenValues = current.ok ? current.data.values : SCREEN_DEFAULTS;
+    // Each section only sends its own fields, so without the saved ones there is nothing safe to keep.
+    if (!current.ok) return back("That didn't save. Try again.");
+    const was: ScreenValues = current.data.values;
     // Checkboxes only send when ticked, so read them only from the form that has them.
     const screen = form.has("night");
     const on = (name: string, now: boolean) => (screen ? form.get(name) === "on" : now);
