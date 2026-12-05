@@ -162,7 +162,7 @@ export function FlightPanel({
               <>
                 <p className="mb-2 text-[19px] font-bold" style={{ color: seen.airborne ? GLOW : theme.ink }}>
                   {seen.airborne ? "In the air" : "On the ground"}
-                  <span className="ml-2 text-[15px] font-normal" style={{ color: theme.muted }}>seen {ago(seen.seen_at)}</span>
+                  <span className="ml-2 text-[15px] font-normal" style={{ color: theme.muted }}>{live?.reachable === false ? "estimating · last seen" : "seen"} {ago(seen.seen_at)}</span>
                 </p>
                 {seen.airborne && seen.altitude_ft !== null && row("Height", `${seen.altitude_ft.toLocaleString("en-US")} ft`)}
                 {seen.speed_kt !== null && row("Speed", `${seen.speed_kt} kt (${Math.round(seen.speed_kt * 1.15078)} mph)`)}
@@ -193,7 +193,9 @@ export function FlightPanel({
               </>
             ) : (
               <p className="text-[17px]">
-                Not seen right now. The free tracker sees the plane once its transponder is on and a receiver is in range, usually from taxi to landing.
+                {live?.reachable === false
+                  ? "The free flight trackers can't be reached right now. Trying again every few minutes."
+                  : "Not seen right now. The free trackers see the plane once its transponder is on and a receiver is in range, usually from taxi to landing."}
               </p>
             )}
             <p className="mt-3 text-[15px]" style={{ color: theme.muted }}>
