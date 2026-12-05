@@ -7,7 +7,8 @@ export const DISPLAY_COOKIE = "gv_display";
 
 export type Block = "vacation" | "working";
 
-export type DisplayMember = { id: string; name: string; color: string | null; is_group: boolean };
+// own_calendar is false while the person's events still go on the Family calendar.
+export type DisplayMember = { id: string; name: string; color: string | null; is_group: boolean; own_calendar?: boolean };
 
 export type DisplayEvent = {
   id: string;
@@ -151,7 +152,7 @@ export async function deleteTodo(key: string, id: string): Promise<"ok" | "unaut
 }
 
 export type AddedEvent = { id: string; calendar: string; title: string; when: string; undo_until: string };
-export type NewEvent = { title: string; day: string; time: string | null; member_id: string | null };
+export type NewEvent = { title: string; day: string; time: string | null; minutes: number; member_id: string | null };
 
 // Adds a new event to a family calendar from the paired screen (never edits).
 export async function addEvent(key: string, event: NewEvent): Promise<{ ok: true; data: AddedEvent } | { ok: false; status: number; error: string }> {
@@ -325,7 +326,7 @@ export function sampleDisplay(start: string, end: string, today: string): Displa
     time_zone: "America/Los_Angeles",
     members: [
       { id: m.cam, name: "Cam", color: "#1d6b8f", is_group: false },
-      { id: m.emily, name: "Emily", color: "#b8456b", is_group: false },
+      { id: m.emily, name: "Emily", color: "#b8456b", is_group: false, own_calendar: false },
       { id: m.murphy, name: "Murphy", color: "#b7791f", is_group: false },
       { id: m.family, name: "Family", color: "#3f8f4a", is_group: true },
     ],
