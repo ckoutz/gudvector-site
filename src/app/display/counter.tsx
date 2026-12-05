@@ -819,7 +819,7 @@ function Upcoming({ data, tz, now, theme }: { data: DisplayData | null; tz: stri
             return (
               <div key={e.id} className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2" style={{ borderColor: theme.line }}>
                 <div className="min-w-0">
-                  <div className="truncate text-[15px] font-medium min-[1100px]:text-[16px]">{e.title}</div>
+                  <div className="text-[15px] font-medium leading-snug min-[1100px]:text-[16px]">{e.title}</div>
                   <div className="text-[13px]" style={{ color: theme.muted }}>{e.when}</div>
                 </div>
                 <span className="shrink-0 rounded-full px-2 py-0.5 text-[12px] font-semibold" style={{ background: bg, color: fg }}>{who?.name}</span>
