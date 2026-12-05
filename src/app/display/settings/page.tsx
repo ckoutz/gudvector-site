@@ -168,7 +168,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
               </div>
             </section>
 
-            <form method="post" action="/display/settings/save" className={box}>
+            <form method="post" action="/display/settings/save" data-leave className={box}>
               <input type="hidden" name="do" value="board_reset" />
               <h2 className={h2}>Cork board</h2>
               <p className="text-[16px] text-[#6b665c]">Moves every card and sticky back to its automatic spot and size, on every screen. Nothing is taken down.</p>
@@ -176,18 +176,19 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
             </form>
 
             {samples !== "cleared" ? (
-              <form method="post" action="/display/settings/save" className={box}>
+              <form method="post" action="/display/settings/save" data-leave className={box}>
                 <input type="hidden" name="do" value="samples" />
+                <input type="hidden" name="samples" value={samples === "off" ? "load" : "clear"} />
                 <h2 className={h2}>Samples</h2>
                 {samples === "off" ? (
                   <>
                     <p className="text-[16px] text-[#6b665c]">Adds made-up events, chores, notes and an invitation, each marked Sample, so every feature shows. They are only on this screen: nothing goes to Google, phones or Oma.</p>
-                    <button name="samples" value="load" className={`${button} mt-4`}>Load samples</button>
+                    <button className={`${button} mt-4`}>Load samples</button>
                   </>
                 ) : (
                   <>
                     <p className="text-[16px] text-[#6b665c]">Samples are showing on this screen. Clear samples takes off only the made-up items; real events, to-dos, pictures and chores stay. This button then goes away for good.</p>
-                    <button name="samples" value="clear" className={`${button} mt-4`}>Clear samples</button>
+                    <button className={`${button} mt-4`}>Clear samples</button>
                   </>
                 )}
               </form>
