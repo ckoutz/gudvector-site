@@ -11,7 +11,7 @@ export const appleMaps = (address: string) => `https://maps.apple.com/?q=${encod
 // opens it in Maps) and notes; tap outside to close. Family and allowed
 // calendars also get Edit and Delete (Delete asks first; Google keeps it in
 // its trash for 30 days).
-export function EventCard({ data, e, when, theme, onClose, onEdit, onDeleted }: { data: DisplayData; e: DisplayEvent; when: string; theme: Theme; onClose: () => void; onEdit: () => void; onDeleted: () => void }) {
+export function EventCard({ data, e, when, theme, onClose, onEdit, onDeleted }: { data: DisplayData; e: DisplayEvent; when: string; theme: Theme; onClose: () => void; onEdit?: () => void; onDeleted: () => void }) {
   const [qr, setQr] = useState<string | null>(null);
   const [step, setStep] = useState<"card" | "confirm" | "deleting">("card");
   const [error, setError] = useState<string | null>(null);
@@ -72,7 +72,7 @@ export function EventCard({ data, e, when, theme, onClose, onEdit, onDeleted }: 
               {e.editable && e.ref && (
                 <>
                   <button type="button" onClick={() => setStep("confirm")} className="rounded-full border px-5 py-3 text-[17px]" style={{ borderColor: theme.line, color: theme.night ? "#f3b48c" : "#8a3b12" }}>Delete</button>
-                  <button type="button" onClick={onEdit} className="rounded-full border px-5 py-3 text-[17px]" style={{ borderColor: theme.line }}>Edit</button>
+                  {onEdit && <button type="button" onClick={onEdit} className="rounded-full border px-5 py-3 text-[17px]" style={{ borderColor: theme.line }}>Edit</button>}
                 </>
               )}
               <button type="button" onClick={onClose} className="rounded-full px-6 py-3 text-[17px] font-semibold text-white" style={{ background: "#2f6b3a" }}>Close</button>

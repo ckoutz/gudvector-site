@@ -589,7 +589,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     if (!e.ref) return;
     const group = data?.members.find((m) => m.id === e.member_id)?.is_group;
     setAsk((a) => ({
-      day: e.startDay < today ? today : e.startDay,
+      day: e.startDay,
       who: group ? null : e.member_id,
       time: e.all_day ? undefined : hhmm(e.startMin),
       n: (a?.n ?? 0) + 1,
@@ -789,7 +789,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                   when={whenOf(tapped, tz)}
                   theme={theme}
                   onClose={closeCard}
-                  onEdit={() => editEvent(tapped)}
+                  onEdit={(tapped.all_day ? shift(tapped.start, 1) === tapped.end : tapped.startDay === tapped.endDay) ? () => editEvent(tapped) : undefined}
                   onDeleted={() => dropEvent(tapped.id)}
                 />
               )}
