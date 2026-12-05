@@ -65,7 +65,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
   const people = s?.members.filter((m) => m.does_chores !== false) ?? [];
   const whose = (id: string | null) => (id ? (s?.members.find((m) => m.id === id)?.name ?? "") : "Everyone");
   return (
-    <main className="min-h-screen bg-[#f8f5ee] p-5 text-[#24211c]" style={{ fontFamily: "system-ui, sans-serif" }}>
+    <main className="fixed inset-0 z-[60] overflow-y-auto bg-[#f8f5ee] p-5 text-[#24211c]" style={{ fontFamily: "system-ui, sans-serif" }}>
       <div className="mx-auto flex max-w-[980px] flex-col gap-4">
         <div className="flex items-center justify-between">
           <h1 className="text-[28px] font-semibold">Settings</h1>

@@ -155,6 +155,22 @@ function Dots({ data, e, theme }: { data: DisplayData; e: Placed; theme: Theme }
   );
 }
 
+function Saver({ cards, onWake }: { cards: DisplayCard[]; onWake: () => void }) {
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setI((n) => n + 1), 12_000);
+    return () => clearInterval(t);
+  }, []);
+  const card = cards[i % cards.length];
+  if (!card) return null;
+  return (
+    <button type="button" aria-label="Wake the screen" onPointerDown={onWake} className="fixed inset-0 z-[80] flex items-center justify-center bg-black">
+      {/* eslint-disable-next-line @next/next/no-img-element -- private display picture, not optimisable */}
+      <img key={card.id} src={`/display/pictures/${encodeURIComponent(card.id)}/large`} alt="" className="max-h-full max-w-full object-contain" />
+    </button>
+  );
+}
+
 // ---- the screen ------------------------------------------------------------
 
 export function Counter({ sample, initial, addFailed = false }: { sample: boolean; initial: InitialDisplay | null; addFailed?: boolean }) {
@@ -242,6 +258,16 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     }, IDLE_MS);
     return () => clearTimeout(t);
   }, [touchedAt, homeView]);
+
+  // Screen saver: the board's photos after this screen's idle minutes; a tap wakes it.
+  const photos = useMemo(() => ((upcoming ?? data)?.cards ?? []).filter((c) => c.pinned && c.has_image && (c.kind === "photo" || c.kind === "invite")), [upcoming, data]);
+  const [asleep, setAsleep] = useState(false);
+  const saverMs = prefs?.saver && photos.length ? prefs.saver_minutes * 60_000 : 0;
+  useEffect(() => {
+    if (!saverMs) return;
+    const t = setTimeout(() => setAsleep(true), saverMs);
+    return () => clearTimeout(t);
+  }, [touchedAt, saverMs]);
 
   useEffect(() => {
     let live = true;
@@ -443,6 +469,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   };
 
   const touch = () => setTouchedAt((n) => n + 1);
+
   const step = (n: number) => {
     touch();
     const unit = view === "day" ? n : view === "week" ? n * 7 : 0;
@@ -493,6 +520,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
       {/* The installed app's status bar follows the day or night background. */}
       <meta name="theme-color" content={theme.bg} />
       {night && screen?.dim !== false && <div aria-hidden className="pointer-events-none fixed inset-0 z-[70] bg-black/25" />}
+      {asleep && <Saver cards={photos} onWake={() => { setAsleep(false); touch(); }} />}
       <div className="grid h-full grid-cols-[minmax(0,1fr)_232px] gap-4 p-4 min-[1100px]:grid-cols-[minmax(0,1fr)_280px] min-[1100px]:gap-5 min-[1100px]:p-5" style={{ transform: `translate(${dx}px, ${dy}px)`, transition: "transform 20s linear" }}>
         <main className="flex min-h-0 min-w-0 flex-col">
           <header className="flex items-start justify-between">
