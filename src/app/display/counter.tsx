@@ -5,7 +5,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProper
 import { Groceries } from "./groceries";
 import { CloseX } from "./close-x";
 import { OmaVoice } from "./voice";
-import { FlightButton, FlightPanel } from "./flight";
+import { FlightButton, FlightPanel, useFlight } from "./flight";
 import { type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayEvent, type DisplayMember, type DisplayRoutine, type DisplayWeather, type WeatherIcon } from "@/lib/household";
 import { AddEvent, type Ask, type Edited } from "./add-event";
 import type { ScreenValues } from "@/lib/screen";
@@ -489,6 +489,9 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
       (e) => e.all_day && e.member_id === cam.id && onDay(e, today) && (e.block === "working" || tagOf(d, e)?.trigger === "Working"),
     );
   }, [upcoming, data, tz, today]);
+  const flightSign = (upcoming ?? data)?.flight?.callsign ?? null;
+  const flight = useFlight(flightSign, flightOpen);
+  const planeShown = camWorking || !!flightSign;
   const weather = useMemo(() => inUnits(data?.weather ?? upcoming?.weather ?? null, celsius), [data, upcoming, celsius]);
   // Stable across clock ticks, so Week and Month don't redraw every 15 seconds.
   const onOpen = useCallback((day: string, e: MouseEvent) => {
@@ -775,7 +778,18 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
       <meta name="theme-color" content={theme.bg} />
       {night && screen?.dim !== false && <div aria-hidden className="pointer-events-none fixed inset-0 z-[70] bg-black/25" />}
       {data && !preview && screen?.voice !== "off" && <OmaVoice theme={theme} onChanged={refreshNow} />}
-      {flightOpen && camWorking && <FlightPanel theme={theme} onClose={() => setFlightOpen(false)} />}
+      {flightOpen && planeShown && (
+        <FlightPanel
+          theme={theme}
+          onClose={() => setFlightOpen(false)}
+          callsign={flightSign}
+          live={flight.live}
+          onChanged={() => {
+            refreshNow();
+            void flight.reload();
+          }}
+        />
+      )}
       {data && !preview && <KitchenTimers server={data.timers ?? []} theme={theme} picking={timerPick} onClose={() => setTimerPick(false)} />}
       {asleep && idleBoard && data ? (
         <div className="fixed inset-0 z-[80] flex flex-col p-5" style={{ background: theme.bg }}>
@@ -802,7 +816,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
               </h1>
             </div>
             <div className="flex items-center gap-2">
-            {camWorking && !preview && <FlightButton theme={theme} onOpen={() => setFlightOpen(true)} />}
+            {planeShown && !preview && <FlightButton theme={theme} airborne={!!flight.live?.found && flight.live.airborne} onOpen={() => setFlightOpen(true)} />}
             {data && !preview && (
               <button
                 type="button"
