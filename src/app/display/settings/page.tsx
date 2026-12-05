@@ -6,6 +6,7 @@ import { DISPLAY_COOKIE, sampleDisplay } from "@/lib/household";
 import { fetchSettings, SCREEN_DEFAULTS, type ScreenSettings } from "@/lib/screen";
 import { local, shift } from "../shared";
 import { tagsOf } from "../status";
+import { DraftGuard } from "./draft";
 
 const built = () =>
   new Date(process.env.DISPLAY_BUILT_AT ?? 0).toLocaleString("en-US", { timeZone: "America/Los_Angeles", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -75,18 +76,19 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
       <div className="mx-auto flex max-w-[980px] flex-col gap-4">
         <div className="flex items-center justify-between">
           <h1 className="text-[28px] font-semibold">Settings</h1>
-          <a href="/display" className="flex min-h-11 items-center rounded-xl border border-[#e7e1d4] bg-white px-5 text-[16px] font-semibold">Done</a>
+          <a href="/display" data-leave className="flex min-h-11 items-center rounded-xl border border-[#e7e1d4] bg-white px-5 text-[16px] font-semibold">Done</a>
         </div>
         <p className="flex flex-wrap items-center gap-3 text-[14px] text-[#6b665c]">
           Version {process.env.DISPLAY_BUILD} · {built()}
           {/* A full page load, so the screen picks up the newest version; pairing is kept. */}
-          <a href="/display" className="flex min-h-11 items-center rounded-xl border border-[#e7e1d4] bg-white px-4 text-[15px] font-semibold text-[#24211c]">Refresh now</a>
+          <a href="/display" data-leave className="flex min-h-11 items-center rounded-xl border border-[#e7e1d4] bg-white px-4 text-[15px] font-semibold text-[#24211c]">Refresh now</a>
         </p>
         {typeof note === "string" && <p role="status" className="rounded-xl bg-[#e4efe6] px-4 py-3 text-[16px]">{note.slice(0, 120)}</p>}
         {!s && <p className="rounded-xl bg-[#f6dcc8] px-4 py-3 text-[16px]">{loaded.ok ? "" : loaded.error}</p>}
         {s && (
           <>
-            <form method="post" action="/display/settings/save" className={box}>
+            <DraftGuard />
+            <form method="post" action="/display/settings/save" data-setting className={box}>
               <input type="hidden" name="do" value="values" />
               <h2 className={h2}>This screen</h2>
               <div className="grid gap-3 min-[900px]:grid-cols-2">
@@ -128,7 +130,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
               <h2 className={h2}>Person colours</h2>
               <div className="flex flex-col gap-2">
                 {people.map((m) => (
-                  <form key={m.id} method="post" action="/display/settings/save" className="flex flex-wrap items-center gap-3">
+                  <form key={m.id} method="post" action="/display/settings/save" data-setting className="flex flex-wrap items-center gap-3">
                     <input type="hidden" name="do" value="color" />
                     <input type="hidden" name="member_id" value={m.id} />
                     <span className="w-20 text-[17px] font-semibold">{m.name}</span>
@@ -144,7 +146,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
               <p className="mb-3 text-[15px] text-[#6b665c]">An all-day event whose title starts with the event title rings that person&apos;s day and fills it with the colour. Family-calendar tags go on everyone&apos;s day. For example &quot;Vacation: Tahoe&quot; or &quot;Working&quot;.</p>
               <div className="flex flex-col gap-3">
                 {[...s.tags.map((t) => ({ t, add: false })), { t: { id: "", name: "", trigger: "", member_id: null, color: "#2f7d4f", enabled: true, away: false }, add: true }].map(({ t, add }) => (
-                  <form key={t.id || "new"} method="post" action="/display/settings/save" className="flex flex-wrap items-center gap-2 rounded-xl border border-[#ece6d8] p-3" style={{ background: add ? "#faf8f2" : `${t.color}14` }}>
+                  <form key={t.id || "new"} method="post" action="/display/settings/save" data-setting className="flex flex-wrap items-center gap-2 rounded-xl border border-[#ece6d8] p-3" style={{ background: add ? "#faf8f2" : `${t.color}14` }}>
                     <input type="hidden" name="do" value={add ? "new_tag" : "tag"} />
                     {!add && <input type="hidden" name="id" value={t.id} />}
                     <span className="h-6 w-6 rounded-md" style={{ border: `3px solid ${t.color}`, background: `${t.color}2e` }} aria-hidden />
