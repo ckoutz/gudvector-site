@@ -39,7 +39,7 @@ function later(hhmm: string, minutes: number) {
 // person and time.
 const IDLE_CLOSE_MS = 60_000;
 
-export function AddEvent({ data, today, theme, onUse, ask, onTodo, onEdited }: { data: DisplayData | null; today: string; theme: Theme; onUse: () => void; ask: Ask | null; onTodo: (memberId: string, text: string, dueOn?: string | null) => Promise<boolean>; onEdited?: (e: Edited) => void }) {
+export function AddEvent({ data, today, theme, onUse, ask, onTodo, onEdited, onChanged }: { onChanged: () => void;  data: DisplayData | null; today: string; theme: Theme; onUse: () => void; ask: Ask | null; onTodo: (memberId: string, text: string, dueOn?: string | null) => Promise<boolean>; onEdited?: (e: Edited) => void }) {
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<"event" | "todo">("event");
   const [poke, setPoke] = useState(0);
@@ -132,6 +132,7 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo, onEdited }: {
       const owner = who ?? family?.id;
       if (owner && (await onTodo(owner, title.trim(), dated && day ? day : null))) {
         setAdded({ id: "", title: title.trim(), calendar: `${person ? `${person.name}'s` : "the Family"} to-dos`, undo_until: "" } as AddedEvent);
+        onChanged();
         setOpen(false);
         reset();
       } else {
@@ -156,6 +157,7 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo, onEdited }: {
           return;
         }
         onEdited?.({ id: editing.id, ...fields });
+        onChanged();
         setAdded({ id: "", title: fields.title, calendar: "", undo_until: "", when: "" } as AddedEvent);
         setOpen(false);
         reset();
@@ -179,6 +181,7 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo, onEdited }: {
         return;
       }
       setAdded(body);
+      onChanged();
       setOpen(false);
       reset();
     } catch {
