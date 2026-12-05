@@ -196,7 +196,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   const [override] = useState<{ night: boolean; period: string } | null>(null);
   // A reload into Week, Month or the board still goes back to Day when idle.
   const takenDown = useRef(new Map<string, DisplayCard>());
-  const [touchedAt, setTouchedAt] = useState(initial?.view && initial.view !== "day" ? 1 : 0);
+  const [touchedAt, setTouchedAt] = useState(initial && initial.view !== (initial.data?.screen?.view ?? "day") ? 1 : 0);
   // A no-script add that failed comes back with ?note=add_failed; shown until the next touch.
   const [addNoteUntil] = useState(() => (addFailed ? touchedAt : -1));
   const [nudge, setNudge] = useState(0);
