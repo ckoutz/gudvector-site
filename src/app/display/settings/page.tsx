@@ -29,13 +29,16 @@ const field = "flex min-h-11 items-center gap-3 text-[16px]";
 const button = "min-h-11 rounded-xl bg-[#2f6b3a] px-5 text-[16px] font-semibold text-white";
 const select = "min-h-11 rounded-lg border border-[#d8d1c2] bg-white px-3 text-[16px]";
 
-function Choice({ name, value, options }: { name: string; value: string; options: [string, string][] }) {
+// How big each text size makes the screen (matches TEXT_ZOOM on the counter).
+const TEXT_PREVIEW: Record<string, number> = { s: 0.9, m: 1, l: 1.2 };
+
+function Choice({ name, value, options, sizes }: { name: string; value: string; options: [string, string][]; sizes?: Record<string, number> }) {
   return (
     <span className="flex flex-wrap gap-2">
       {options.map(([v, label]) => (
         <label key={v} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#d8d1c2] px-3">
           <input type="radio" name={name} value={v} defaultChecked={value === v} className="h-5 w-5" />
-          {label}
+          {sizes ? <span style={{ fontSize: `${16 * sizes[v]}px` }}>{label}</span> : label}
         </label>
       ))}
     </span>
@@ -89,7 +92,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
               <div className="grid gap-3 min-[900px]:grid-cols-2">
                 <div className={field}>Night mode <Choice name="night" value={v.night} options={[["auto", "Auto (sunset)"], ["on", "On"], ["off", "Off"]]} /></div>
                 <label className={field}><input type="checkbox" name="dim" defaultChecked={v.dim} className="h-5 w-5" /> Dim the screen at night</label>
-                <div className={field}>Text size <Choice name="text" value={v.text} options={[["s", "Small"], ["m", "Medium"], ["l", "Large"]]} /></div>
+                <div className={field}>Text size <Choice name="text" value={v.text} options={[["s", "Small"], ["m", "Medium"], ["l", "Large"]]} sizes={TEXT_PREVIEW} /></div>
                 <div className={field}>
                   Start on
                   <select name="view" defaultValue={v.view} className={select}>

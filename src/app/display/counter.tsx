@@ -67,7 +67,7 @@ const timeLabel = (minutes: number) => {
   return c.ampm ? `${c.time} ${c.ampm}` : c.time;
 };
 
-const TEXT_ZOOM = { s: 0.92, m: 1, l: 1.1 };
+const TEXT_ZOOM = { s: 0.9, m: 1, l: 1.2 };
 
 const toC = (f: number) => Math.round(((f - 32) * 5) / 9);
 function inUnits(w: DisplayWeather | null, celsius: boolean): DisplayWeather | null {
@@ -756,7 +756,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                   key={v}
                   {...go(v, focus)}
                   aria-current={view === v ? "page" : undefined}
-                  className="rounded-lg px-4 py-2 text-[16px] font-medium min-[1100px]:px-5 min-[1100px]:py-2.5 min-[1100px]:text-[17px]"
+                  className="whitespace-nowrap rounded-lg px-3 py-2 text-[16px] font-medium min-[900px]:px-4 min-[1100px]:px-5 min-[1100px]:py-2.5 min-[1100px]:text-[17px]"
                   style={view === v ? { background: theme.night ? "#ece8df" : "#2f6b3a", color: theme.night ? "#15181a" : "#fff" } : {}}
                 >
                   {v === "day" ? "Day by person" : v === "week" ? "Week" : v === "month" ? "Month" : "Cork board"}
@@ -1033,23 +1033,35 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd, onPick 
   const span = to - from;
   const pct = (m: number) => `${((Math.min(Math.max(m, from), to) - from) / span) * 100}%`;
   const hours = Array.from({ length: span / 60 }, (_, i) => from + i * 60);
+  // Large text or a long day squeezes the hour rows: then label every other hour so labels never overlap.
+  const gridRef = useRef<HTMLDivElement>(null);
+  const [rowPx, setRowPx] = useState(99);
+  useEffect(() => {
+    const el = gridRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setRowPx(el.clientHeight / (span / 60)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [span]);
+  const labelled = (h: number) => rowPx >= 18 || (h / 60) % 2 === 0;
   return (
     <div className="flex min-h-0 flex-1 flex-col rounded-2xl border p-4" style={{ background: theme.panel, borderColor: theme.line }}>
-      <div className="grid gap-3" style={{ gridTemplateColumns: `56px repeat(${people.length}, 1fr)` }}>
+      <div className="grid gap-3" style={{ gridTemplateColumns: `56px repeat(${people.length}, minmax(0, 1fr))` }}>
         <div />
         {people.map((p) => {
           const mine = todays.filter((e) => e.member_id === p.id || groups.has(e.member_id));
           const strip = mine.filter((e) => e.all_day && (e.member_id === p.id || ringIndex(data, e) >= 0));
           return (
-            <div key={p.id}>
+            <div key={p.id} className="@container min-w-0">
               <div className="flex items-center justify-between gap-1">
-              <a {...pick(p.id)} className="flex min-h-11 items-center gap-2.5">
-                <span className="flex h-10 w-10 items-center justify-center rounded-full text-[18px] font-semibold text-white" style={{ background: p.color ?? theme.cards[everyone.indexOf(p)][1] }}>
+              <a {...pick(p.id)} className="flex min-h-11 min-w-0 items-center gap-2.5">
+                {/* A narrow column (portrait, large text) keeps the name and drops the initial. */}
+                <span className="hidden h-10 w-10 shrink-0 items-center @[115px]:flex justify-center rounded-full text-[18px] font-semibold text-white" style={{ background: p.color ?? theme.cards[everyone.indexOf(p)][1] }}>
                   {p.name.slice(0, 1)}
                 </span>
-                <div>
-                  <div className="text-[19px] font-semibold leading-tight">{p.name}</div>
-                  <div className="text-[13px]" style={{ color: theme.muted }}>{mine.filter((e) => !e.all_day && e.member_id === p.id).length} today</div>
+                <div className="min-w-0">
+                  <div className="truncate text-[19px] font-semibold leading-tight">{p.name}</div>
+                  <div className="truncate text-[13px]" style={{ color: theme.muted }}>{mine.filter((e) => !e.all_day && e.member_id === p.id).length} today</div>
                 </div>
               </a>
               </div>
@@ -1087,10 +1099,10 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd, onPick 
           })}
         </div>
       )}
-      <div className="relative mt-2 min-h-0 flex-1">
+      <div ref={gridRef} className="relative mt-2 min-h-0 flex-1">
         {hours.map((h) => (
           <div key={h} className="absolute left-0 right-0 flex items-start" style={{ top: pct(h) }}>
-            <span className="w-[56px] -translate-y-2 text-[12px]" style={{ color: theme.muted }}>{timeLabel(h)}</span>
+            <span className="w-[56px] -translate-y-2 text-[12px]" style={{ color: theme.muted }}>{labelled(h) ? timeLabel(h) : ""}</span>
             <span className="flex-1 border-t" style={{ borderColor: theme.line }} />
           </div>
         ))}
@@ -1563,9 +1575,10 @@ function WeatherStrip({ weather, tz, now, theme }: { weather: DisplayWeather; tz
           </span>
         )}
       </div>
-      <div className="grid min-w-0 flex-1 grid-cols-3 gap-2 min-[1000px]:grid-cols-5">
+      {/* Readings that don't fit (narrow or large text) wrap onto a hidden second line. */}
+      <div className="flex h-5 min-w-0 flex-1 flex-wrap justify-between gap-x-3 overflow-hidden">
         {hours.map((h, i) => (
-          <div key={h.at} className={`${i >= 3 ? "hidden min-[1000px]:flex" : "flex"} min-w-0 items-center gap-1 whitespace-nowrap leading-none`}>
+          <div key={h.at} className="flex h-5 shrink-0 items-center gap-1 whitespace-nowrap leading-none">
             <span className="text-[11px]" style={{ color: theme.muted }}>{i === 0 ? "Now" : hourLabel(h.l.minutes / 60)}</span>
             <Icon kind={h.icon} day={h.l.minutes >= 7 * 60 && h.l.minutes < 17 * 60} size={18} />
             <span className="text-[14px] font-semibold">{h.temp}°</span>
