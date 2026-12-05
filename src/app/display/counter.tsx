@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
-import type { DisplayData, DisplayEvent, DisplayMember, DisplayWeather, WeatherIcon } from "@/lib/household";
+import type { DisplayChore, DisplayData, DisplayEvent, DisplayMember, DisplayWeather, WeatherIcon } from "@/lib/household";
 import { Board, type Ticks } from "./board";
 import { displayHref, dom, dow, FALLBACK_TZ, local, markScriptRuns, range, shift, SIDE_DAYS, sideRange, type InitialDisplay, type View } from "./shared";
 import { restore, useOwnScreen, usePairFromLink } from "./link-screen";
@@ -324,6 +324,44 @@ export function Counter({ sample, initial }: { sample: boolean; initial: Initial
     }
   };
 
+  const addTodo = async (memberId: string, text: string): Promise<boolean> => {
+    touch();
+    let chore: DisplayChore = { id: `local-${++seq.current}`, member_id: memberId, text, done_at: null, added_here: true };
+    if (!sample) {
+      try {
+        const res = await fetch("/display/chores", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ member_id: memberId, text }),
+          cache: "no-store",
+        });
+        if (!res.ok) return false;
+        chore = (await res.json()) as DisplayChore;
+      } catch {
+        return false;
+      }
+    }
+    setData((d) => (d ? { ...d, chores: [...(d.chores ?? []), chore] } : d));
+    return true;
+  };
+  const deleteTodo = async (id: string): Promise<boolean> => {
+    touch();
+    if (!sample) {
+      try {
+        const res = await fetch(`/display/chores/${encodeURIComponent(id)}`, { method: "DELETE", cache: "no-store" });
+        if (!res.ok && res.status !== 404) {
+          setSaveFailed(++seq.current);
+          return false;
+        }
+      } catch {
+        setSaveFailed(++seq.current);
+        return false;
+      }
+    }
+    setData((d) => (d ? { ...d, chores: (d.chores ?? []).filter((c) => c.id !== id) } : d));
+    return true;
+  };
+
   const touch = () => setTouchedAt((n) => n + 1);
   const step = (n: number) => {
     touch();
@@ -437,6 +475,8 @@ export function Counter({ sample, initial }: { sample: boolean; initial: Initial
                 chores={data.chores ?? []}
                 ticks={ticks}
                 onTick={tick}
+                onAdd={addTodo}
+                onDelete={deleteTodo}
                 saveFailed={saveFailed > 0}
                 today={today}
                 tz={tz}
