@@ -19,7 +19,7 @@ function draft(): Preview {
   for (const f of forms()) {
     const d = new FormData(f);
     const kind = d.get("do");
-    if (kind === "values") {
+    if (kind === "values" && d.has("night")) {
       p.text = str(d.get("text")) as Preview["text"];
       p.night = str(d.get("night")) as Preview["night"];
       p.dim = d.get("dim") === "on";
