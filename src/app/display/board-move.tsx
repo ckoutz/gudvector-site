@@ -236,7 +236,8 @@ export function useBoardMove(boardRef: RefObject<HTMLElement | null>, saved: Box
       const level = at ? (z >= 40 ? 41 : 20) + rank : z;
       const lift: CSSProperties = held === key ? { zIndex: 45, outline: "3px dashed #2f6b3a", outlineOffset: 4, touchAction: "none" } : { zIndex: level };
       const still: CSSProperties = { WebkitTouchCallout: "none", WebkitUserSelect: "none", userSelect: "none" };
-      if (!box) return held === key || at ? { ...still, ...lift } : still;
+      // Auto-placed items get their level too, so a pin under a pin still reads as covered.
+      if (!box) return { ...still, ...lift };
       return { ...still, position: "absolute", left: `${box[0] * 100}%`, top: `${box[1] * 100}%`, width: `${box[2] * 100}%`, height: `${box[3] * 100}%`, ...lift };
     },
   };
