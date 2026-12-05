@@ -18,8 +18,9 @@ export async function POST(request: Request) {
   const title = typeof body.title === "string" ? body.title.split(/\s+/).join(" ").trim() : "";
   const day = typeof body.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.day) ? body.day : null;
   const time = body.time === null || body.time === undefined ? null : typeof body.time === "string" && /^\d{2}:\d{2}$/.test(body.time) ? body.time : undefined;
+  const minutes = body.minutes === undefined ? 60 : Number.isInteger(body.minutes) && (body.minutes as number) >= 5 && (body.minutes as number) <= 1440 ? (body.minutes as number) : undefined;
   const member = body.member_id === null || body.member_id === undefined ? null : typeof body.member_id === "string" && body.member_id.length <= 64 ? body.member_id : undefined;
-  if (!title || title.length > 120 || !day || time === undefined || member === undefined) {
+  if (!title || title.length > 120 || !day || time === undefined || minutes === undefined || member === undefined) {
     return Response.json({ ok: false, error: "Fill in a name and a day." }, { status: 400, headers: NO_STORE });
   }
   if (gvasEnv.mock) {
@@ -31,7 +32,7 @@ export async function POST(request: Request) {
   }
   const key = (await cookies()).get(DISPLAY_COOKIE)?.value;
   if (!key) return Response.json({ ok: false }, { status: 401, headers: NO_STORE });
-  const result = await addEvent(key, { title, day, time, member_id: member });
+  const result = await addEvent(key, { title, day, time, minutes, member_id: member });
   if (result.ok) return Response.json(result.data, { status: 201, headers: NO_STORE });
   return Response.json({ ok: false, error: result.error }, { status: result.status, headers: NO_STORE });
 }
