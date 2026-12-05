@@ -43,29 +43,30 @@ function decoded(value: string): string {
 
 // The form takes a pairing code (8 letters/digits, dash and case optional), a
 // full display link or a bare key.
-async function pairFromForm(input: string): Promise<"ok" | "bad" | "offline"> {
+async function pairFromForm(input: string): Promise<{ ok: true; key: string } | { ok: false; error: "bad" | "offline" }> {
   const raw = input.trim();
   const fromLink = /[#?&]key=([^&#\s]+)/.exec(raw)?.[1];
   let key = fromLink ? decoded(fromLink) : KEY.test(raw) ? raw : null;
-  if (key === "") return "bad";
+  if (key === "") return { ok: false, error: "bad" };
   if (key === null) {
     const code = raw.replace(/[\s-]/g, "").toUpperCase();
-    if (!CODE.test(code)) return "bad";
+    if (!CODE.test(code)) return { ok: false, error: "bad" };
     const paired = await pairDisplay(code);
-    if (!paired.ok) return paired.status === "bad_code" ? "bad" : "offline";
+    if (!paired.ok) return { ok: false, error: paired.status === "bad_code" ? "bad" : "offline" };
     key = paired.token;
   } else {
     const checked = await checkKey(key);
-    if (checked !== "ok") return checked === "unauthorized" ? "bad" : "offline";
+    if (checked !== "ok") return { ok: false, error: checked === "unauthorized" ? "bad" : "offline" };
   }
   await remember(key);
-  return "ok";
+  return { ok: true, key };
 }
 
 // Turns a display link (#key=..., never sent to a server log) or a pairing
 // code into an httpOnly cookie for this screen. JSON comes from the link page's
-// script; a form post comes from the no-JS pairing form and gets a redirect.
-// Neither the key nor the code ever goes in a URL.
+// script; a form post comes from the no-JS pairing form and gets a redirect,
+// or, sent by the page's script (Accept: application/json), JSON with the key
+// so the script can keep a copy. Neither the key nor the code ever goes in a URL.
 export async function POST(request: Request) {
   const form = (request.headers.get("content-type") ?? "").startsWith("application/x-www-form-urlencoded");
   if (!sameOrigin(request)) {
@@ -78,7 +79,10 @@ export async function POST(request: Request) {
       input = typeof value === "string" ? value : "";
     } catch {}
     const result = await pairFromForm(input.slice(0, 600));
-    const to = result === "ok" ? "/display" : `/display?link=${result}`;
+    if ((request.headers.get("accept") ?? "").includes("application/json")) {
+      return Response.json(result, { headers: { "Cache-Control": "no-store" } });
+    }
+    const to = result.ok ? "/display" : `/display?link=${result.error}`;
     return new Response(null, { status: 303, headers: { Location: to, "Cache-Control": "no-store" } });
   }
   let key = "";
