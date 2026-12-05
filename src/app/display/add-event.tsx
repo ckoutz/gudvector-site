@@ -173,7 +173,7 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo }: { data: Dis
             >
               <div className="mb-3 flex gap-2">
                 <button type="button" onClick={() => setKind("event")} className="rounded-full border-2 px-4 py-2 text-[17px] font-semibold" style={pill(!todo)}>Event</button>
-                <button type="button" onClick={() => { setKind("todo"); if (who && people.every((p) => p.id !== who)) setWho(null); }} className="rounded-full border-2 px-4 py-2 text-[17px] font-semibold" style={pill(todo)}>To-do</button>
+                <button type="button" onClick={() => { setKind("todo"); if (who && data.members.find((m) => m.id === who)?.does_chores === false) setWho(null); }} className="rounded-full border-2 px-4 py-2 text-[17px] font-semibold" style={pill(todo)}>To-do</button>
               </div>
               <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} required placeholder={todo ? "What needs doing?" : "What is it?"} className="w-full rounded-xl border p-3 text-[22px]" style={field} />
               {!todo && (
