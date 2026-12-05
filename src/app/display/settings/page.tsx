@@ -130,7 +130,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
 
             <section className={box}>
               <h2 className={h2}>Status tags</h2>
-              <p className="mb-3 text-[15px] text-[#6b665c]">An all-day event whose title starts with the event title rings that person&apos;s day and fills it with the colour. Family-calendar tags go on everyone&apos;s day.</p>
+              <p className="mb-3 text-[15px] text-[#6b665c]">An all-day event whose title starts with the event title rings that person&apos;s day and fills it with the colour. Family-calendar tags go on everyone&apos;s day. For example &quot;Vacation: Tahoe&quot; or &quot;Working&quot;.</p>
               <div className="flex flex-col gap-3">
                 {[...s.tags.map((t) => ({ t, add: false })), { t: { id: "", name: "", trigger: "", member_id: null, color: "#2f7d4f", enabled: true, away: false }, add: true }].map(({ t, add }) => (
                   <form key={t.id || "new"} method="post" action="/display/settings/save" className="flex flex-wrap items-center gap-2 rounded-xl border border-[#ece6d8] p-3" style={{ background: add ? "#faf8f2" : `${t.color}14` }}>
