@@ -1,18 +1,18 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import type { DisplayChore, DisplayData, DisplayMember, DisplayPin } from "@/lib/household";
 import type { Theme } from "./counter";
 
 const SERIF: CSSProperties = { fontFamily: 'Georgia, "Times New Roman", serif' };
 const HAND: CSSProperties = { fontFamily: 'var(--font-hand), "Bradley Hand", "Marker Felt", cursive' };
-const CARDS_PER_PAGE = 2;
-// Lines per sticky; more go on the next sticky in that person's pile.
+// Lines per sticky; more go on that person's next sticky.
 const LINES = 6;
 const VANISH_MS = 650;
-// How far each sticky behind sits from the one in front (the strip you tap).
-const PILE_X = 12;
-const PILE_Y = 30;
+// The board is about this much wider than tall at 1024×768 and 1180×820.
+const BOARD_ASPECT = 1.45;
+// Stickies and cards read best a little taller than wide.
+const ITEM_ASPECT = 0.85;
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -40,6 +40,19 @@ export function liveChores(items: DisplayChore[], ticks: Ticks, today: string, t
     const d = t.id in ticks ? ticks[t.id] : t.done_at;
     return !d || dayIn(d, tz) >= today;
   });
+}
+
+// Columns and rows that give n stickies and cards the biggest cells, so
+// everything stays on the board and shrinks only as more are added.
+export function fit(n: number): { cols: number; rows: number } {
+  const count = Math.max(1, n);
+  let best = { cols: 1, rows: count, side: 0 };
+  for (let cols = 1; cols <= count; cols++) {
+    const rows = Math.ceil(count / cols);
+    const side = Math.min(BOARD_ASPECT / (cols * ITEM_ASPECT), 1 / rows);
+    if (side > best.side + 1e-9) best = { cols, rows, side };
+  }
+  return { cols: best.cols, rows: best.rows };
 }
 
 function colors(data: DisplayData, theme: Theme, memberId: string | null) {
@@ -70,10 +83,14 @@ function PinHead({ color, theme }: { color: string; theme: Theme }) {
   );
 }
 
-function Card({ data, pin, tilt, today, tz, theme }: { data: DisplayData; pin: DisplayPin; tilt: number; today: string; tz: string; theme: Theme }) {
+// Sizes follow the cell (container units), so a sticky or card reads the
+// same whether it is small on a full board or enlarged.
+const fs = (cap: number, cq: number) => `min(${cap}px, ${cq}cqmin)`;
+
+function Card({ data, pin, tilt, today, tz, theme, big }: { data: DisplayData; pin: DisplayPin; tilt: number; today: string; tz: string; theme: Theme; big: boolean }) {
   const { bg, fg, name } = colors(data, theme, pin.member_id);
   return (
-    <div className="relative min-h-0 min-w-0 pt-2" style={{ transform: `rotate(${tilt}deg)` }}>
+    <div className="pointer-events-none absolute inset-0 pt-2" style={{ transform: `rotate(${tilt}deg)` }}>
       <PinHead color={fg} theme={theme} />
       <article
         className="flex h-full flex-col overflow-hidden rounded-xl border"
@@ -90,13 +107,13 @@ function Card({ data, pin, tilt, today, tz, theme }: { data: DisplayData; pin: D
           // eslint-disable-next-line @next/next/no-img-element
           <img src={pin.image_url} alt={pin.title} className="h-[45%] w-full shrink-0 object-cover" />
         )}
-        <div className="flex min-h-0 flex-1 flex-col p-3 min-[1100px]:p-3.5">
-          <span className="self-end rounded-full px-2 py-0.5 text-[12px] font-semibold min-[1100px]:text-[13px]" style={{ background: bg, color: fg }}>{name}</span>
-          <h3 className="mt-1 line-clamp-2 text-[18px] font-bold leading-tight min-[1100px]:text-[20px]" style={SERIF}>{pin.title}</h3>
+        <div className="flex min-h-0 flex-1 flex-col" style={{ padding: fs(20, 6) }}>
+          <span className="self-end rounded-full px-2 py-0.5 font-semibold" style={{ background: bg, color: fg, fontSize: fs(18, 6.5) }}>{name}</span>
+          <h3 className={`mt-1 font-bold leading-tight ${big ? "line-clamp-3" : "line-clamp-2"}`} style={{ ...SERIF, fontSize: fs(34, 10) }}>{pin.title}</h3>
           {pin.text && (
-            <p className="mt-1 line-clamp-3 text-[14px] leading-snug min-[1100px]:text-[15px]" style={{ opacity: 0.85 }}>{pin.text}</p>
+            <p className={`mt-1 leading-snug ${big ? "line-clamp-6" : "line-clamp-3"}`} style={{ opacity: 0.85, fontSize: fs(26, 7.5) }}>{pin.text}</p>
           )}
-          <p className="mt-auto pt-1.5 text-[12px] min-[1100px]:text-[13px]" style={{ color: theme.muted }}>{metaLine(pin, today, tz)}</p>
+          <p className="mt-auto pt-1.5" style={{ color: theme.muted, fontSize: fs(19, 6.2) }}>{metaLine(pin, today, tz)}</p>
         </div>
       </article>
     </div>
@@ -105,36 +122,39 @@ function Card({ data, pin, tilt, today, tz, theme }: { data: DisplayData; pin: D
 
 // A paper sticky: lifted corners (two angled shadows behind it), a folded-up
 // bottom-right corner, and handwritten lines that can be crossed off.
-function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, depth, back, onRaise }: {
+function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, tilt, big, onClose }: {
   person: DisplayMember; slot: number; lines: DisplayChore[]; leaving: Record<string, true>; ticks: Ticks;
-  onTick: (id: string, done: boolean) => void; theme: Theme; label: string | null; depth: number; back: boolean; onRaise: () => void;
+  onTick: (id: string, done: boolean) => void; theme: Theme; label: string | null; tilt: number; big: boolean; onClose?: () => void;
 }) {
   const [paper, ink] = theme.cards[slot];
   const night = theme.night;
   const penInk = night ? ink : "#26232b";
   return (
-    <>
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 top-2" style={{ transform: `rotate(${tilt}deg)` }}>
       <span className="absolute bottom-3 left-3 h-1/5 w-2/5" style={{ transform: "rotate(-4deg) skewX(-6deg)", boxShadow: `0 16px 14px ${night ? "#000c" : "#3c281466"}` }} aria-hidden />
       <span className="absolute bottom-3 right-3 h-1/5 w-2/5" style={{ transform: "rotate(5deg) skewX(8deg)", boxShadow: `0 18px 14px ${night ? "#000d" : "#3c281473"}` }} aria-hidden />
-      {depth === 0 && <PinHead color={ink} theme={theme} />}
+      <PinHead color={ink} theme={theme} />
       <section
-        className="relative flex h-full flex-col px-5 pb-5 pt-4 min-[1100px]:px-6"
+        className="relative flex h-full flex-col"
         style={{
-          // Stickies further back in the pile sit a little in shadow.
-          background: `linear-gradient(${night ? "#00000038" : "#0000000d"}, ${night ? "#00000038" : "#0000000d"}) 0 0 / 100% ${depth > 0 ? "100%" : "0"} no-repeat, linear-gradient(174deg, ${night ? "#ffffff10" : "#ffffff59"} 0%, #ffffff00 40%, ${night ? "#00000040" : "#0000000f"} 100%), ${paper}`,
+          padding: `${fs(18, 5)} ${fs(24, 6.5)} ${fs(20, 6)}`,
+          background: `linear-gradient(174deg, ${night ? "#ffffff10" : "#ffffff59"} 0%, #ffffff00 40%, ${night ? "#00000040" : "#0000000f"} 100%), ${paper}`,
           clipPath: "polygon(0 0, 100% 0, 100% calc(100% - 34px), calc(100% - 34px) 100%, 0 100%)",
           boxShadow: `inset 0 1px 0 ${night ? "#ffffff14" : "#ffffff80"}`,
           color: penInk,
           ...HAND,
         }}
         aria-label={`${person.name}'s sticky${label ? `, ${label}` : ""}`}
-        inert={back}
       >
         <h3 className="flex items-baseline justify-between gap-2 leading-none" style={{ color: ink }}>
-          <span className="text-[38px] font-bold min-[1100px]:text-[42px]">{person.name}</span>
-          {label && <span className="text-[22px] font-semibold opacity-80">{label}</span>}
+          <span className="font-bold" style={{ fontSize: fs(56, 14) }}>{person.name}</span>
+          {label && <span className="font-semibold opacity-80" style={{ fontSize: fs(30, 8) }}>{label}</span>}
         </h3>
-        <ul className="mt-1.5 flex min-h-0 flex-1 flex-col">
+        {/* Enlarged, long wrapped lines may not all fit, so the list scrolls; its blank space still puts the sticky back. */}
+        <ul
+          className={`mt-1.5 flex min-h-0 flex-1 flex-col ${big ? "pointer-events-auto overflow-y-auto" : "overflow-hidden"}`}
+          onClick={big && onClose ? (e) => e.target === e.currentTarget && onClose() : undefined}
+        >
           {lines.map((t) => {
             const on = !!(t.id in ticks ? ticks[t.id] : t.done_at);
             const going = !!leaving[t.id];
@@ -145,14 +165,15 @@ function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, dep
                   aria-pressed={on}
                   disabled={going}
                   onClick={() => onTick(t.id, !on)}
-                  className="flex min-h-11 w-full items-start gap-3 py-1 text-left"
+                  className="pointer-events-auto relative z-10 flex w-full items-start gap-[0.4em] py-[0.12em] text-left font-semibold leading-[1.05]"
+                  style={{ fontSize: `min(${big ? 44 : 31}px, 9.5cqw, ${big ? 6 : 6.6}cqh)`, minHeight: "min(44px, 12cqh)" }}
                 >
-                  <span className="relative mt-1.5 h-[26px] w-[26px] shrink-0 rounded-[5px] border-[2.5px]" style={{ borderColor: penInk, opacity: 0.85 }}>
-                    {on && <span className="absolute -left-0.5 -top-3 text-[34px] font-bold leading-none" style={{ color: ink }} aria-hidden>✓</span>}
+                  <span className="relative mt-[0.18em] h-[0.9em] w-[0.9em] shrink-0 rounded-[0.18em] border-[0.09em]" style={{ borderColor: penInk, opacity: 0.85 }}>
+                    {on && <span className="absolute -left-[0.05em] -top-[0.42em] text-[1.25em] font-bold leading-none" style={{ color: ink }} aria-hidden>✓</span>}
                   </span>
                   <span
-                    className="line-clamp-2 min-w-0 flex-1 text-[28px] font-semibold leading-[1.05] min-[1100px]:text-[31px]"
-                    style={on ? { textDecorationLine: "line-through", textDecorationThickness: 3, textDecorationColor: ink, opacity: 0.6 } : undefined}
+                    className={`min-w-0 flex-1 ${big ? "line-clamp-2" : "line-clamp-1"}`}
+                    style={on ? { textDecorationLine: "line-through", textDecorationThickness: "0.1em", textDecorationColor: ink, opacity: 0.6 } : undefined}
                   >
                     {t.text}
                   </span>
@@ -160,7 +181,7 @@ function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, dep
               </li>
             );
           })}
-          {lines.length === 0 && <li className="mt-2 text-[28px] opacity-70">All done!</li>}
+          {lines.length === 0 && <li className="mt-2 opacity-70" style={{ fontSize: fs(31, 9) }}>All done!</li>}
         </ul>
       </section>
       {/* The folded-up corner. */}
@@ -172,23 +193,29 @@ function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, dep
         }}
         aria-hidden
       />
-      {back && <button type="button" className="absolute inset-0 z-10" aria-label={`Show ${person.name}'s sticky ${label}`} onClick={onRaise} />}
-    </>
+    </div>
   );
 }
 
-// A person's pile of stickies, LINES lines each, offset like a real stack.
-// Tapping a sticky behind brings it to the front. Crossed-off lines stay
+type Item = { key: string; name: string; sticky?: { person: DisplayMember; slot: number; lines: DisplayChore[]; label: string | null }; pin?: DisplayPin };
+
+// Every sticky and card on the board at once, shrinking as more are added.
+// Tapping one (anywhere but a line) enlarges it, centred; tapping it again
+// puts it back. Lines cross off by tap in either size. Crossed-off lines stay
 // until the household's midnight after done_at, then fade out and close up.
-function Pile({ person, slot, items, ticks, onTick, today, tz, theme, tilt }: {
-  person: DisplayMember; slot: number; items: DisplayChore[]; ticks: Ticks; onTick: (id: string, done: boolean) => void;
-  today: string; tz: string; theme: Theme; tilt: number;
+// Without JS, enlarging works through :target links.
+export function Board({ data, pins, chores, ticks, onTick, saveFailed, today, tz, theme }: {
+  data: DisplayData; pins: DisplayPin[]; chores: DisplayChore[]; ticks: Ticks; onTick: (id: string, done: boolean) => void;
+  saveFailed: boolean; today: string; tz: string; theme: Theme;
 }) {
-  const live = liveChores(items, ticks, today, tz).map((t) => t.id);
+  const cards = boardPins(pins, today);
+  // Chores whose person is null or no longer a member match no one, so they don't show.
+  const people = data.members.filter((m) => !m.is_group && chores.some((t) => t.member_id === m.id));
+  const live = liveChores(chores, ticks, today, tz).map((t) => t.id);
   const key = live.join(",");
   const [prevKey, setPrevKey] = useState(key);
   const [leaving, setLeaving] = useState<Record<string, true>>({});
-  const [front, setFront] = useState(0);
+  const [big, setBig] = useState<string | null>(null);
   if (key !== prevKey) {
     const next: Record<string, true> = {};
     for (const id of [...Object.keys(leaving), ...(prevKey ? prevKey.split(",") : [])]) if (!live.includes(id)) next[id] = true;
@@ -222,58 +249,47 @@ function Pile({ person, slot, items, ticks, onTick, today, tz, theme, tilt }: {
     return () => map.forEach(clearTimeout);
   }, []);
 
-  const lines = items.filter((t) => live.includes(t.id) || leaving[t.id]);
-  const pages: DisplayChore[][] = [];
-  for (let i = 0; i < Math.max(1, lines.length); i += LINES) pages.push(lines.slice(i, i + LINES));
-  const n = pages.length;
-  const top = Math.min(front, n - 1);
-  return (
-    <div className="relative row-span-2 min-h-0 min-w-0">
-      {pages.map((chunk, i) => {
-        const depth = (i - top + n) % n;
-        return (
-          <div
-            key={i}
-            className="absolute left-0 top-2"
-            style={{
-              width: `calc(100% - ${(n - 1) * PILE_X}px)`,
-              height: `calc(100% - 8px - ${(n - 1) * PILE_Y}px)`,
-              transform: `translate(${depth * PILE_X}px, ${depth * PILE_Y}px) rotate(${tilt + (depth % 2 ? 1.8 : -0.6 * depth)}deg)`,
-              zIndex: n - depth,
-              transition: "transform 300ms ease",
-            }}
-          >
-            <Sticky
-              person={person}
-              slot={slot}
-              lines={chunk}
-              leaving={leaving}
-              ticks={ticks}
-              onTick={onTick}
-              theme={theme}
-              label={n > 1 ? `${i + 1} of ${n}` : null}
-              depth={depth}
-              back={depth > 0}
-              onRaise={() => setFront(i)}
-            />
-          </div>
-        );
-      })}
-    </div>
-  );
-}
+  const items: Item[] = [];
+  for (const person of people) {
+    const lines = chores.filter((t) => t.member_id === person.id && (live.includes(t.id) || leaving[t.id]));
+    const n = Math.max(1, Math.ceil(lines.length / LINES));
+    for (let i = 0; i < n; i++) {
+      const label = n > 1 ? `${i + 1} of ${n}` : null;
+      items.push({
+        key: `s-${person.id}-${i}`,
+        name: `${person.name}'s sticky${label ? ` ${label}` : ""}`,
+        sticky: { person, slot: Math.min(data.members.indexOf(person), theme.cards.length - 1), lines: lines.slice(i * LINES, i * LINES + LINES), label },
+      });
+    }
+  }
+  for (const pin of cards) items.push({ key: `p-${pin.id}`, name: `the ${pin.title} card`, pin });
+  const { cols, rows } = fit(items.length);
+  const anchor = (i: number) => `big-${i}`;
+  // The enlarged item can drop off the board (a card expires, lines vanish).
+  const open = items.some((item) => item.key === big) ? big : null;
+  // A link opened in a new tab enlarges through :target, so only then follow
+  // the #cork link to clear it.
+  const close = (e: MouseEvent) => {
+    if (!window.location.hash) e.preventDefault();
+    setBig(null);
+  };
+  // Keyboard focus moves into the enlarged item; the board behind is inert.
+  const corkRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (open) corkRef.current?.querySelector<HTMLElement>(`[data-big="${open}"] > div > a`)?.focus({ preventScroll: true });
+  }, [open]);
 
-export function Board({ data, pins, chores, ticks, onTick, saveFailed, today, tz, theme }: {
-  data: DisplayData; pins: DisplayPin[]; chores: DisplayChore[]; ticks: Ticks; onTick: (id: string, done: boolean) => void;
-  saveFailed: boolean; today: string; tz: string; theme: Theme;
-}) {
-  const [page, setPage] = useState(0);
-  const cards = boardPins(pins, today);
-  const pages = Math.max(1, Math.ceil(cards.length / CARDS_PER_PAGE));
-  const current = Math.min(page, pages - 1);
-  const slice = cards.slice(current * CARDS_PER_PAGE, current * CARDS_PER_PAGE + CARDS_PER_PAGE);
-  // Chores whose person is null or no longer a member match no pile, so they don't show.
-  const people = data.members.filter((m) => !m.is_group && chores.some((t) => t.member_id === m.id));
+  const face = (item: Item, i: number, enlarged: boolean) => {
+    const tilt = enlarged ? 0 : i % 3 === 0 ? -1.1 : i % 3 === 1 ? 0.9 : -0.4;
+    return item.sticky ? (
+      <Sticky {...item.sticky} leaving={leaving} ticks={ticks} onTick={onTick} theme={theme} tilt={tilt} big={enlarged} onClose={() => {
+        setBig(null);
+        if (window.location.hash) window.location.hash = "cork";
+      }} />
+    ) : item.pin ? (
+      <Card data={data} pin={item.pin} tilt={tilt} today={today} tz={tz} theme={theme} big={enlarged} />
+    ) : null;
+  };
   const cork: CSSProperties = theme.night
     ? { background: "radial-gradient(#ffffff0d 1px, transparent 1.6px) 0 0 / 9px 9px, #26211b", borderColor: "#3a3127" }
     : {
@@ -289,57 +305,57 @@ export function Board({ data, pins, chores, ticks, onTick, saveFailed, today, tz
             Couldn&apos;t save, try again
           </p>
         ) : (
-          <p className="flex-1 text-center text-[13px] min-[1100px]:text-[14px]" style={{ color: theme.muted }}>Tap a line to cross it off. Crossed-off lines go at midnight.</p>
+          <p className="flex-1 text-right text-[13px] min-[1100px]:text-[14px]" style={{ color: theme.muted }}>Tap a line to cross it off. Tap a sticky to make it big.</p>
         )}
-        <div className="flex items-center gap-2">
-          {pages > 1 && (
-            <>
-              <span className="text-[14px]" style={{ color: theme.muted }}>Cards {current + 1} of {pages}</span>
-              {[["Back", -1], ["Next", 1]].map(([label, n]) => {
-                const to = current + (n as number);
-                return (
-                  <button
-                    key={label}
-                    type="button"
-                    disabled={to < 0 || to >= pages}
-                    onClick={() => setPage(to)}
-                    className="rounded-xl border px-3.5 py-1.5 text-[15px] disabled:opacity-40 min-[1100px]:px-4 min-[1100px]:py-2 min-[1100px]:text-[16px]"
-                    style={{ borderColor: theme.line, background: theme.panel }}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </>
-          )}
-        </div>
       </div>
       <div
-        className="grid min-h-0 flex-1 gap-x-5 gap-y-4 rounded-2xl border-[6px] p-4 min-[1100px]:gap-x-6 min-[1100px]:p-5"
-        style={{ ...cork, gridTemplateColumns: `${people.map(() => "minmax(0,1.15fr)").join(" ")} minmax(0,0.9fr)`, gridTemplateRows: "repeat(2, minmax(0, 1fr))" }}
+        id="cork"
+        ref={corkRef}
+        className="relative grid min-h-0 flex-1 gap-x-4 gap-y-3 rounded-2xl border-[6px] p-3 min-[1100px]:gap-x-5 min-[1100px]:p-4"
+        style={{ ...cork, gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}
       >
-        {people.map((p, n) => (
-          <Pile
-            key={p.id}
-            person={p}
-            slot={Math.min(data.members.indexOf(p), theme.cards.length - 1)}
-            items={chores.filter((t) => t.member_id === p.id)}
-            ticks={ticks}
-            onTick={onTick}
-            today={today}
-            tz={tz}
-            theme={theme}
-            tilt={n % 2 ? 0.9 : -1.1}
-          />
-        ))}
-        {slice.map((pin, n) => (
-          <div key={pin.id} className="min-h-0" style={{ gridColumn: people.length + 1 }}>
-            <Card data={data} pin={pin} tilt={n % 2 ? -1.3 : 1.2} today={today} tz={tz} theme={theme} />
+        {items.map((item, i) => (
+          <div key={item.key} inert={open !== null} className="relative min-h-0 min-w-0" style={{ containerType: "size", opacity: open === item.key ? 0.35 : 1 }}>
+            <a
+              href={`#${anchor(i)}`}
+              aria-label={`Make ${item.name} big`}
+              className="absolute inset-0"
+              onClick={(e) => {
+                e.preventDefault();
+                setBig(item.key);
+              }}
+            />
+            {face(item, i, false)}
           </div>
         ))}
-        {people.length === 0 && slice.length === 0 && (
-          <p className="row-span-2 flex items-center justify-center text-[18px]" style={{ color: theme.night ? theme.muted : "#5a4630" }}>Nothing pinned right now.</p>
+        {items.length === 0 && (
+          <p className="flex items-center justify-center text-[18px]" style={{ color: theme.night ? theme.muted : "#5a4630" }}>Nothing pinned right now.</p>
         )}
+        {items.map((item, i) => (
+          <div
+            key={item.key}
+            id={anchor(i)}
+            data-big={item.key}
+            className={`absolute inset-0 z-30 items-center justify-center rounded-[10px] ${open === item.key ? "flex" : "hidden target:flex"}`}
+            style={{ background: theme.night ? "#000000a6" : "#2a1d1066" }}
+          >
+            <a
+              href="#cork"
+              aria-label={`Put ${item.name} back`}
+              className="absolute inset-0"
+              onClick={close}
+            />
+            <div className="board-zoom relative" style={{ height: "94%", aspectRatio: item.sticky ? "1.05" : "0.95", maxWidth: "94%", containerType: "size" }}>
+              <a
+                href="#cork"
+                aria-label={`Put ${item.name} back`}
+                className="absolute inset-0"
+                onClick={close}
+              />
+              {face(item, i, true)}
+            </div>
+          </div>
+        ))}
       </div>
     </>
   );
