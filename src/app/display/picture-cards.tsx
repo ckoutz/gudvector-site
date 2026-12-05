@@ -132,14 +132,14 @@ export function PictureCards({ cards, theme, onAction, mover }: {
             }}
             className="absolute block"
             {...mover?.item(key, false)}
-            style={spotted(mover?.place(key, card.pinned ? 40 : 10 + i), tilt, {
+            style={spotted(mover?.place(key, card.pinned ? 40 : 10 + Math.min(i, 9)), tilt, {
               left: `${left}%`,
               top: `${top}%`,
               height: `${(100 / rowsN) * 0.92}%`,
               aspectRatio: `${shape}`,
               maxWidth: `${(100 / cols) * 1.3}%`,
               transform: `translateX(-50%) rotate(${tilt}deg)`,
-              zIndex: card.pinned ? 40 : 10 + i,
+              zIndex: card.pinned ? 40 : 10 + Math.min(i, 9),
             })}
           >
             <Fastener card={card} />
