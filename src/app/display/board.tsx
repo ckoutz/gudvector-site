@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayMember, type DisplayPin } from "@/lib/household";
 import { ResizeHandle, useBoardMove } from "./board-move";
 import { PictureCards } from "./picture-cards";
@@ -300,6 +300,8 @@ type Item = { key: string; name: string; sticky?: { person: DisplayMember; slot:
 // puts it back. Lines cross off by tap in either size. Crossed-off lines stay
 // until the household's midnight after done_at, then fade out and close up.
 // Without JS, enlarging works through :target links.
+const noSubscribe = () => () => {};
+
 export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick, onAdd, onDelete, saveFailed, today, tz, theme, full = false, onFull }: {
   data: DisplayData; pins: DisplayPin[]; chores: DisplayChore[]; ticks: Ticks; onTick: (id: string, done: boolean) => void;
   pictures?: DisplayCard[]; onCard?: (id: string, action: CardAction) => Promise<string | null>;
@@ -310,6 +312,8 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
   // Once there are pictures, the area stays so taking the last one down keeps its Undo.
   const [showPictures, setShowPictures] = useState(pictures.length > 0);
   if (pictures.length > 0 && !showPictures) setShowPictures(true);
+  // Full screen needs the page's script; without it the button would do nothing.
+  const scripted = useSyncExternalStore(noSubscribe, () => true, () => false);
   const addRef = useRef<HTMLDetailsElement>(null);
   const [addFor, setAddFor] = useState<string | null>(null);
   const cards = boardPins(pins, today);
@@ -423,7 +427,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
       <div className="mb-2 flex items-center justify-between gap-3" style={full ? { paddingRight: 200 } : undefined}>
         <h2 className="text-[22px] font-bold min-[1100px]:text-[26px]" style={SERIF}>Cork board</h2>
         <AddTodo data={data} onAdd={onAdd} theme={theme} detailsRef={addRef} who={addFor} setWho={setAddFor} />
-        {onFull && !full && (
+        {onFull && scripted && !full && (
           <button type="button" onClick={onFull} className="flex min-h-11 shrink-0 items-center" aria-label="Full screen">
             <span className="rounded-full border px-3 py-1 text-[14px] font-semibold min-[1100px]:text-[15px]" style={{ background: theme.panel, borderColor: theme.line }}>
               <span className="mr-1" aria-hidden>⤢</span>Full screen
