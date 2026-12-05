@@ -32,10 +32,11 @@ function later(hhmm: string, minutes: number) {
 // person and time.
 const IDLE_CLOSE_MS = 60_000;
 
-export function AddEvent({ data, today, theme, onUse, ask, onTodo }: { data: DisplayData | null; today: string; theme: Theme; onUse: () => void; ask: { day: string; who: string | null; time?: string; n: number } | null; onTodo: (memberId: string, text: string) => Promise<boolean> }) {
+export function AddEvent({ data, today, theme, onUse, ask, onTodo }: { data: DisplayData | null; today: string; theme: Theme; onUse: () => void; ask: { day: string; who: string | null; time?: string; n: number } | null; onTodo: (memberId: string, text: string, dueOn?: string | null) => Promise<boolean> }) {
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<"event" | "todo">("event");
   const [poke, setPoke] = useState(0);
+  const [dated, setDated] = useState(false);
   const [title, setTitle] = useState("");
   const [day, setDay] = useState(today);
   const [allDay, setAllDay] = useState(false);
@@ -72,6 +73,7 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo }: { data: Dis
   if (ask && ask.n !== seen && step !== "saving") {
     setSeen(ask.n);
     setKind("event");
+    setDated(false);
     setTitle("");
     setDay(ask.day);
     setAllDay(false);
@@ -97,6 +99,7 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo }: { data: Dis
   const overnight = asMinutes(end) <= asMinutes(time);
   const reset = () => {
     setKind("event");
+    setDated(false);
     setTitle("");
     setDay(today);
     setAllDay(false);
@@ -111,7 +114,7 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo }: { data: Dis
     setError(null);
     if (todo) {
       const owner = who ?? family?.id;
-      if (owner && (await onTodo(owner, title.trim()))) {
+      if (owner && (await onTodo(owner, title.trim(), dated && day ? day : null))) {
         setAdded({ id: "", title: title.trim(), calendar: `${person ? `${person.name}'s` : "the Family"} to-dos`, undo_until: "" } as AddedEvent);
         setOpen(false);
         reset();
@@ -169,7 +172,7 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo }: { data: Dis
                 e.preventDefault();
                 if (!todo && !allDay && minutes < 5) return setError("Make it at least 5 minutes long.");
                 setError(null);
-                if (title.trim() && (todo || day)) setStep("confirm");
+                if (title.trim() && ((todo && !dated) || day)) setStep("confirm");
               }}
             >
               <div className="mb-3 flex gap-2">
@@ -177,6 +180,13 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo }: { data: Dis
                 <button type="button" onClick={() => { setKind("todo"); if (who && data.members.find((m) => m.id === who)?.does_chores === false) setWho(null); }} className="rounded-full border-2 px-4 py-2 text-[17px] font-semibold" style={pill(todo)}>To-do</button>
               </div>
               <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} required placeholder={todo ? "What needs doing?" : "What is it?"} className="w-full rounded-xl border p-3 text-[22px]" style={field} />
+              {todo && (
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button type="button" onClick={() => setDated(false)} className="rounded-full border-2 px-4 py-2.5 text-[17px] font-semibold" style={pill(!dated)}>No due day</button>
+                <button type="button" onClick={() => setDated(true)} className="rounded-full border-2 px-4 py-2.5 text-[17px] font-semibold" style={pill(dated)}>Due</button>
+                {dated && <input type="date" aria-label="Due" value={day} min={today} onChange={(e) => setDay(e.target.value)} required className="rounded-xl border p-3 text-[18px]" style={field} />}
+              </div>
+              )}
               {!todo && (
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <input type="date" value={day} min={today} onChange={(e) => setDay(e.target.value)} required className="rounded-xl border p-3 text-[18px]" style={field} />
@@ -221,7 +231,7 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo }: { data: Dis
             <div>
               <p className="text-[20px] leading-snug">
                 {todo
-                  ? <>Add the to-do &quot;{title.trim()}&quot; for {person ? person.name : "Family"}?</>
+                  ? <>Add the to-do &quot;{title.trim()}&quot; for {person ? person.name : "Family"}{dated && day ? `, due ${sayDay(day)}` : ""}?</>
                   : <>Add &quot;{title.trim()}&quot; to {calendar}, {sayDay(day)}{allDay ? ", all day" : `, ${sayTime(time)} to ${sayTime(end)}${overnight ? " the next day" : ""}`}?</>}
               </p>
               {error && <p className="mt-2 text-[15px] font-semibold" style={{ color: theme.night ? "#f3b48c" : "#8a3b12" }}>{error}</p>}
