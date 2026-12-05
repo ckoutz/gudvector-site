@@ -274,10 +274,12 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     if (!saverMs) return;
     const t = setTimeout(() => {
       if (!idleView) return setAsleep(true);
-      if (onIdleView.current) return;
-      setView(idleView);
-      setAnchor(null);
-      setCameFrom(null);
+      if (!onIdleView.current) {
+        setView(idleView);
+        setAnchor(null);
+        setCameFrom(null);
+      }
+      // Stays on the idle view: the start-view reset stops until the next touch.
       setTouchedAt(0);
     }, saverMs);
     return () => clearTimeout(t);
