@@ -127,7 +127,7 @@ function Dots({ data, e, theme }: { data: DisplayData; e: Placed; theme: Theme }
 
 // ---- the screen ------------------------------------------------------------
 
-export function Counter({ sample, initial }: { sample: boolean; initial: InitialDisplay | null }) {
+export function Counter({ sample, initial, addFailed = false }: { sample: boolean; initial: InitialDisplay | null; addFailed?: boolean }) {
   const [now, setNow] = useState(() => (initial ? new Date(initial.now) : new Date()));
   const [tz, setTz] = useState(initial?.tz ?? FALLBACK_TZ);
   const [view, setView] = useState<View>(initial?.view ?? "day");
@@ -140,6 +140,8 @@ export function Counter({ sample, initial }: { sample: boolean; initial: Initial
   const [override, setOverride] = useState<{ night: boolean; period: string } | null>(null);
   // A reload into Week, Month or the board still goes back to Day when idle.
   const [touchedAt, setTouchedAt] = useState(initial?.view && initial.view !== "day" ? 1 : 0);
+  // A no-script add that failed comes back with ?note=add_failed; shown until the next touch.
+  const [addNoteUntil] = useState(() => (addFailed ? touchedAt : -1));
   const [nudge, setNudge] = useState(0);
   // Cross-offs shown before the data has them: pending saves, saved ones until
   // a refresh started after the save lands, and every tick in sample mode.
@@ -477,7 +479,7 @@ export function Counter({ sample, initial }: { sample: boolean; initial: Initial
                 onTick={tick}
                 onAdd={addTodo}
                 onDelete={deleteTodo}
-                saveFailed={saveFailed > 0}
+                saveFailed={saveFailed > 0 || addNoteUntil === touchedAt}
                 today={today}
                 tz={tz}
                 theme={theme}

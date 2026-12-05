@@ -55,7 +55,7 @@ export default async function DisplayPage({ searchParams }: PageProps<"/display"
         <>
           {!store.has(DISPLAY_JS_COOKIE) && <meta httpEquiv="refresh" content={refresh} />}
           <div className={hand.variable}>
-            <Counter sample={gvasEnv.mock} initial={initial} />
+            <Counter sample={gvasEnv.mock} initial={initial} addFailed={params.note === "add_failed"} />
           </div>
         </>
       );
