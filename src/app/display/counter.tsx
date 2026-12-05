@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import type { DisplayChore, DisplayData, DisplayEvent, DisplayMember, DisplayWeather, WeatherIcon } from "@/lib/household";
+import { AddEvent } from "./add-event";
 import { Board, type Ticks } from "./board";
 import { displayHref, dom, dow, FALLBACK_TZ, local, markScriptRuns, range, shift, SIDE_DAYS, sideRange, type InitialDisplay, type View } from "./shared";
 import { restore, useOwnScreen, usePairFromLink } from "./link-screen";
@@ -460,6 +461,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
             >
               {night ? "Day mode" : "Night mode"}
             </button>
+            <AddEvent data={upcoming ?? data} today={today} theme={theme} onUse={touch} />
           </div>
           <p className="mt-2 text-[12px] min-[1100px]:text-[13px]" style={{ color: theme.muted }}>
             {notes.join(" ")}

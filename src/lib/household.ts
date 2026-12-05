@@ -150,6 +150,48 @@ export async function deleteTodo(key: string, id: string): Promise<"ok" | "unaut
   }
 }
 
+export type AddedEvent = { id: string; calendar: string; title: string; when: string; undo_until: string };
+export type NewEvent = { title: string; day: string; time: string | null; member_id: string | null };
+
+// Adds a new event to a family calendar from the paired screen (never edits).
+export async function addEvent(key: string, event: NewEvent): Promise<{ ok: true; data: AddedEvent } | { ok: false; status: number; error: string }> {
+  if (!gvasEnv.apiUrl) return { ok: false, status: 503, error: "Not set up." };
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/events`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify(event),
+      cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (res.ok) return { ok: true, data: (await res.json()) as AddedEvent };
+    let error = "Couldn't add it, try again.";
+    if (res.status === 429) error = "That's a lot of events; try again later.";
+    else if (res.status === 422) {
+      const detail = ((await res.json().catch(() => ({}))) as { detail?: unknown }).detail;
+      if (typeof detail === "string") error = detail;
+    }
+    return { ok: false, status: res.status === 401 ? 401 : res.status === 429 ? 429 : res.status === 422 ? 400 : 503, error };
+  } catch {
+    return { ok: false, status: 503, error: "Couldn't reach the calendar, try again." };
+  }
+}
+
+export async function undoEvent(key: string, id: string): Promise<number> {
+  if (!gvasEnv.apiUrl) return 503;
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/events/${encodeURIComponent(id)}/undo`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
+    });
+    return res.status === 204 ? 204 : res.status === 401 ? 401 : res.status === 404 ? 404 : 503;
+  } catch {
+    return 503;
+  }
+}
+
 export async function saveChore(key: string, id: string, done: boolean): Promise<ChoreSaveResult> {
   if (!gvasEnv.apiUrl) return { ok: false, status: "unavailable" };
   try {
