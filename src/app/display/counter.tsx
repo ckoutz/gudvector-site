@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import type { DisplayData, DisplayEvent, DisplayMember } from "@/lib/household";
 import { Board, type Ticks } from "./board";
 import { dom, dow, FALLBACK_TZ, local, markScriptRuns, range, shift, type InitialDisplay, type View } from "./shared";
-import { forgetKey, useOwnScreen, usePairFromLink } from "./link-screen";
+import { restore, useOwnScreen, usePairFromLink } from "./link-screen";
 
 const SERIF: CSSProperties = { fontFamily: 'Georgia, "Times New Roman", serif' };
 const REFRESH_MS = 5 * 60_000;
@@ -182,7 +182,7 @@ export function Counter({ sample, initial }: { sample: boolean; initial: Initial
       try {
         const res = await fetch(`/display/data?start=${from}&end=${to}&today=${today}`, { cache: "no-store" });
         if (res.status === 401) {
-          forgetKey();
+          restore();
           setUnlinked(true);
           return null;
         }
