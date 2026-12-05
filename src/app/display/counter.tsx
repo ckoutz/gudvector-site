@@ -259,15 +259,24 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     return () => clearTimeout(t);
   }, [touchedAt, homeView]);
 
-  // Screen saver: the board's photos after this screen's idle minutes; a tap wakes it.
+  // When idle (this screen's minutes): the board's photos or the cork board full
+  // screen until a tap, or a calendar view.
   const photos = useMemo(() => ((upcoming ?? data)?.cards ?? []).filter((c) => c.pinned && c.has_image && (c.kind === "photo" || c.kind === "invite")), [upcoming, data]);
   const [asleep, setAsleep] = useState(false);
-  const saverMs = prefs?.saver && photos.length ? prefs.saver_minutes * 60_000 : 0;
+  const idleBoard = prefs?.idle === "board";
+  const idleView = prefs?.idle === "day" || prefs?.idle === "week" || prefs?.idle === "month" ? prefs.idle : null;
+  const saverMs = prefs?.saver && (idleBoard || idleView || photos.length) ? prefs.saver_minutes * 60_000 : 0;
   useEffect(() => {
-    if (!saverMs) return;
-    const t = setTimeout(() => setAsleep(true), saverMs);
+    if (!saverMs || (idleView && view === idleView && !anchor)) return;
+    const t = setTimeout(() => {
+      if (!idleView) return setAsleep(true);
+      setView(idleView);
+      setAnchor(null);
+      setCameFrom(null);
+      setTouchedAt(0);
+    }, saverMs);
     return () => clearTimeout(t);
-  }, [touchedAt, saverMs]);
+  }, [touchedAt, saverMs, idleView, view, anchor]);
 
   useEffect(() => {
     let live = true;
@@ -513,6 +522,27 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   const pick = (id: string) => go(view, focus === id ? null : id);
   const weather = inUnits(data?.weather ?? upcoming?.weather ?? null, celsius);
   const c = clock(here.minutes);
+  const boardView = (d: DisplayData) => (
+  <Board
+    data={d}
+    pins={d.pins ?? []}
+    chores={(d.chores ?? []).filter((c) => !c.due_on)}
+    pictures={d.cards ?? []}
+    onCard={cardAction}
+    ticks={ticks}
+    onTick={tick}
+    onAdd={addTodo}
+    onDelete={deleteTodo}
+    saveFailed={saveFailed > 0 || addNoteUntil === touchedAt}
+    today={today}
+    tz={tz}
+    theme={theme}
+  />
+  );
+  const wake = () => {
+    setAsleep(false);
+    touch();
+  };
   const heading = new Date(`${today}T12:00:00Z`);
 
   return (
@@ -520,7 +550,14 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
       {/* The installed app's status bar follows the day or night background. */}
       <meta name="theme-color" content={theme.bg} />
       {night && screen?.dim !== false && <div aria-hidden className="pointer-events-none fixed inset-0 z-[70] bg-black/25" />}
-      {asleep && <Saver cards={photos} onWake={() => { setAsleep(false); touch(); }} />}
+      {asleep && idleBoard && data ? (
+        <div className="fixed inset-0 z-[80] flex flex-col p-5" style={{ background: theme.bg }}>
+          <div aria-hidden className="pointer-events-none flex min-h-0 flex-1 flex-col">{boardView(data)}</div>
+          <button type="button" aria-label="Wake the screen" onClick={wake} className="absolute inset-0" />
+        </div>
+      ) : (
+        asleep && <Saver cards={photos} onWake={wake} />
+      )}
       <div className="grid h-full grid-cols-[minmax(0,1fr)_232px] gap-4 p-4 min-[1100px]:grid-cols-[minmax(0,1fr)_280px] min-[1100px]:gap-5 min-[1100px]:p-5" style={{ transform: `translate(${dx}px, ${dy}px)`, transition: "transform 20s linear" }}>
         <main className="flex min-h-0 min-w-0 flex-col">
           <header className="flex items-start justify-between">
@@ -595,21 +632,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                 Loading the calendar…
               </div>
             ) : board ? (
-              <Board
-                data={data}
-                pins={data.pins ?? []}
-                chores={(data.chores ?? []).filter((c) => !c.due_on)}
-                pictures={data.cards ?? []}
-                onCard={cardAction}
-                ticks={ticks}
-                onTick={tick}
-                onAdd={addTodo}
-                onDelete={deleteTodo}
-                saveFailed={saveFailed > 0 || addNoteUntil === touchedAt}
-                today={today}
-                tz={tz}
-                theme={theme}
-              />
+              boardView(data)
             ) : view === "day" ? (
               <>
                 {cameFrom && (

@@ -92,11 +92,14 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
                 <div className={field}>Clock <Choice name="clock" value={v.clock} options={[["12", "12 hour"], ["24", "24 hour"]]} /></div>
                 <div className={field}>Weather <Choice name="units" value={v.units} options={[["f", "°F"], ["c", "°C"]]} /></div>
                 <div className={field}>
-                  <label className="flex items-center gap-3"><input type="checkbox" name="saver" defaultChecked={v.saver} className="h-5 w-5" /> Board photos after</label>
+                  When idle
+                  <select name="idle_show" defaultValue={v.saver ? (v.idle ?? "photos") : "off"} className={select}>
+                    <option value="off">Stay as is</option><option value="photos">Board photos</option><option value="board">Cork board, full screen</option><option value="day">Day by person</option><option value="week">Week</option><option value="month">Month</option>
+                  </select>
+                  after
                   <select name="saver_minutes" defaultValue={String(v.saver_minutes)} className={select}>
                     {[2, 5, 10, 15, 30, 60].map((m) => <option key={m} value={m}>{m} min</option>)}
                   </select>
-                  idle
                 </div>
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2 text-[16px]">

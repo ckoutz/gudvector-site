@@ -14,6 +14,7 @@ export type ScreenValues = {
   week_start: "sun" | "mon";
   clock: "12" | "24";
   saver: boolean;
+  idle?: "photos" | "board" | "day" | "week" | "month";
   saver_minutes: number;
   units: "f" | "c";
   voice: string;
@@ -22,7 +23,7 @@ export type ScreenValues = {
 
 export const SCREEN_DEFAULTS: ScreenValues = {
   night: "auto", dim: true, text: "m", boxes: { chores: true, due: true, coming: true, oma: true },
-  view: "day", week_start: "sun", clock: "12", saver: false, saver_minutes: 10, units: "f",
+  view: "day", week_start: "sun", clock: "12", saver: false, idle: "photos", saver_minutes: 10, units: "f",
   voice: "", volume: 80,
 };
 
