@@ -267,7 +267,9 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   const idleView = prefs?.idle === "day" || prefs?.idle === "week" || prefs?.idle === "month" ? prefs.idle : null;
   const saverMs = prefs?.saver && (idleBoard || idleView || photos.length) ? prefs.saver_minutes * 60_000 : 0;
   const onIdleView = useRef(false);
-  onIdleView.current = !!idleView && view === idleView && !anchor;
+  useEffect(() => {
+    onIdleView.current = !!idleView && view === idleView && !anchor;
+  }, [idleView, view, anchor]);
   useEffect(() => {
     if (!saverMs) return;
     const t = setTimeout(() => {
