@@ -46,15 +46,27 @@ const NIGHT_THEME: Theme = {
   today: "#4a4220", rings: RING_NIGHT, cards: CARD_NIGHT,
 };
 
+// Set from this screen's Settings on each render (one screen per page).
+let clock24 = false;
+
 function clock(minutes: number): { time: string; ampm: string } {
   const h = Math.floor(minutes / 60) % 24;
   const m = minutes % 60;
+  if (clock24) return { time: `${h}:${String(m).padStart(2, "0")}`, ampm: "" };
   return { time: `${h % 12 || 12}${m ? `:${String(m).padStart(2, "0")}` : ""}`, ampm: h < 12 ? "AM" : "PM" };
 }
 const timeLabel = (minutes: number) => {
   const c = clock(minutes);
-  return `${c.time} ${c.ampm}`;
+  return c.ampm ? `${c.time} ${c.ampm}` : c.time;
 };
+
+const TEXT_ZOOM = { s: 0.92, m: 1, l: 1.1 };
+
+const toC = (f: number) => Math.round(((f - 32) * 5) / 9);
+function inUnits(w: DisplayWeather | null, celsius: boolean): DisplayWeather | null {
+  if (!w || !celsius) return w;
+  return { ...w, temp: toC(w.temp), hours: w.hours.map((h) => ({ ...h, temp: toC(h.temp) })), days: w.days.map((d) => ({ ...d, high: toC(d.high), low: toC(d.low) })) };
+}
 
 // ---- events ----------------------------------------------------------------
 
@@ -148,13 +160,20 @@ function Dots({ data, e, theme }: { data: DisplayData; e: Placed; theme: Theme }
 export function Counter({ sample, initial, addFailed = false }: { sample: boolean; initial: InitialDisplay | null; addFailed?: boolean }) {
   const [now, setNow] = useState(() => (initial ? new Date(initial.now) : new Date()));
   const [tz, setTz] = useState(initial?.tz ?? FALLBACK_TZ);
-  const [view, setView] = useState<View>(initial?.view ?? "day");
+  const [view, setView] = useState<View>(() => (initial?.view === "day" ? (initial.data?.screen?.view ?? "day") : (initial?.view ?? "day")));
   const [who, setWho] = useState<string | null>(initial?.who ?? null);
   const [anchor, setAnchor] = useState<string | null>(null);
   // The Week or Month a day was opened from, for the way back.
   const [cameFrom, setCameFrom] = useState<{ view: View; anchor: string | null } | null>(null);
   const [ask, setAsk] = useState<{ day: string; who: string; n: number } | null>(null);
   const [data, setData] = useState<DisplayData | null>(initial?.data ?? null);
+  // This screen's Settings (absent from older GVAS: the defaults).
+  const prefs = data?.screen;
+  const mon = prefs?.week_start === "mon";
+  const homeView: View = prefs?.view ?? "day";
+  const celsius = prefs?.units === "c";
+  // eslint-disable-next-line react-hooks/globals -- one screen per page; read by timeLabel
+  clock24 = prefs?.clock === "24";
   const [upcoming, setUpcoming] = useState<DisplayData | null>(initial?.upcoming ?? null);
   const [okAt, setOkAt] = useState<number | null>(initial?.data ? Date.parse(initial.now) : null);
   const [unlinked, setUnlinked] = useState(false);
@@ -179,7 +198,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   const here = local(now, tz);
   const today = here.day;
   const shown = anchor ?? today;
-  const [start, end] = range(view, shown);
+  const [start, end] = range(view, shown, mon);
   // The server already fetched today's Day view; skip refetching it on load.
   const seeded = useRef(initial?.data ? `${start}|${end}|${today}` : null);
 
@@ -217,12 +236,12 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   useEffect(() => {
     if (!touchedAt) return;
     const t = setTimeout(() => {
-      setView("day");
+      setView(homeView);
       setAnchor(null);
       setCameFrom(null);
     }, IDLE_MS);
     return () => clearTimeout(t);
-  }, [touchedAt]);
+  }, [touchedAt, homeView]);
 
   useEffect(() => {
     let live = true;
@@ -270,6 +289,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   }, [start, end, today]);
 
   const screen = data?.screen;
+  const boxes = screen?.boxes ?? { chores: true, due: true, coming: true, oma: true };
   // Auto: dark from sunset to sunrise at home (9 PM to 6 AM without a forecast).
   const sun = data?.weather?.days.find((d) => d.day === here.day);
   const rise = sun?.sunrise ? local(new Date(sun.sunrise), tz).minutes : 6 * 60;
@@ -464,14 +484,15 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     setAsk((a) => ({ day: shown < today ? today : shown, who: id, n: (a?.n ?? 0) + 1 }));
   };
   const pick = (id: string) => go(view, focus === id ? null : id);
-  const weather = data?.weather ?? upcoming?.weather ?? null;
+  const weather = inUnits(data?.weather ?? upcoming?.weather ?? null, celsius);
   const c = clock(here.minutes);
   const heading = new Date(`${today}T12:00:00Z`);
 
   return (
-    <div ref={own} className="fixed inset-0 z-[60] overflow-hidden" style={{ background: theme.bg, color: theme.ink }} onPointerDown={touch}>
+    <div ref={own} className="fixed inset-0 z-[60] overflow-hidden" style={{ background: theme.bg, color: theme.ink, zoom: TEXT_ZOOM[screen?.text ?? "m"] }} onPointerDown={touch}>
       {/* The installed app's status bar follows the day or night background. */}
       <meta name="theme-color" content={theme.bg} />
+      {night && screen?.dim !== false && <div aria-hidden className="pointer-events-none fixed inset-0 z-[70] bg-black/25" />}
       <div className="grid h-full grid-cols-[minmax(0,1fr)_232px] gap-4 p-4 min-[1100px]:grid-cols-[minmax(0,1fr)_280px] min-[1100px]:gap-5 min-[1100px]:p-5" style={{ transform: `translate(${dx}px, ${dy}px)`, transition: "transform 20s linear" }}>
         <main className="flex min-h-0 min-w-0 flex-col">
           <header className="flex items-start justify-between">
@@ -611,7 +632,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                 {view === "week" ? (
                   <WeekView data={shownData ?? data} placed={placed} start={start} today={today} theme={theme} weather={weather} open={openDay} />
                 ) : (
-                  <MonthView data={shownData ?? data} placed={placed} start={start} end={end} month={shown.slice(0, 7)} today={today} theme={theme} open={openDay} />
+                  <MonthView data={shownData ?? data} placed={placed} start={start} end={end} month={shown.slice(0, 7)} today={today} theme={theme} open={openDay} mon={mon} />
                 )}
               </>
             )}
@@ -619,8 +640,8 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
         </main>
 
         <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain">
-          <Upcoming data={upcoming} tz={tz} now={now} theme={theme} rows={routines.length ? 2 : dueSoon.length ? 4 : 6} />
-          {routines.length > 0 && (
+          {boxes.coming && <Upcoming data={upcoming} tz={tz} now={now} theme={theme} rows={routines.length ? 2 : dueSoon.length ? 4 : 6} />}
+          {boxes.chores && routines.length > 0 && (
             <ChoresColumn
               data={(upcoming ?? data)!}
               routines={routines}
@@ -632,7 +653,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
               theme={theme}
             />
           )}
-          {dueSoon.length > 0 && (
+          {boxes.due && dueSoon.length > 0 && (
             <DueSoon
               data={(upcoming ?? data)!}
               items={dueSoon}
@@ -645,7 +666,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
               theme={theme}
             />
           )}
-          <MomBot data={upcoming} tz={tz} now={now} theme={theme} compact={routines.length > 0 && dueSoon.length > 0} />
+          {boxes.oma && <MomBot data={upcoming} tz={tz} now={now} theme={theme} compact={routines.length > 0 && dueSoon.length > 0} />}
         </aside>
       </div>
     </div>
@@ -850,13 +871,13 @@ function WeekView({ data, placed, start, today, theme, weather, open }: { data: 
   );
 }
 
-function MonthView({ data, placed, start, end, month, today, theme, open }: { data: DisplayData; placed: Placed[]; start: string; end: string; month: string; today: string; theme: Theme; open: OpenDay }) {
+function MonthView({ data, placed, start, end, month, today, theme, open, mon }: { data: DisplayData; placed: Placed[]; start: string; end: string; month: string; today: string; theme: Theme; open: OpenDay; mon: boolean }) {
   const days: string[] = [];
   for (let d = start; d < end; d = shift(d, 1)) days.push(d);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="grid grid-cols-7 gap-1.5 pb-1 text-center text-[13px]" style={{ color: theme.muted }}>
-        {DOW.map((d) => <div key={d}>{d}</div>)}
+        {(mon ? [...DOW.slice(1), DOW[0]] : DOW).map((d) => <div key={d}>{d}</div>)}
       </div>
       <div className="grid min-h-0 flex-1 grid-cols-7 gap-1.5" style={{ gridTemplateRows: `repeat(${days.length / 7}, 1fr)` }}>
         {days.map((day) => {

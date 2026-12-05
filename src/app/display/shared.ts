@@ -65,15 +65,17 @@ export function local(instant: Date, tz: string): { day: string; minutes: number
   return { day: `${get("year")}-${get("month")}-${get("day")}`, minutes: Number(get("hour")) * 60 + Number(get("minute")) };
 }
 
-export function range(view: View, anchor: string): [string, string] {
+// Weeks start on Sunday, or Monday when `mon`.
+export function range(view: View, anchor: string, mon = false): [string, string] {
+  const back = (day: string) => (dow(day) - (mon ? 1 : 0) + 7) % 7;
   if (view === "day" || view === "board") return [anchor, shift(anchor, 1)];
   if (view === "week") {
-    const start = shift(anchor, -dow(anchor));
+    const start = shift(anchor, -back(anchor));
     return [start, shift(start, 7)];
   }
   const first = `${anchor.slice(0, 8)}01`;
-  const start = shift(first, -dow(first));
+  const start = shift(first, -back(first));
   const nextMonth = shift(`${anchor.slice(0, 8)}28`, 7).slice(0, 8) + "01";
-  const rows = Math.ceil((dow(first) + (Date.parse(nextMonth) - Date.parse(first)) / 86_400_000) / 7);
+  const rows = Math.ceil((back(first) + (Date.parse(nextMonth) - Date.parse(first)) / 86_400_000) / 7);
   return [start, shift(start, rows * 7)];
 }
