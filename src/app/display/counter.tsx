@@ -6,6 +6,7 @@ import { AddEvent } from "./add-event";
 import { Board, liveChores, type Ticks } from "./board";
 import { displayHref, dom, dow, FALLBACK_TZ, local, markScriptRuns, range, shift, SIDE_DAYS, sideRange, type InitialDisplay, type View } from "./shared";
 import { restore, useOwnScreen, usePairFromLink } from "./link-screen";
+import { shade, statusFill, tagOf, tagsOf } from "./status";
 
 const SERIF: CSSProperties = { fontFamily: 'Georgia, "Times New Roman", serif' };
 const REFRESH_MS = 5 * 60_000;
@@ -45,15 +46,27 @@ const NIGHT_THEME: Theme = {
   today: "#4a4220", rings: RING_NIGHT, cards: CARD_NIGHT,
 };
 
+// Set from this screen's Settings on each render (one screen per page).
+let clock24 = false;
+
 function clock(minutes: number): { time: string; ampm: string } {
   const h = Math.floor(minutes / 60) % 24;
   const m = minutes % 60;
+  if (clock24) return { time: `${h}:${String(m).padStart(2, "0")}`, ampm: "" };
   return { time: `${h % 12 || 12}${m ? `:${String(m).padStart(2, "0")}` : ""}`, ampm: h < 12 ? "AM" : "PM" };
 }
 const timeLabel = (minutes: number) => {
   const c = clock(minutes);
-  return `${c.time} ${c.ampm}`;
+  return c.ampm ? `${c.time} ${c.ampm}` : c.time;
 };
+
+const TEXT_ZOOM = { s: 0.92, m: 1, l: 1.1 };
+
+const toC = (f: number) => Math.round(((f - 32) * 5) / 9);
+function inUnits(w: DisplayWeather | null, celsius: boolean): DisplayWeather | null {
+  if (!w || !celsius) return w;
+  return { ...w, temp: toC(w.temp), hours: w.hours.map((h) => ({ ...h, temp: toC(h.temp) })), days: w.days.map((d) => ({ ...d, high: toC(d.high), low: toC(d.low) })) };
+}
 
 // ---- events ----------------------------------------------------------------
 
@@ -78,20 +91,36 @@ function only(data: DisplayData, id: string): DisplayData {
   return { ...data, events: data.events.filter((e) => e.member_id === id || groups.has(e.member_id)) };
 }
 
+// Rings are status tags, outer to inner; an event's ring is its tag's place.
 function ringIndex(data: DisplayData, e: Placed): number {
-  return e.block ? data.rings.findIndex((r) => r.member_id === e.member_id && r.block === e.block) : -1;
+  const tag = tagOf(data, e);
+  return tag ? tagsOf(data).findIndex((t) => t.id === tag.id) : -1;
 }
 
 function ringName(data: DisplayData, i: number): string {
-  const r = data.rings[i];
-  const who = data.members.find((m) => m.id === r.member_id)?.name ?? "";
-  return `${who} ${r.block === "working" ? "working" : "vacation"}`;
+  const tag = tagsOf(data)[i];
+  if (!tag) return "";
+  const who = tag.member_id ? (data.members.find((m) => m.id === tag.member_id)?.name ?? "") : "Everyone";
+  return `${who} ${tag.name.toLowerCase()}`;
 }
 
 function ringLabel(data: DisplayData, e: Placed): string {
   const i = ringIndex(data, e);
-  const detail = e.title.replace(/^\s*(vacation|working)\s*:?\s*/i, "").trim();
+  const trigger = tagsOf(data)[i]?.trigger.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") ?? "";
+  const detail = trigger ? e.title.replace(new RegExp(`^\\s*${trigger}\\s*:?\\s*`, "i"), "").trim() : e.title;
   return detail ? `${ringName(data, i)}: ${detail}` : ringName(data, i);
+}
+
+// The statuses on one person's day, theirs and the Family calendar's.
+function statusesOf(data: DisplayData, todays: Placed[], id: string, groups: Set<string>): number[] {
+  const hits = todays.filter((e) => e.all_day && (e.member_id === id || groups.has(e.member_id))).map((e) => ringIndex(data, e));
+  return [...new Set(hits.filter((i) => i >= 0))].sort((a, b) => a - b);
+}
+
+// A day's background with its statuses' see-through fill on top.
+function filled(base: string, rings: number[], theme: Theme): string {
+  const fill = statusFill(rings.map((i) => theme.rings[i]), theme.night);
+  return fill ? `${fill}, ${base}` : base;
 }
 
 // ---- small pieces ----------------------------------------------------------
@@ -126,6 +155,22 @@ function Dots({ data, e, theme }: { data: DisplayData; e: Placed; theme: Theme }
   );
 }
 
+function Saver({ cards, onWake }: { cards: DisplayCard[]; onWake: () => void }) {
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setI((n) => n + 1), 12_000);
+    return () => clearInterval(t);
+  }, []);
+  const card = cards[i % cards.length];
+  if (!card) return null;
+  return (
+    <button type="button" aria-label="Wake the screen" onClick={onWake} className="fixed inset-0 z-[80] flex items-center justify-center bg-black">
+      {/* eslint-disable-next-line @next/next/no-img-element -- private display picture, not optimisable */}
+      <img key={card.id} src={`/display/pictures/${encodeURIComponent(card.id)}/large`} alt="" className="max-h-full max-w-full object-contain" />
+    </button>
+  );
+}
+
 // ---- the screen ------------------------------------------------------------
 
 export function Counter({ sample, initial, addFailed = false }: { sample: boolean; initial: InitialDisplay | null; addFailed?: boolean }) {
@@ -138,13 +183,20 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   const [cameFrom, setCameFrom] = useState<{ view: View; anchor: string | null } | null>(null);
   const [ask, setAsk] = useState<{ day: string; who: string; n: number } | null>(null);
   const [data, setData] = useState<DisplayData | null>(initial?.data ?? null);
+  // This screen's Settings (absent from older GVAS: the defaults).
+  const prefs = data?.screen;
+  const mon = prefs?.week_start === "mon";
+  const homeView: View = prefs?.view ?? "day";
+  const celsius = prefs?.units === "c";
+  // eslint-disable-next-line react-hooks/globals -- one screen per page; read by timeLabel
+  clock24 = prefs?.clock === "24";
   const [upcoming, setUpcoming] = useState<DisplayData | null>(initial?.upcoming ?? null);
   const [okAt, setOkAt] = useState<number | null>(initial?.data ? Date.parse(initial.now) : null);
   const [unlinked, setUnlinked] = useState(false);
-  const [override, setOverride] = useState<{ night: boolean; period: string } | null>(null);
+  const [override] = useState<{ night: boolean; period: string } | null>(null);
   // A reload into Week, Month or the board still goes back to Day when idle.
   const takenDown = useRef(new Map<string, DisplayCard>());
-  const [touchedAt, setTouchedAt] = useState(initial?.view && initial.view !== "day" ? 1 : 0);
+  const [touchedAt, setTouchedAt] = useState(initial && initial.view !== (initial.data?.screen?.view ?? "day") ? 1 : 0);
   // A no-script add that failed comes back with ?note=add_failed; shown until the next touch.
   const [addNoteUntil] = useState(() => (addFailed ? touchedAt : -1));
   const [nudge, setNudge] = useState(0);
@@ -162,7 +214,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   const here = local(now, tz);
   const today = here.day;
   const shown = anchor ?? today;
-  const [start, end] = range(view, shown);
+  const [start, end] = range(view, shown, mon);
   // The server already fetched today's Day view; skip refetching it on load.
   const seeded = useRef(initial?.data ? `${start}|${end}|${today}` : null);
 
@@ -200,12 +252,38 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   useEffect(() => {
     if (!touchedAt) return;
     const t = setTimeout(() => {
-      setView("day");
+      setView(homeView);
       setAnchor(null);
       setCameFrom(null);
     }, IDLE_MS);
     return () => clearTimeout(t);
-  }, [touchedAt]);
+  }, [touchedAt, homeView]);
+
+  // When idle (this screen's minutes): the board's photos or the cork board full
+  // screen until a tap, or a calendar view.
+  const photos = useMemo(() => ((upcoming ?? data)?.cards ?? []).filter((c) => c.pinned && c.has_image && (c.kind === "photo" || c.kind === "invite")), [upcoming, data]);
+  const [asleep, setAsleep] = useState(false);
+  const idleBoard = prefs?.idle === "board";
+  const idleView = prefs?.idle === "day" || prefs?.idle === "week" || prefs?.idle === "month" ? prefs.idle : null;
+  const saverMs = prefs?.saver && (idleBoard || idleView || photos.length) ? prefs.saver_minutes * 60_000 : 0;
+  const onIdleView = useRef(false);
+  useEffect(() => {
+    onIdleView.current = !!idleView && view === idleView && !anchor;
+  }, [idleView, view, anchor]);
+  useEffect(() => {
+    if (!saverMs) return;
+    const t = setTimeout(() => {
+      if (!idleView) return setAsleep(true);
+      if (!onIdleView.current) {
+        setView(idleView);
+        setAnchor(null);
+        setCameFrom(null);
+      }
+      // Stays on the idle view: the start-view reset stops until the next touch.
+      setTouchedAt(0);
+    }, saverMs);
+    return () => clearTimeout(t);
+  }, [touchedAt, saverMs, idleView]);
 
   useEffect(() => {
     let live = true;
@@ -252,11 +330,21 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     };
   }, [start, end, today]);
 
-  const autoNight = here.minutes >= 21 * 60 || here.minutes < 6 * 60;
-  // One period per 9 PM–6 AM night or 6 AM–9 PM day; a manual switch lasts until it ends.
-  const period = autoNight ? `${here.minutes < 6 * 60 ? shift(here.day, -1) : here.day}-night` : `${here.day}-day`;
+  const screen = data?.screen;
+  const boxes = screen?.boxes ?? { chores: true, due: true, coming: true, oma: true };
+  // Auto: dark from sunset to sunrise at home (9 PM to 6 AM without a forecast).
+  const sun = data?.weather?.days.find((d) => d.day === here.day);
+  const rise = sun?.sunrise ? local(new Date(sun.sunrise), tz).minutes : 6 * 60;
+  const set = sun?.sunset ? local(new Date(sun.sunset), tz).minutes : 21 * 60;
+  const autoNight = screen?.night === "on" ? true : screen?.night === "off" ? false : here.minutes >= set || here.minutes < rise;
+  // One period per night or day; a manual switch lasts until it ends.
+  const period = autoNight ? `${here.minutes < rise ? shift(here.day, -1) : here.day}-night` : `${here.day}-day`;
   const night = override && override.period === period ? override.night : autoNight;
-  const theme = night ? NIGHT_THEME : DAY_THEME;
+  const tags = useMemo(() => (data ? tagsOf(data) : []), [data]);
+  const theme = useMemo(() => {
+    const base = night ? NIGHT_THEME : DAY_THEME;
+    return tags.length ? { ...base, rings: tags.map((t) => shade(t.color, night)) } : base;
+  }, [night, tags]);
 
   // One person's calendar keeps the Family calendar's events and rings too.
   const focus = who && data?.members.some((m) => m.id === who && !m.is_group) ? who : null;
@@ -397,6 +485,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   };
 
   const touch = () => setTouchedAt((n) => n + 1);
+
   const step = (n: number) => {
     touch();
     const unit = view === "day" ? n : view === "week" ? n * 7 : 0;
@@ -438,14 +527,44 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     setAsk((a) => ({ day: shown < today ? today : shown, who: id, n: (a?.n ?? 0) + 1 }));
   };
   const pick = (id: string) => go(view, focus === id ? null : id);
-  const weather = data?.weather ?? upcoming?.weather ?? null;
+  const weather = inUnits(data?.weather ?? upcoming?.weather ?? null, celsius);
   const c = clock(here.minutes);
+  const boardView = (d: DisplayData) => (
+  <Board
+    data={d}
+    pins={d.pins ?? []}
+    chores={(d.chores ?? []).filter((c) => !c.due_on)}
+    pictures={d.cards ?? []}
+    onCard={cardAction}
+    ticks={ticks}
+    onTick={tick}
+    onAdd={addTodo}
+    onDelete={deleteTodo}
+    saveFailed={saveFailed > 0 || addNoteUntil === touchedAt}
+    today={today}
+    tz={tz}
+    theme={theme}
+  />
+  );
+  const wake = () => {
+    setAsleep(false);
+    touch();
+  };
   const heading = new Date(`${today}T12:00:00Z`);
 
   return (
-    <div ref={own} className="fixed inset-0 z-[60] overflow-hidden" style={{ background: theme.bg, color: theme.ink }} onPointerDown={touch}>
+    <div ref={own} className="fixed inset-0 z-[60] overflow-hidden" style={{ background: theme.bg, color: theme.ink, zoom: TEXT_ZOOM[screen?.text ?? "m"] }} onPointerDown={touch}>
       {/* The installed app's status bar follows the day or night background. */}
       <meta name="theme-color" content={theme.bg} />
+      {night && screen?.dim !== false && <div aria-hidden className="pointer-events-none fixed inset-0 z-[70] bg-black/25" />}
+      {asleep && idleBoard && data ? (
+        <div className="fixed inset-0 z-[80] flex flex-col p-5" style={{ background: theme.bg }}>
+          <div inert className="pointer-events-none flex min-h-0 flex-1 flex-col">{boardView(data)}</div>
+          <button type="button" aria-label="Wake the screen" onClick={wake} className="absolute inset-0" />
+        </div>
+      ) : (
+        asleep && <Saver cards={photos} onWake={wake} />
+      )}
       <div className="grid h-full grid-cols-[minmax(0,1fr)_232px] gap-4 p-4 min-[1100px]:grid-cols-[minmax(0,1fr)_280px] min-[1100px]:gap-5 min-[1100px]:p-5" style={{ transform: `translate(${dx}px, ${dy}px)`, transition: "transform 20s linear" }}>
         <main className="flex min-h-0 min-w-0 flex-col">
           <header className="flex items-start justify-between">
@@ -497,17 +616,14 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                 </a>
               ))}
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                touch();
-                setOverride({ night: !night, period });
-              }}
-              className="rounded-xl border px-4 py-2 text-[16px] min-[1100px]:py-2.5"
-              style={{ borderColor: theme.line, background: night ? "#ece8df" : theme.panel, color: night ? "#15181a" : theme.ink }}
+            <a
+              href="/display/settings"
+              aria-label="Settings"
+              className="flex h-11 w-11 items-center justify-center rounded-xl border text-[22px] leading-none"
+              style={{ borderColor: theme.line, background: theme.panel, color: theme.muted, fontFamily: "system-ui, sans-serif" }}
             >
-              {night ? "Day mode" : "Night mode"}
-            </button>
+              <span aria-hidden>⚙</span>
+            </a>
           </div>
           <p className="mt-2 text-[12px] min-[1100px]:text-[13px]" style={{ color: theme.muted }}>
             {notes.join(" ")}
@@ -523,21 +639,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                 Loading the calendar…
               </div>
             ) : board ? (
-              <Board
-                data={data}
-                pins={data.pins ?? []}
-                chores={(data.chores ?? []).filter((c) => !c.due_on)}
-                pictures={data.cards ?? []}
-                onCard={cardAction}
-                ticks={ticks}
-                onTick={tick}
-                onAdd={addTodo}
-                onDelete={deleteTodo}
-                saveFailed={saveFailed > 0 || addNoteUntil === touchedAt}
-                today={today}
-                tz={tz}
-                theme={theme}
-              />
+              boardView(data)
             ) : view === "day" ? (
               <>
                 {cameFrom && (
@@ -588,7 +690,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                 {view === "week" ? (
                   <WeekView data={shownData ?? data} placed={placed} start={start} today={today} theme={theme} weather={weather} open={openDay} />
                 ) : (
-                  <MonthView data={shownData ?? data} placed={placed} start={start} end={end} month={shown.slice(0, 7)} today={today} theme={theme} open={openDay} />
+                  <MonthView data={shownData ?? data} placed={placed} start={start} end={end} month={shown.slice(0, 7)} today={today} theme={theme} open={openDay} mon={mon} />
                 )}
               </>
             )}
@@ -596,8 +698,8 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
         </main>
 
         <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain">
-          <Upcoming data={upcoming} tz={tz} now={now} theme={theme} rows={routines.length ? 2 : dueSoon.length ? 4 : 6} />
-          {routines.length > 0 && (
+          {boxes.coming && <Upcoming data={upcoming} tz={tz} now={now} theme={theme} rows={routines.length ? 2 : dueSoon.length ? 4 : 6} />}
+          {boxes.chores && routines.length > 0 && (
             <ChoresColumn
               data={(upcoming ?? data)!}
               routines={routines}
@@ -609,7 +711,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
               theme={theme}
             />
           )}
-          {dueSoon.length > 0 && (
+          {boxes.due && dueSoon.length > 0 && (
             <DueSoon
               data={(upcoming ?? data)!}
               items={dueSoon}
@@ -622,7 +724,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
               theme={theme}
             />
           )}
-          <MomBot data={upcoming} tz={tz} now={now} theme={theme} compact={routines.length > 0 && dueSoon.length > 0} />
+          {boxes.oma && <MomBot data={upcoming} tz={tz} now={now} theme={theme} compact={routines.length > 0 && dueSoon.length > 0} />}
         </aside>
       </div>
     </div>
@@ -633,10 +735,9 @@ function Legend({ data, theme, focus }: { data: DisplayData; theme: Theme; focus
   const groups = new Set(data.members.filter((m) => m.is_group).map((m) => m.id));
   return (
     <div className="flex flex-1 flex-wrap justify-center gap-x-3 gap-y-0.5 text-[12px] min-[1100px]:gap-x-4 min-[1100px]:text-[13px]" style={{ color: theme.muted }}>
-      {[...data.rings].reverse().filter((r) => !focus || r.member_id === focus || groups.has(r.member_id)).map((r) => {
-        const i = data.rings.indexOf(r);
+      {tagsOf(data).map((t, i) => ({ t, i })).reverse().filter(({ t }) => t.enabled && (!focus || !t.member_id || t.member_id === focus || groups.has(t.member_id))).map(({ t, i }) => {
         return (
-          <span key={`${r.member_id}-${r.block}`} className="flex items-center gap-1.5">
+          <span key={t.id} className="flex items-center gap-1.5">
             <span className="h-3 w-3 rounded-[3px]" style={{ border: `2.5px solid ${theme.rings[i]}` }} />
             {ringName(data, i)}
           </span>
@@ -718,7 +819,7 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd }: { dat
         <div />
         {people.map((p) => {
           const mine = todays.filter((e) => e.member_id === p.id || groups.has(e.member_id));
-          const strip = mine.filter((e) => e.all_day && (e.member_id === p.id || e.block === "vacation"));
+          const strip = mine.filter((e) => e.all_day && (e.member_id === p.id || ringIndex(data, e) >= 0));
           return (
             <div key={p.id}>
               <div className="flex items-center justify-between gap-1">
@@ -765,7 +866,7 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd }: { dat
         )}
         <div className="absolute inset-0 left-[68px] grid gap-3" style={{ gridTemplateColumns: `repeat(${people.length}, 1fr)` }}>
           {people.map((p) => (
-            <div key={p.id} className="relative">
+            <div key={p.id} className="relative rounded-xl" style={{ background: statusFill(statusesOf(data, todays, p.id, groups).map((i) => theme.rings[i]), theme.night) }}>
               {(() => {
                 const column = timed
                   .filter((e) => e.member_id === p.id || groups.has(e.member_id))
@@ -807,7 +908,7 @@ function WeekView({ data, placed, start, today, theme, weather, open }: { data: 
           .filter((e) => onDay(e, day) && ringIndex(data, e) < 0)
           .sort((a, b) => Number(b.all_day) - Number(a.all_day) || a.startMin - b.startMin);
         return (
-          <Rings key={day} colors={order.map((i) => theme.rings[i])} theme={theme} radius={14} style={{ background: day === today ? theme.today : theme.panel, overflow: "hidden" }}>
+          <Rings key={day} colors={order.map((i) => theme.rings[i])} theme={theme} radius={14} style={{ background: filled(day === today ? theme.today : theme.panel, order, theme), overflow: "hidden" }}>
             <a {...open(day)} aria-label={`Open ${DOW[dow(day)]} ${dom(day)}`} className="flex h-full flex-col gap-1.5 p-2">
               <div>
                 <div className="text-[14px]" style={{ color: theme.muted }}>{DOW[dow(day)]}</div>
@@ -828,13 +929,13 @@ function WeekView({ data, placed, start, today, theme, weather, open }: { data: 
   );
 }
 
-function MonthView({ data, placed, start, end, month, today, theme, open }: { data: DisplayData; placed: Placed[]; start: string; end: string; month: string; today: string; theme: Theme; open: OpenDay }) {
+function MonthView({ data, placed, start, end, month, today, theme, open, mon }: { data: DisplayData; placed: Placed[]; start: string; end: string; month: string; today: string; theme: Theme; open: OpenDay; mon: boolean }) {
   const days: string[] = [];
   for (let d = start; d < end; d = shift(d, 1)) days.push(d);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="grid grid-cols-7 gap-1.5 pb-1 text-center text-[13px]" style={{ color: theme.muted }}>
-        {DOW.map((d) => <div key={d}>{d}</div>)}
+        {(mon ? [...DOW.slice(1), DOW[0]] : DOW).map((d) => <div key={d}>{d}</div>)}
       </div>
       <div className="grid min-h-0 flex-1 grid-cols-7 gap-1.5" style={{ gridTemplateRows: `repeat(${days.length / 7}, 1fr)` }}>
         {days.map((day) => {
@@ -845,7 +946,7 @@ function MonthView({ data, placed, start, end, month, today, theme, open }: { da
           const small = Math.max(0, 2 - labels.length);
           const large = Math.max(0, 3 - labels.length);
           return (
-            <Rings key={day} colors={order.map((i) => theme.rings[i])} theme={theme} radius={10} style={{ background: day === today ? theme.today : inMonth ? theme.panel : "transparent", overflow: "hidden", opacity: inMonth ? 1 : 0.55 }}>
+            <Rings key={day} colors={order.map((i) => theme.rings[i])} theme={theme} radius={10} style={{ background: filled(day === today ? theme.today : inMonth ? theme.panel : "transparent", order, theme), overflow: "hidden", opacity: inMonth ? 1 : 0.55 }}>
               <a {...open(day)} aria-label={`Open ${MONTHS[Number(day.slice(5, 7)) - 1]} ${dom(day)}`} className="flex h-full flex-col gap-0.5 p-1.5">
                 <div className="flex shrink-0 items-baseline justify-between gap-1">
                   <span className="text-[14px] font-bold">{dom(day)}</span>
