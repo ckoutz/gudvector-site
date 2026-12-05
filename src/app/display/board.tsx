@@ -448,7 +448,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
         style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}
       >
         {items.map((item, i) => (
-          <div key={item.key} inert={open !== null} className="relative min-h-0 min-w-0" style={{ containerType: "size", opacity: open === item.key ? 0.35 : 1, ...mover.place(item.key, item.pin ? 15 : 10) }} {...mover.item(item.key, !!item.sticky)}>
+          <div key={item.key} inert={open !== null} className="relative min-h-0 min-w-0" style={{ containerType: "size", opacity: open === item.key ? 0.35 : 1, ...mover.place(item.key, item.pin ? 40 : 10) }} {...mover.item(item.key, !!item.sticky)}>
             {mover.held === item.key && <ResizeHandle {...mover.handle(item.key, !!item.sticky)} />}
             <a
               href={`#${anchor(i)}`}
@@ -527,7 +527,7 @@ function AddTodo({ data, onAdd, theme, detailsRef, who, setWho }: {
       <form
         method="post"
         action="/display/chores"
-        className="absolute left-0 z-40 mt-2 w-[min(560px,88vw)] rounded-2xl border p-4 shadow-2xl"
+        className="absolute left-0 z-[46] mt-2 w-[min(560px,88vw)] rounded-2xl border p-4 shadow-2xl"
         style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }}
         onSubmit={async (e) => {
           e.preventDefault();

@@ -8,6 +8,9 @@ const HOLD_MS = 500;
 const SLOP_PX = 10;
 const DROP_MS = 8_000;
 const MIN = 0.06;
+// Brought-to-front items stack above the rest of their group: unpinned at 20+
+// stays under the Shelf (30) and pins, pins at 41+ under a picked-up item (45).
+const FRONT_MAX = 4;
 
 type Boxes = Record<string, BoardBox>;
 type Gesture = { key: string; mode: "wait" | "move" | "size"; x: number; y: number; start: BoardBox; square: boolean; moved: boolean; timer?: ReturnType<typeof setTimeout> };
@@ -47,6 +50,7 @@ export function useBoardMove(boardRef: RefObject<HTMLElement | null>, saved: Box
   const g = useRef<Gesture | null>(null);
   const latest = useRef(boxes);
   const swallow = useRef(false);
+  const [front, setFront] = useState<string[]>([]);
   if (savedKey !== prevKey && !held) {
     setPrevKey(savedKey);
     setBoxes(saved ?? {});
@@ -158,6 +162,27 @@ export function useBoardMove(boardRef: RefObject<HTMLElement | null>, saved: Box
     setBoxes(next);
   };
 
+  // Partly under another card or sticky of its own group: some spot of it has
+  // one on top. Pins always stay above the rest, so they do not count for those.
+  const covered = (el: HTMLElement) => {
+    const root = boardRef.current;
+    if (!root) return false;
+    const pinned = (n: Element) => Number(getComputedStyle(n).zIndex) >= 40;
+    const mineIsPin = pinned(el);
+    const r = el.getBoundingClientRect();
+    const spots = [0.04, 0.27, 0.5, 0.73, 0.96];
+    for (const fx of spots) {
+      for (const fy of spots) {
+        const stack = document.elementsFromPoint(r.left + r.width * fx, r.top + r.height * fy);
+        const mine = stack.findIndex((n) => el.contains(n));
+        if (mine < 0) continue;
+        if (stack.slice(0, mine).some((n) => { const m = n.closest("[data-move]"); return m && m !== el && root.contains(m) && pinned(m) === mineIsPin; })) return true;
+      }
+    }
+    return false;
+  };
+  const raise = (key: string) => setFront((list) => [...list.filter((k) => k !== key), key].slice(-FRONT_MAX));
+
   const up = () => {
     const s = g.current;
     g.current = null;
@@ -180,6 +205,16 @@ export function useBoardMove(boardRef: RefObject<HTMLElement | null>, saved: Box
           swallow.current = false;
           e.preventDefault();
           e.stopPropagation();
+          return;
+        }
+        // A tap on a partly covered item brings it to the front; the next tap enlarges it.
+        const el = e.currentTarget as HTMLElement;
+        // A tap on one of its own buttons (a chore line, +) does that instead.
+        const control = (e.target as Element).closest("button, input, label, summary");
+        if (!(control && el.contains(control)) && covered(el)) {
+          e.preventDefault();
+          e.stopPropagation();
+          raise(key);
         }
       },
       onContextMenu: (e) => e.preventDefault(),
@@ -195,9 +230,14 @@ export function useBoardMove(boardRef: RefObject<HTMLElement | null>, saved: Box
     }),
     place: (key, z) => {
       const box = boxes[key];
-      const lift: CSSProperties = held === key ? { zIndex: 45, outline: "3px dashed #2f6b3a", outlineOffset: 4, touchAction: "none" } : { zIndex: z };
+      // Pinned or not is read from its spot now, so Pin and Unpin move it between groups.
+      const rank = front.indexOf(key);
+      const at = rank >= 0;
+      const level = at ? (z >= 40 ? 41 : 20) + rank : z;
+      const lift: CSSProperties = held === key ? { zIndex: 45, outline: "3px dashed #2f6b3a", outlineOffset: 4, touchAction: "none" } : { zIndex: level };
       const still: CSSProperties = { WebkitTouchCallout: "none", WebkitUserSelect: "none", userSelect: "none" };
-      if (!box) return held === key ? { ...still, ...lift } : still;
+      // Auto-placed items get their level too, so a pin under a pin still reads as covered.
+      if (!box) return { ...still, ...lift };
       return { ...still, position: "absolute", left: `${box[0] * 100}%`, top: `${box[1] * 100}%`, width: `${box[2] * 100}%`, height: `${box[3] * 100}%`, ...lift };
     },
   };

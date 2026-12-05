@@ -42,15 +42,16 @@ export default async function DisplayPage({ searchParams }: PageProps<"/display"
     const initial = await loadInitial(key, asked, who);
     if (initial !== "unauthorized") {
       const view = initial.view;
-      const home = initial.data?.screen?.view ?? "day";
       // Without client JS, the page reloads itself and returns like the JS
       // screen does when idle: one person goes back to everyone after 2
       // minutes, another view back to the start view after 5. Running JS does this
       // itself and sets the cookie.
+      const s = initial.data?.screen;
+      const back = s?.saver && (s.idle === "day" || s.idle === "week" || s.idle === "month") ? s.idle : null;
       const refresh = initial.who
         ? `120;url=${displayHref(view, null)}`
-        : view !== home
-          ? "300;url=/display"
+        : back && view !== back
+          ? `300;url=${displayHref(back, null)}`
           : "300";
       return (
         <>
