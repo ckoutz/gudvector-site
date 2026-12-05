@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import type { DisplayData, DisplayEvent, DisplayMember, DisplayWeather, WeatherIcon } from "@/lib/household";
 import { Board, type Ticks } from "./board";
-import { dom, dow, FALLBACK_TZ, local, markScriptRuns, range, shift, type InitialDisplay, type View } from "./shared";
+import { displayHref, dom, dow, FALLBACK_TZ, local, markScriptRuns, range, shift, type InitialDisplay, type View } from "./shared";
 import { restore, useOwnScreen, usePairFromLink } from "./link-screen";
 
 const SERIF: CSSProperties = { fontFamily: 'Georgia, "Times New Roman", serif' };
 const REFRESH_MS = 5 * 60_000;
 const IDLE_MS = 5 * 60_000;
+const WHO_IDLE_MS = 2 * 60_000;
 const STALE_MS = 15 * 60_000;
 const SAVE_NOTE_MS = 6_000;
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -69,6 +70,13 @@ function place(events: DisplayEvent[], tz: string): Placed[] {
 const onDay = (e: Placed, day: string) =>
   e.all_day ? e.startDay <= day && day < e.endDay : e.startDay <= day && (day < e.endDay || (e.endDay === day && (e.startDay === day || e.endMin > 0)));
 
+// The person's own events plus the Family calendar's. Members and rings stay
+// whole, so colours and ring order don't change.
+function only(data: DisplayData, id: string): DisplayData {
+  const groups = new Set(data.members.filter((m) => m.is_group).map((m) => m.id));
+  return { ...data, events: data.events.filter((e) => e.member_id === id || groups.has(e.member_id)) };
+}
+
 function ringIndex(data: DisplayData, e: Placed): number {
   return e.block ? data.rings.findIndex((r) => r.member_id === e.member_id && r.block === e.block) : -1;
 }
@@ -122,14 +130,16 @@ function Dots({ data, e, theme }: { data: DisplayData; e: Placed; theme: Theme }
 export function Counter({ sample, initial }: { sample: boolean; initial: InitialDisplay | null }) {
   const [now, setNow] = useState(() => (initial ? new Date(initial.now) : new Date()));
   const [tz, setTz] = useState(initial?.tz ?? FALLBACK_TZ);
-  const [view, setView] = useState<View>("day");
+  const [view, setView] = useState<View>(initial?.view ?? "day");
+  const [who, setWho] = useState<string | null>(initial?.who ?? null);
   const [anchor, setAnchor] = useState<string | null>(null);
   const [data, setData] = useState<DisplayData | null>(initial?.data ?? null);
   const [upcoming, setUpcoming] = useState<DisplayData | null>(initial?.upcoming ?? null);
   const [okAt, setOkAt] = useState<number | null>(initial?.data ? Date.parse(initial.now) : null);
   const [unlinked, setUnlinked] = useState(false);
   const [override, setOverride] = useState<{ night: boolean; period: string } | null>(null);
-  const [touchedAt, setTouchedAt] = useState(0);
+  // A reload into Week, Month or the board still goes back to Day when idle.
+  const [touchedAt, setTouchedAt] = useState(initial?.view && initial.view !== "day" ? 1 : 0);
   const [nudge, setNudge] = useState(0);
   // Cross-offs shown before the data has them: pending saves, saved ones until
   // a refresh started after the save lands, and every tick in sample mode.
@@ -165,6 +175,19 @@ export function Counter({ sample, initial }: { sample: boolean; initial: Initial
     const t = setTimeout(() => setSaveFailed(0), SAVE_NOTE_MS);
     return () => clearTimeout(t);
   }, [saveFailed]);
+
+  // Back to everyone after 2 untouched minutes.
+  useEffect(() => {
+    if (!who) return;
+    const t = setTimeout(() => setWho(null), WHO_IDLE_MS);
+    return () => clearTimeout(t);
+  }, [who, touchedAt]);
+
+  // Keep the address in step, so a reload shows the same screen.
+  useEffect(() => {
+    const href = displayHref(view, who);
+    if (window.location.pathname + window.location.search !== href) history.replaceState(null, "", href);
+  }, [view, who]);
 
   // Back to today's Day view after a few idle minutes.
   useEffect(() => {
@@ -227,7 +250,10 @@ export function Counter({ sample, initial }: { sample: boolean; initial: Initial
   const night = override && override.period === period ? override.night : autoNight;
   const theme = night ? NIGHT_THEME : DAY_THEME;
 
-  const placed = useMemo(() => (data ? place(data.events, tz) : []), [data, tz]);
+  // One person's calendar keeps the Family calendar's events and rings too.
+  const focus = who && data?.members.some((m) => m.id === who && !m.is_group) ? who : null;
+  const shownData = useMemo(() => (data && focus ? only(data, focus) : data), [data, focus]);
+  const placed = useMemo(() => (shownData ? place(shownData.events, tz) : []), [shownData, tz]);
   const offsets = [[0, 0], [2, 1], [3, -1], [1, -3], [-1, -2], [-3, 0], [-2, 2], [0, 3]];
   const [dx, dy] = offsets[nudge];
 
@@ -310,6 +336,20 @@ export function Counter({ sample, initial }: { sample: boolean; initial: Initial
   };
 
   const people = data ? data.members.filter((m) => !m.is_group) : [];
+  // Links work without JS; with JS they switch in place.
+  const go = (v: View, w: string | null) => ({
+    href: displayHref(v, w),
+    onClick: (e: MouseEvent) => {
+      e.preventDefault();
+      touch();
+      if (v !== view) {
+        setView(v);
+        setAnchor(null);
+      }
+      setWho(w);
+    },
+  });
+  const pick = (id: string) => go(view, focus === id ? null : id);
   const weather = data?.weather ?? upcoming?.weather ?? null;
   const c = clock(here.minutes);
   const heading = new Date(`${today}T12:00:00Z`);
@@ -325,9 +365,29 @@ export function Counter({ sample, initial }: { sample: boolean; initial: Initial
               <h1 className="text-[28px] font-bold leading-tight min-[1100px]:text-[34px]" style={SERIF}>
                 {DOW[heading.getUTCDay()] === "Sun" ? "Sunday" : heading.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" })}, {MONTHS[heading.getUTCMonth()]} {heading.getUTCDate()}
               </h1>
-              <p className="text-[15px] min-[1100px]:text-[17px]" style={{ color: theme.muted }}>
-                {people.length ? people.map((m) => m.name).join(", ").replace(/, ([^,]*)$/, " and $1") : " "}
-              </p>
+              {board || !data ? (
+                <p className="text-[15px] min-[1100px]:text-[17px]" style={{ color: theme.muted }}>
+                  {people.length ? people.map((m) => m.name).join(", ").replace(/, ([^,]*)$/, " and $1") : " "}
+                </p>
+              ) : (
+                <nav aria-label="Whose calendar" className="mt-1.5 flex flex-wrap gap-2">
+                  {[{ id: null, name: "All", color: theme.ink }, ...people.map((p, i) => ({ id: p.id, name: p.name, color: p.color ?? theme.cards[i][1] }))].map((p) => {
+                    const on = focus === p.id;
+                    return (
+                      <a
+                        key={p.id ?? "all"}
+                        {...(p.id ? pick(p.id) : go(view, null))}
+                        aria-current={on ? "true" : undefined}
+                        className="flex min-h-11 items-center gap-2 rounded-full border-2 px-4 text-[17px] font-semibold"
+                        style={on ? { background: p.color, borderColor: p.color, color: theme.bg } : { borderColor: theme.line, background: theme.panel, color: theme.ink }}
+                      >
+                        {p.id && <span className="h-3 w-3 rounded-full" style={{ background: on ? theme.bg : p.color }} />}
+                        {p.name}
+                      </a>
+                    );
+                  })}
+                </nav>
+              )}
             </div>
             <div className="text-right" style={SERIF}>
               <span className="text-[40px] font-bold leading-none min-[1100px]:text-[46px]">{c.time.includes(":") ? c.time : `${c.time}:00`}</span>
@@ -338,19 +398,15 @@ export function Counter({ sample, initial }: { sample: boolean; initial: Initial
           <div className="mt-3 flex items-center gap-3">
             <div className="flex rounded-xl p-1" style={{ background: theme.night ? "#262b2e" : "#ebe6da" }}>
               {views.map((v) => (
-                <button
+                <a
                   key={v}
-                  type="button"
-                  onClick={() => {
-                    touch();
-                    setView(v);
-                    setAnchor(null);
-                  }}
+                  {...go(v, focus)}
+                  aria-current={view === v ? "page" : undefined}
                   className="rounded-lg px-4 py-2 text-[16px] font-medium min-[1100px]:px-5 min-[1100px]:py-2.5 min-[1100px]:text-[17px]"
                   style={view === v ? { background: theme.night ? "#ece8df" : "#2f6b3a", color: theme.night ? "#15181a" : "#fff" } : {}}
                 >
                   {v === "day" ? "Day by person" : v === "week" ? "Week" : v === "month" ? "Month" : "Cork board"}
-                </button>
+                </a>
               ))}
             </div>
             <button
@@ -389,7 +445,7 @@ export function Counter({ sample, initial }: { sample: boolean; initial: Initial
             ) : view === "day" ? (
               <>
                 {shown === today && weather && <WeatherStrip weather={weather} tz={tz} now={now} theme={theme} />}
-                <DayView data={data} placed={placed} day={shown} theme={theme} nowMin={shown === today ? here.minutes : null} />
+                <DayView data={data} placed={placed} day={shown} theme={theme} nowMin={shown === today ? here.minutes : null} focus={focus} pick={pick} />
               </>
             ) : (
               <>
@@ -397,7 +453,7 @@ export function Counter({ sample, initial }: { sample: boolean; initial: Initial
                   <h2 className="text-[22px] font-bold min-[1100px]:text-[26px]" style={SERIF}>
                     {view === "month" ? `${MONTHS[Number(shown.slice(5, 7)) - 1]} ${shown.slice(0, 4)}` : `Week of ${MONTHS[Number(start.slice(5, 7)) - 1]} ${dom(start)}`}
                   </h2>
-                  <Legend data={data} theme={theme} />
+                  <Legend data={data} theme={theme} focus={focus} />
                   <div className="flex gap-2">
                     {[["Back", -1], ["Today", 0], ["Next", 1]].map(([label, n]) => (
                       <button
@@ -413,9 +469,9 @@ export function Counter({ sample, initial }: { sample: boolean; initial: Initial
                   </div>
                 </div>
                 {view === "week" ? (
-                  <WeekView data={data} placed={placed} start={start} today={today} theme={theme} weather={weather} />
+                  <WeekView data={shownData ?? data} placed={placed} start={start} today={today} theme={theme} weather={weather} />
                 ) : (
-                  <MonthView data={data} placed={placed} start={start} end={end} month={shown.slice(0, 7)} today={today} theme={theme} />
+                  <MonthView data={shownData ?? data} placed={placed} start={start} end={end} month={shown.slice(0, 7)} today={today} theme={theme} />
                 )}
               </>
             )}
@@ -431,10 +487,11 @@ export function Counter({ sample, initial }: { sample: boolean; initial: Initial
   );
 }
 
-function Legend({ data, theme }: { data: DisplayData; theme: Theme }) {
+function Legend({ data, theme, focus }: { data: DisplayData; theme: Theme; focus: string | null }) {
+  const groups = new Set(data.members.filter((m) => m.is_group).map((m) => m.id));
   return (
     <div className="flex flex-1 flex-wrap justify-center gap-x-3 gap-y-0.5 text-[12px] min-[1100px]:gap-x-4 min-[1100px]:text-[13px]" style={{ color: theme.muted }}>
-      {[...data.rings].reverse().map((r) => {
+      {[...data.rings].reverse().filter((r) => !focus || r.member_id === focus || groups.has(r.member_id)).map((r) => {
         const i = data.rings.indexOf(r);
         return (
           <span key={`${r.member_id}-${r.block}`} className="flex items-center gap-1.5">
@@ -498,8 +555,11 @@ function lanes(events: { id: string; s: number; f: number }[]) {
   return out;
 }
 
-function DayView({ data, placed, day, theme, nowMin }: { data: DisplayData; placed: Placed[]; day: string; theme: Theme; nowMin: number | null }) {
-  const people = data.members.filter((m) => !m.is_group);
+type Pick = (id: string) => { href: string; onClick: (e: MouseEvent) => void };
+
+function DayView({ data, placed, day, theme, nowMin, focus, pick }: { data: DisplayData; placed: Placed[]; day: string; theme: Theme; nowMin: number | null; focus: string | null; pick: Pick }) {
+  const everyone = data.members.filter((m) => !m.is_group);
+  const people = focus ? everyone.filter((m) => m.id === focus) : everyone;
   const groups = new Set(data.members.filter((m) => m.is_group).map((m) => m.id));
   const todays = placed.filter((e) => onDay(e, day));
   const timed = todays.filter((e) => !e.all_day);
@@ -514,20 +574,20 @@ function DayView({ data, placed, day, theme, nowMin }: { data: DisplayData; plac
     <div className="flex min-h-0 flex-1 flex-col rounded-2xl border p-4" style={{ background: theme.panel, borderColor: theme.line }}>
       <div className="grid gap-3" style={{ gridTemplateColumns: `56px repeat(${people.length}, 1fr)` }}>
         <div />
-        {people.map((p, i) => {
+        {people.map((p) => {
           const mine = todays.filter((e) => e.member_id === p.id || groups.has(e.member_id));
           const strip = mine.filter((e) => e.all_day && (e.member_id === p.id || e.block === "vacation"));
           return (
             <div key={p.id}>
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-10 w-10 items-center justify-center rounded-full text-[18px] font-semibold text-white" style={{ background: p.color ?? theme.cards[i][1] }}>
+              <a {...pick(p.id)} className="flex min-h-11 items-center gap-2.5">
+                <span className="flex h-10 w-10 items-center justify-center rounded-full text-[18px] font-semibold text-white" style={{ background: p.color ?? theme.cards[everyone.indexOf(p)][1] }}>
                   {p.name.slice(0, 1)}
                 </span>
                 <div>
                   <div className="text-[19px] font-semibold leading-tight">{p.name}</div>
                   <div className="text-[13px]" style={{ color: theme.muted }}>{mine.filter((e) => !e.all_day).length} today</div>
                 </div>
-              </div>
+              </a>
               <div className="mt-2 flex min-h-[26px] flex-col gap-1">
                 {strip.map((e) => {
                   const r = ringIndex(data, e);

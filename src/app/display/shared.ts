@@ -19,7 +19,26 @@ export function markScriptRuns() {
 }
 
 // Today's Day view as fetched for the first HTML.
-export type InitialDisplay = { now: string; tz: string; data: DisplayData | null; upcoming: DisplayData | null };
+export type InitialDisplay = {
+  now: string;
+  tz: string;
+  view: View;
+  // A person (non-group member id) the screen shows alone, with Family.
+  who: string | null;
+  data: DisplayData | null;
+  upcoming: DisplayData | null;
+};
+
+export const VIEWS: readonly View[] = ["day", "week", "month", "board"];
+
+// The address of a view, so the screen also works by plain links without JS.
+export function displayHref(view: View, who: string | null): string {
+  const q = new URLSearchParams();
+  if (view !== "day") q.set("view", view);
+  if (who) q.set("who", who);
+  const s = q.toString();
+  return s ? `/display?${s}` : "/display";
+}
 
 export function shift(day: string, days: number): string {
   const d = new Date(`${day}T12:00:00Z`);

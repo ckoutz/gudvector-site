@@ -6,7 +6,7 @@ import { DISPLAY_COOKIE } from "@/lib/household";
 import { Counter } from "./counter";
 import { loadInitial } from "./initial";
 import { LinkScreen, type LinkNotice } from "./link-screen";
-import { DISPLAY_JS_COOKIE } from "./shared";
+import { DISPLAY_JS_COOKIE, displayHref, VIEWS, type View } from "./shared";
 
 // Handwriting for the cork-board stickies (self-hosted by next/font).
 const hand = Caveat({ subsets: ["latin"], variable: "--font-hand", display: "swap" });
@@ -34,14 +34,26 @@ export const metadata: Metadata = {
 export default async function DisplayPage({ searchParams }: PageProps<"/display">) {
   const store = await cookies();
   const key = gvasEnv.mock ? null : (store.get(DISPLAY_COOKIE)?.value ?? null);
+  const params = await searchParams;
   let notice: LinkNotice = null;
   if (gvasEnv.mock || key) {
-    const initial = await loadInitial(key);
+    const asked = typeof params.view === "string" ? params.view : "day";
+    const view: View = VIEWS.includes(asked as View) ? (asked as View) : "day";
+    const who = typeof params.who === "string" && params.who.length <= 100 ? params.who : null;
+    const initial = await loadInitial(key, view, who);
     if (initial !== "unauthorized") {
+      // Without client JS, the page reloads itself and returns like the JS
+      // screen does when idle: one person goes back to everyone after 2
+      // minutes, another view back to Day after 5. Running JS does this
+      // itself and sets the cookie.
+      const refresh = initial.who
+        ? `120;url=${displayHref(view, null)}`
+        : view !== "day"
+          ? "300;url=/display"
+          : "300";
       return (
         <>
-          {/* Reloads a screen without client JS; running JS refreshes itself and sets the cookie. */}
-          {!store.has(DISPLAY_JS_COOKIE) && <meta httpEquiv="refresh" content="300" />}
+          {!store.has(DISPLAY_JS_COOKIE) && <meta httpEquiv="refresh" content={refresh} />}
           <div className={hand.variable}>
             <Counter sample={gvasEnv.mock} initial={initial} />
           </div>
@@ -50,7 +62,7 @@ export default async function DisplayPage({ searchParams }: PageProps<"/display"
     }
     notice = "refused";
   }
-  const { link } = await searchParams;
+  const { link } = params;
   if (link === "bad" || link === "offline") notice = link;
   return <LinkScreen notice={notice} />;
 }
