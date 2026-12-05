@@ -32,12 +32,22 @@ async function remember(key: string) {
   });
 }
 
+// "" for a malformed escape, which no key contains.
+function decoded(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return "";
+  }
+}
+
 // The form takes a pairing code (8 letters/digits, dash and case optional), a
 // full display link or a bare key.
 async function pairFromForm(input: string): Promise<"ok" | "bad" | "offline"> {
   const raw = input.trim();
   const fromLink = /[#?&]key=([^&#\s]+)/.exec(raw)?.[1];
-  let key = fromLink ? decodeURIComponent(fromLink) : KEY.test(raw) ? raw : null;
+  let key = fromLink ? decoded(fromLink) : KEY.test(raw) ? raw : null;
+  if (key === "") return "bad";
   if (key === null) {
     const code = raw.replace(/[\s-]/g, "").toUpperCase();
     if (!CODE.test(code)) return "bad";
