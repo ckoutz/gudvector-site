@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import type { DisplayData, DisplayEvent, DisplayMember, DisplayWeather, WeatherIcon } from "@/lib/household";
 import { Board, type Ticks } from "./board";
-import { displayHref, dom, dow, FALLBACK_TZ, local, markScriptRuns, range, shift, type InitialDisplay, type View } from "./shared";
+import { displayHref, dom, dow, FALLBACK_TZ, local, markScriptRuns, range, shift, SIDE_DAYS, sideRange, type InitialDisplay, type View } from "./shared";
 import { restore, useOwnScreen, usePairFromLink } from "./link-screen";
 
 const SERIF: CSSProperties = { fontFamily: 'Georgia, "Times New Roman", serif' };
@@ -222,7 +222,7 @@ export function Counter({ sample, initial }: { sample: boolean; initial: Initial
     const run = async () => {
       const started = Date.now();
       markScriptRuns();
-      const [main, next] = await Promise.all([load(start, end), load(today, shift(today, 8))]);
+      const [main, next] = await Promise.all([load(start, end), load(...sideRange(today))]);
       if (!live) return;
       if (main) setData(main);
       if (next) setUpcoming(next);
@@ -802,7 +802,8 @@ function upcomingItems(data: DisplayData, tz: string, now: Date): UpcomingItem[]
   const runs: UpcomingItem[] = stretches(placed)
     .filter((s) => s.endDay > today)
     .map((s) => ({ id: s.id, member_id: s.member_id, title: stretchText(s, data, today), when: `${s.title}, ${spanLabel(s)}`, key: s.startDay + "0000" }));
-  return [...runs, ...plain].sort((a, b) => a.key.localeCompare(b.key));
+  const horizon = shift(today, SIDE_DAYS);
+  return [...runs, ...plain].filter((i) => i.key.slice(0, 10) < horizon).sort((a, b) => a.key.localeCompare(b.key));
 }
 
 function Upcoming({ data, tz, now, theme }: { data: DisplayData | null; tz: string; now: Date; theme: Theme }) {
@@ -819,7 +820,7 @@ function Upcoming({ data, tz, now, theme }: { data: DisplayData | null; tz: stri
             return (
               <div key={e.id} className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2" style={{ borderColor: theme.line }}>
                 <div className="min-w-0">
-                  <div className="text-[15px] font-medium leading-snug min-[1100px]:text-[16px]">{e.title}</div>
+                  <div className="line-clamp-2 text-[15px] font-medium leading-snug min-[1100px]:text-[16px]">{e.title}</div>
                   <div className="text-[13px]" style={{ color: theme.muted }}>{e.when}</div>
                 </div>
                 <span className="shrink-0 rounded-full px-2 py-0.5 text-[12px] font-semibold" style={{ background: bg, color: fg }}>{who?.name}</span>
@@ -848,8 +849,9 @@ function MomBot({ data, tz, now, theme }: { data: DisplayData | null; tz: string
     .filter((e) => !e.all_day && e.startDay === here.day && e.startMin >= here.minutes)
     .sort((a, b) => a.startMin - b.startMin)[0];
   lines.push(next ? `Next: ${next.title} at ${timeLabel(next.startMin)}.` : "Nothing else on the calendar today.");
-  const ahead = placed.filter((e) => e.all_day && !e.block && e.startDay > here.day).sort((a, b) => a.startDay.localeCompare(b.startDay))[0];
-  const nextRun = runs.filter((r) => r.startDay > here.day).sort((a, b) => a.startDay.localeCompare(b.startDay))[0];
+  const horizon = shift(here.day, SIDE_DAYS);
+  const ahead = placed.filter((e) => e.all_day && !e.block && e.startDay > here.day && e.startDay < horizon).sort((a, b) => a.startDay.localeCompare(b.startDay))[0];
+  const nextRun = runs.filter((r) => r.startDay > here.day && r.startDay < horizon).sort((a, b) => a.startDay.localeCompare(b.startDay))[0];
   if (nextRun && (!ahead || nextRun.startDay <= ahead.startDay)) lines.push(`Coming up: ${stretchText(nextRun, data, here.day)}.`);
   else if (ahead) lines.push(`Coming up: ${name(ahead)}, ${ahead.title}, ${whenLabel(ahead, here.day)}.`);
   const tomorrow = placed.filter((e) => !e.all_day && e.startDay === shift(here.day, 1)).sort((a, b) => a.startMin - b.startMin)[0];
