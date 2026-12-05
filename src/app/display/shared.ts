@@ -10,6 +10,10 @@ export const FALLBACK_TZ = "America/Los_Angeles";
 // Set while client JS runs; without it the page carries a meta refresh.
 export const DISPLAY_JS_COOKIE = "gv_display_js";
 
+// The installed home-screen app keeps a copy of the key here too, so it can
+// re-link itself if its cookie is ever lost.
+export const DISPLAY_KEY_STORE = "gv_display_key";
+
 export function markScriptRuns() {
   document.cookie = `${DISPLAY_JS_COOKIE}=1; path=/display; max-age=86400; samesite=strict`;
 }
