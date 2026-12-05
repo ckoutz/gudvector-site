@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import type { CardAction, DisplayCard, DisplayData } from "@/lib/household";
 import type { Theme } from "./counter";
+
+const NOTE_MS = 10_000;
 
 // Stable "random" numbers from a card's id, so a card keeps its spot and tilt
 // on every refresh.
@@ -69,6 +71,15 @@ export function PictureCards({ cards, theme, onAction }: {
   const [confirm, setConfirm] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [undo, setUndo] = useState<DisplayCard | null>(null);
+  // Notes on the wall screen go away by themselves after about 10 seconds.
+  useEffect(() => {
+    if (!message && !undo) return;
+    const t = setTimeout(() => {
+      setMessage(null);
+      setUndo(null);
+    }, NOTE_MS);
+    return () => clearTimeout(t);
+  }, [message, undo]);
   const board = cards.filter((c) => !c.on_shelf);
   const shelf = cards.filter((c) => c.on_shelf);
   const n = board.length;

@@ -13,7 +13,7 @@ const REFRESH_MS = 60_000;
 const IDLE_MS = 5 * 60_000;
 const WHO_IDLE_MS = 2 * 60_000;
 const STALE_MS = 15 * 60_000;
-const SAVE_NOTE_MS = 6_000;
+const SAVE_NOTE_MS = 10_000;
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -197,8 +197,8 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   // A reload into Week, Month or the board still goes back to Day when idle.
   const takenDown = useRef(new Map<string, DisplayCard>());
   const [touchedAt, setTouchedAt] = useState(initial && initial.view !== (initial.data?.screen?.view ?? "day") ? 1 : 0);
-  // A no-script add that failed comes back with ?note=add_failed; shown until the next touch.
-  const [addNoteUntil] = useState(() => (addFailed ? touchedAt : -1));
+  // A no-script add that failed comes back with ?note=add_failed; shown about 10 seconds.
+  const [addNote, setAddNote] = useState(addFailed);
   const [nudge, setNudge] = useState(0);
   // Cross-offs shown before the data has them: pending saves, saved ones until
   // a refresh started after the save lands, and every tick in sample mode.
@@ -234,6 +234,11 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     const t = setTimeout(() => setSaveFailed(0), SAVE_NOTE_MS);
     return () => clearTimeout(t);
   }, [saveFailed]);
+  useEffect(() => {
+    if (!addNote) return;
+    const t = setTimeout(() => setAddNote(false), SAVE_NOTE_MS);
+    return () => clearTimeout(t);
+  }, [addNote]);
 
   // Back to everyone after 2 untouched minutes.
   useEffect(() => {
@@ -552,7 +557,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     onTick={tick}
     onAdd={addTodo}
     onDelete={deleteTodo}
-    saveFailed={saveFailed > 0 || addNoteUntil === touchedAt}
+    saveFailed={saveFailed > 0 || addNote}
     today={today}
     tz={tz}
     theme={theme}

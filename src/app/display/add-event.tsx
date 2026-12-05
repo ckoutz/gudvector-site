@@ -42,7 +42,7 @@ export function AddEvent({ data, today, theme, onUse, ask }: { data: DisplayData
   // Notes on the wall screen go away by themselves.
   useEffect(() => {
     if (!added) return;
-    const t = setTimeout(() => setAdded(null), 6_000);
+    const t = setTimeout(() => setAdded(null), 10_000);
     return () => clearTimeout(t);
   }, [added]);
   useEffect(() => {
