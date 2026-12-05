@@ -852,48 +852,53 @@ const CHORE_ROWS = 4;
 function ChoresColumn({ data, routines, ticks, onTick, theme }: {
   data: DisplayData; routines: DisplayRoutine[]; ticks: Ticks; onTick: (id: string, done: boolean) => void; theme: Theme;
 }) {
-  const [all, setAll] = useState(false);
-  const shown = all ? routines : routines.slice(0, CHORE_ROWS);
-  const more = routines.length - shown.length;
+  const row = (r: DisplayRoutine) => {
+    const done = Boolean(r.id in ticks ? ticks[r.id] : r.done_at);
+    const who = data.members.find((m) => m.id === r.member_id);
+    const [, fg] = theme.cards[Math.min(memberIndex(data.members, r.member_id ?? ""), theme.cards.length - 1)];
+    return (
+      <button
+        key={r.id}
+        type="button"
+        aria-pressed={done}
+        onClick={() => onTick(r.id, !done)}
+        className="flex min-h-[48px] items-center gap-3 rounded-xl border px-3 py-1.5 text-left"
+        style={{ borderColor: theme.line }}
+      >
+        <span
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 text-[17px] text-white"
+          style={{ borderColor: done ? "#2f6b3a" : theme.muted, background: done ? "#2f6b3a" : "transparent" }}
+        >
+          {done ? "✓" : ""}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className={`line-clamp-2 text-[15px] font-medium leading-snug ${done ? "line-through opacity-55" : ""}`}>
+            {r.text} <span title="repeats" style={{ color: theme.muted }} className="text-[13px]">↻</span>
+          </span>
+          <span className="block text-[12px] leading-snug" style={{ color: theme.muted }}>
+            <span className="font-semibold" style={{ color: theme.night ? fg : who?.color ?? fg }}>{who?.name}</span>
+            {r.note ? `, ${r.note}` : ""}
+          </span>
+        </span>
+      </button>
+    );
+  };
+  const extra = routines.slice(CHORE_ROWS);
   return (
     <div className="rounded-2xl border p-4" style={{ background: theme.panel, borderColor: theme.line }}>
       <h2 className="text-[20px] font-bold min-[1100px]:text-[22px]" style={SERIF}>Today&apos;s chores</h2>
-      <div className={`mt-3 flex flex-col gap-2 ${all ? "max-h-[50vh] overflow-y-auto" : ""}`}>
-        {shown.map((r) => {
-          const done = Boolean(r.id in ticks ? ticks[r.id] : r.done_at);
-          const who = data.members.find((m) => m.id === r.member_id);
-          const [, fg] = theme.cards[Math.min(memberIndex(data.members, r.member_id ?? ""), theme.cards.length - 1)];
-          return (
-            <button
-              key={r.id}
-              type="button"
-              aria-pressed={done}
-              onClick={() => onTick(r.id, !done)}
-              className="flex min-h-[48px] items-center gap-3 rounded-xl border px-3 py-1.5 text-left"
-              style={{ borderColor: theme.line }}
-            >
-              <span
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 text-[17px] text-white"
-                style={{ borderColor: done ? "#2f6b3a" : theme.muted, background: done ? "#2f6b3a" : "transparent" }}
-              >
-                {done ? "✓" : ""}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className={`line-clamp-2 text-[15px] font-medium leading-snug ${done ? "line-through opacity-55" : ""}`}>
-                  {r.text} <span title="repeats" style={{ color: theme.muted }} className="text-[13px]">↻</span>
-                </span>
-                <span className="block text-[12px] leading-snug" style={{ color: theme.muted }}>
-                  <span className="font-semibold" style={{ color: theme.night ? fg : who?.color ?? fg }}>{who?.name}</span>
-                  {r.note ? `, ${r.note}` : ""}
-                </span>
-              </span>
-            </button>
-          );
-        })}
-        {(more > 0 || all) && routines.length > CHORE_ROWS && (
-          <button type="button" onClick={() => setAll((a) => !a)} className="rounded-xl py-2 text-[14px] font-semibold" style={{ color: theme.muted }}>
-            {all ? "Show fewer" : `+${more} more`}
-          </button>
+      <div className="mt-3 flex flex-col gap-2">
+        {routines.slice(0, CHORE_ROWS).map(row)}
+        {extra.length > 0 && (
+          // A native disclosure, so "+N more" opens without scripts too; the
+          // opened list scrolls in a short box so Mom Bot stays on screen.
+          <details className="group">
+            <summary className="cursor-pointer list-none rounded-xl py-2 text-center text-[14px] font-semibold" style={{ color: theme.muted }}>
+              <span className="group-open:hidden">+{extra.length} more</span>
+              <span className="hidden group-open:inline">Show fewer</span>
+            </summary>
+            <div className="flex max-h-[28vh] flex-col gap-2 overflow-y-auto">{extra.map(row)}</div>
+          </details>
         )}
       </div>
     </div>
