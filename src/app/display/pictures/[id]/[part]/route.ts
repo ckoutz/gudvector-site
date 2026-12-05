@@ -26,7 +26,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const res = await fetchPicture(key, id, part);
   if (!res) return new Response(null, { status: 404, headers: NO_STORE });
   return new Response(res.body, {
-    headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=86400", "X-Robots-Tag": "noindex" },
+    headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=600", "X-Robots-Tag": "noindex" },
   });
 }
 
