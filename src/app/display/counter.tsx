@@ -776,11 +776,6 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
               <h1 className="text-[28px] font-bold leading-tight min-[1100px]:text-[34px]" style={SERIF}>
                 {DOW[heading.getUTCDay()] === "Sun" ? "Sunday" : heading.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" })}, {MONTHS[heading.getUTCMonth()]} {heading.getUTCDate()}
               </h1>
-              {board || !data ? (
-                <p className="text-[15px] min-[1100px]:text-[17px]" style={{ color: theme.muted }}>
-                  {people.length ? people.map((m) => m.name).join(", ").replace(/, ([^,]*)$/, " and $1") : " "}
-                </p>
-              ) : null}
             </div>
             <div className="text-right" style={SERIF}>
               <span className="text-[40px] font-bold leading-none min-[1100px]:text-[46px]">{c.time.includes(":") ? c.time : `${c.time}:00`}</span>
