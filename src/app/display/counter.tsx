@@ -169,6 +169,8 @@ export function Counter({ sample }: { sample: boolean }) {
   // Set to the failed tap's number; cleared a few seconds later.
   const [saveFailed, setSaveFailed] = useState(0);
   const seq = useRef(0);
+  // Saves for the same chore go one after another, so the last tap is the last write.
+  const saving = useRef(new Map<string, Promise<unknown>>());
 
   const pairing = usePairFromLink();
   const own = useOwnScreen();
@@ -285,13 +287,23 @@ export function Counter({ sample }: { sample: boolean }) {
       delete rest[id];
       return rest;
     };
+    const queue = saving.current;
+    const job = (queue.get(id) ?? Promise.resolve())
+      .catch(() => {})
+      .then(() =>
+        fetch(`/display/chores/${encodeURIComponent(id)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ done }),
+          cache: "no-store",
+        }),
+      );
+    queue.set(id, job);
+    job.finally(() => {
+      if (queue.get(id) === job) queue.delete(id);
+    }).catch(() => {});
     try {
-      const res = await fetch(`/display/chores/${encodeURIComponent(id)}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ done }),
-        cache: "no-store",
-      });
+      const res = await job;
       if (res.ok) {
         const body = (await res.json()) as { done_at: string | null };
         setOverrides((o) => (o[id]?.seq === n ? { ...o, [id]: { done_at: body.done_at, seq: n, savedAt: Date.now() } } : o));
