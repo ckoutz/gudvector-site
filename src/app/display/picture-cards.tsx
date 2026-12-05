@@ -80,18 +80,14 @@ export function PictureCards({ cards, theme, onAction, mover }: {
   const [open, setOpen] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const [undo, setUndo] = useState<DisplayCard | null>(null);
   // The enlarged card showing its back (a flyer's other side).
   const [flipped, setFlipped] = useState<string | null>(null);
   // Notes on the wall screen go away by themselves after about 10 seconds.
   useEffect(() => {
-    if (!message && !undo) return;
-    const t = setTimeout(() => {
-      setMessage(null);
-      setUndo(null);
-    }, NOTE_MS);
+    if (!message) return;
+    const t = setTimeout(() => setMessage(null), NOTE_MS);
     return () => clearTimeout(t);
-  }, [message, undo]);
+  }, [message]);
   const board = cards.filter((c) => !c.on_shelf);
   const shelf = cards.filter((c) => c.on_shelf);
   const n = board.length;
@@ -100,11 +96,7 @@ export function PictureCards({ cards, theme, onAction, mover }: {
   const act = async (card: DisplayCard, action: CardAction) => {
     const error = await onAction(card.id, action);
     setMessage(error);
-    if (!error && action === "delete") {
-      setUndo(card);
-      setOpen(null);
-    }
-    if (!error && action === "undelete") setUndo(null);
+    if (!error && action === "delete") setOpen(null);
     setConfirm(false);
   };
   const button: CSSProperties = { borderColor: "#0003", background: "#fffdf8", color: "#222" };
@@ -160,12 +152,6 @@ export function PictureCards({ cards, theme, onAction, mover }: {
             ))}
           </div>
         </details>
-      )}
-      {undo && (
-        <div role="status" className="absolute bottom-1 left-1 z-30 flex items-center gap-3 rounded-2xl border px-3 py-2 shadow-xl" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }}>
-          <span className="text-[16px]">Took down {undo.title || "the card"}.</span>
-          <button type="button" onClick={() => act(undo, "undelete")} className="rounded-full px-4 py-2 text-[16px] font-semibold text-white" style={{ background: "#2f6b3a" }}>Undo</button>
-        </div>
       )}
       {all.map((card) => (
         <div
