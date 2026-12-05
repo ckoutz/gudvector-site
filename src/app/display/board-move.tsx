@@ -207,7 +207,9 @@ export function useBoardMove(boardRef: RefObject<HTMLElement | null>, saved: Box
         // A tap on a partly covered item brings it to the front; the next tap enlarges it.
         // Pins stay on top, so once it is the latest brought forward a tap enlarges it.
         const el = e.currentTarget as HTMLElement;
-        if (front.at(-1) !== key && covered(el)) {
+        // A tap on one of its own buttons (a chore line, +) does that instead.
+        const control = (e.target as Element).closest("button, input, label, summary");
+        if (front.at(-1) !== key && !(control && el.contains(control)) && covered(el)) {
           e.preventDefault();
           e.stopPropagation();
           raise(key);
