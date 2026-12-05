@@ -860,6 +860,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
       {flightOpen && planeShown && (
         <FlightPanel
           theme={theme}
+          tz={tz}
           onClose={() => setFlightOpen(false)}
           callsign={flightSign}
           live={flight.live}

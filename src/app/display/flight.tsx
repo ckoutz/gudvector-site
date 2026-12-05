@@ -69,8 +69,10 @@ export function FlightPanel({
   callsign,
   live,
   onChanged,
+  tz,
 }: {
   theme: Theme;
+  tz: string;
   onClose: () => void;
   callsign: string | null;
   live: LiveFlight | null;
@@ -92,7 +94,7 @@ export function FlightPanel({
       live = false;
     };
   }, [callsign]);
-  const clock = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "");
+  const clock = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: tz }) : "");
   const [error, setError] = useState("");
   const pill = { background: theme.panel, borderColor: theme.line, color: theme.ink };
 
