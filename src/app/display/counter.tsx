@@ -237,7 +237,8 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   const celsius = prefs?.units === "c";
   // eslint-disable-next-line react-hooks/globals -- one screen per page; read by timeLabel
   clock24 = prefs?.clock === "24";
-  const [upcoming, setUpcoming] = useState<DisplayData | null>(initial?.upcoming ?? null);
+  const [rawUpcoming, setUpcoming] = useState<DisplayData | null>(initial?.upcoming ?? null);
+  const upcoming = useMemo(() => (rawUpcoming && preview ? withPreview(rawUpcoming, preview) : rawUpcoming), [rawUpcoming, preview]);
   const [okAt, setOkAt] = useState<number | null>(initial?.data ? Date.parse(initial.now) : null);
   const [unlinked, setUnlinked] = useState(false);
   const [override] = useState<{ night: boolean; period: string } | null>(null);

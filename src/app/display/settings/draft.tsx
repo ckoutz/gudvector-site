@@ -38,16 +38,22 @@ async function saveAll(start: Map<HTMLFormElement, string>, also?: HTMLFormEleme
     return { error: "Fill in the highlighted box first." };
   }
   let note = "Saved.";
-  for (const f of list) {
-    try {
+  // Hold the controls while saving, so nothing is typed that this save would skip.
+  const page = document.querySelector("main");
+  if (page) page.inert = true;
+  try {
+    for (const f of list) {
+      const sent = snap(f);
       const res = await fetch(f.action, { method: "POST", body: new FormData(f) });
       const got = new URL(res.url).searchParams.get("note") ?? "";
       if (!SAVED.has(got)) return { error: got || "That didn't save." };
-      start.set(f, snap(f));
+      start.set(f, sent);
       note = got;
-    } catch {
-      return { error: "That didn't save. Check the Wi-Fi and try again." };
     }
+  } catch {
+    return { error: "That didn't save. Check the Wi-Fi and try again." };
+  } finally {
+    if (page) page.inert = false;
   }
   return list.length > 1 ? "Saved." : note;
 }
