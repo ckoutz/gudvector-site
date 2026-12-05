@@ -310,7 +310,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
   saveFailed: boolean; today: string; tz: string; theme: Theme;
   full?: boolean; onFull?: () => void;
 }) {
-  // Once there are pictures, the area stays so taking the last one down keeps its Undo.
+  // Once there are pictures, the area stays so taking the last one down keeps its place.
   const [showPictures, setShowPictures] = useState(pictures.length > 0);
   if (pictures.length > 0 && !showPictures) setShowPictures(true);
   // Full screen needs the page's script; without it the button would do nothing.
