@@ -14,9 +14,10 @@ export function Groceries({ server, theme, onTouch }: { server: DisplayGrocery[]
   const [text, setText] = useState("");
   const [failed, setFailed] = useState(false);
   // Each poll from GVAS is the truth again, including ticks and clears from other screens.
-  const [base, setBase] = useState(server);
-  if (server !== base) {
-    setBase(server);
+  const snapshot = server.map((g) => `${g.id}:${g.done_at ?? ""}`).join("|");
+  const [base, setBase] = useState(snapshot);
+  if (snapshot !== base) {
+    setBase(snapshot);
     setTicks({});
     setCleared(false);
   }
