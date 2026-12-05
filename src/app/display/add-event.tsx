@@ -278,7 +278,6 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo, onEdited }: {
               )}
               {error && <p className="mt-3 text-[15px] font-semibold" style={{ color: theme.night ? "#f3b48c" : "#8a3b12" }}>{error}</p>}
               <div className="mt-4 flex justify-end gap-2">
-                <button type="button" onClick={() => setOpen(false)} className="rounded-full border px-5 py-3 text-[17px]" style={{ borderColor: theme.line }}>Cancel</button>
                 <button type="submit" className="rounded-full px-6 py-3 text-[17px] font-semibold text-white" style={{ background: "#2f6b3a" }}>Next</button>
               </div>
             </form>

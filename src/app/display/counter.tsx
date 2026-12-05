@@ -779,9 +779,33 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                 {DOW[heading.getUTCDay()] === "Sun" ? "Sunday" : heading.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" })}, {MONTHS[heading.getUTCMonth()]} {heading.getUTCDate()}
               </h1>
             </div>
-            <div className="text-right" style={SERIF}>
+            <div className="flex items-center gap-2">
+            {data && !preview && (
+              <button
+                type="button"
+                onClick={() => setTimerPick(true)}
+                aria-label="Kitchen timer"
+                className="flex h-11 w-11 items-center justify-center rounded-full border"
+                style={{ borderColor: theme.line, background: theme.panel, color: theme.ink }}
+              >
+                <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                  <circle cx="12" cy="14" r="7" />
+                  <path d="M12 14V10.5M10 3h4M12 3v4" />
+                </svg>
+              </button>
+            )}
+            <a
+              href="/display/settings"
+              aria-label="Settings"
+              className="flex h-11 w-11 items-center justify-center rounded-full border text-[22px] leading-none"
+              style={{ borderColor: theme.line, background: theme.panel, color: theme.muted, fontFamily: "system-ui, sans-serif" }}
+            >
+              <span aria-hidden>⚙</span>
+            </a>
+            <div className="ml-2 text-right" style={SERIF}>
               <span className="text-[40px] font-bold leading-none min-[1100px]:text-[46px]">{c.time.includes(":") ? c.time : `${c.time}:00`}</span>
               <span className="ml-1 text-[18px] font-bold">{c.ampm}</span>
+            </div>
             </div>
           </header>
 
@@ -823,29 +847,11 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                 </div>
               </details>
             )}
-            {data && !preview && (
-              <button
-                type="button"
-                onClick={() => setTimerPick(true)}
-                aria-label="Kitchen timer"
-                className="flex h-11 items-center gap-1.5 rounded-xl border px-3 text-[16px] font-semibold min-[1100px]:text-[17px]"
-                style={{ borderColor: theme.line, background: theme.panel, color: theme.ink }}
-              >
-                <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                  <circle cx="12" cy="14" r="7" />
-                  <path d="M12 14V10.5M10 3h4M12 3v4" />
-                </svg>{" "}
-                Timer
+            {data && view !== "board" && (
+              <button type="button" onClick={() => addFor(focus)} aria-label="Add an event or to-do" className="flex h-11 w-11 items-center justify-center rounded-full border text-[26px] leading-none" style={{ borderColor: theme.line, background: theme.panel, color: theme.ink, fontFamily: "system-ui, sans-serif" }}>
+                +
               </button>
             )}
-            <a
-              href="/display/settings"
-              aria-label="Settings"
-              className="flex h-11 w-11 items-center justify-center rounded-xl border text-[22px] leading-none"
-              style={{ borderColor: theme.line, background: theme.panel, color: theme.muted, fontFamily: "system-ui, sans-serif" }}
-            >
-              <span aria-hidden>⚙</span>
-            </a>
           </div>
           {notes.length > 0 && (
             <p className="mt-1.5 text-[12px] min-[1100px]:text-[13px]" style={{ color: theme.muted }}>
