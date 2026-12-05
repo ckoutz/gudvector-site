@@ -551,7 +551,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
           </section>
         </main>
 
-        <aside className="flex min-h-0 flex-col gap-4">
+        <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain">
           <Upcoming data={upcoming} tz={tz} now={now} theme={theme} rows={routines.length ? 2 : dueSoon.length ? 4 : 6} />
           {routines.length > 0 && (
             <ChoresColumn
