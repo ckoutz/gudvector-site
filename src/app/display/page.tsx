@@ -51,7 +51,7 @@ export default async function DisplayPage({ searchParams }: PageProps<"/display"
       const refresh = initial.who
         ? `120;url=${displayHref(view, null)}`
         : back && view !== back
-          ? `${(s?.saver_minutes ?? 5) * 60};url=${displayHref(back, null)}`
+          ? `300;url=${displayHref(back, null)}`
           : "300";
       return (
         <>
