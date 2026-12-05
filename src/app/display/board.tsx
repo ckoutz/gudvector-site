@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
-import { aboutPet, type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayMember, type DisplayPin } from "@/lib/household";
+import { type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayMember, type DisplayPin } from "@/lib/household";
 import { PictureCards } from "./picture-cards";
 import type { Theme } from "./counter";
 
@@ -123,8 +123,8 @@ function Card({ data, pin, tilt, today, tz, theme, big }: { data: DisplayData; p
 
 // A paper sticky: lifted corners (two angled shadows behind it), a folded-up
 // bottom-right corner, and handwritten lines that can be crossed off.
-function Sticky({ person, members, slot, lines, leaving, ticks, onTick, theme, label, tilt, big, onClose, onAdd, onDelete }: {
-  person: DisplayMember; members: DisplayMember[]; slot: number; lines: DisplayChore[]; leaving: Record<string, true>; ticks: Ticks;
+function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, tilt, big, onClose, onAdd, onDelete }: {
+  person: DisplayMember; slot: number; lines: DisplayChore[]; leaving: Record<string, true>; ticks: Ticks;
   onTick: (id: string, done: boolean) => void; theme: Theme; label: string | null; tilt: number; big: boolean; onClose?: () => void;
   onAdd?: () => void; onDelete?: (id: string) => void;
 }) {
@@ -199,11 +199,6 @@ function Sticky({ person, members, slot, lines, leaving, ticks, onTick, theme, l
                     >
                       {t.text}
                     </span>
-                    {aboutPet(t.text, members) && (
-                      <span className="mt-[0.1em] inline-block whitespace-nowrap rounded-full border px-[0.45em] text-[0.5em] font-semibold leading-[1.5]" style={{ borderColor: ink, color: ink, fontFamily: "system-ui, sans-serif" }}>
-                        about {aboutPet(t.text, members)}
-                      </span>
-                    )}
                   </span>
                 </button>
                 {big && onDelete && t.added_here && !going &&
@@ -384,7 +379,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
   const face = (item: Item, i: number, enlarged: boolean) => {
     const tilt = enlarged ? 0 : i % 3 === 0 ? -1.1 : i % 3 === 1 ? 0.9 : -0.4;
     return item.sticky ? (
-      <Sticky {...item.sticky} members={data.members} leaving={leaving} ticks={ticks} onTick={onTick} theme={theme} tilt={tilt} big={enlarged}
+      <Sticky {...item.sticky} leaving={leaving} ticks={ticks} onTick={onTick} theme={theme} tilt={tilt} big={enlarged}
         onAdd={() => {
           setBig(null);
           setAddFor(item.sticky!.person.id);

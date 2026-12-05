@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
-import { aboutPet, type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayEvent, type DisplayMember, type DisplayRoutine, type DisplayWeather, type WeatherIcon } from "@/lib/household";
+import { type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayEvent, type DisplayMember, type DisplayRoutine, type DisplayWeather, type WeatherIcon } from "@/lib/household";
 import { AddEvent } from "./add-event";
 import { Board, liveChores, type Ticks } from "./board";
 import { displayHref, dom, dow, FALLBACK_TZ, local, markScriptRuns, range, shift, SIDE_DAYS, sideRange, type InitialDisplay, type View } from "./shared";
@@ -1014,7 +1014,6 @@ function DueSoon({ data, items, ticks, today, onTick, theme }: {
     const done = Boolean(c.id in ticks ? ticks[c.id] : c.done_at);
     const late = !done && (c.due_on ?? "") < today;
     const who = data.members.find((m) => m.id === c.member_id);
-    const pet = aboutPet(c.text, data.members);
     const [, fg] = theme.cards[Math.min(memberIndex(data.members, c.member_id ?? ""), theme.cards.length - 1)];
     const red = theme.night ? "#ff8a80" : "#b3261e";
     return (
@@ -1040,7 +1039,6 @@ function DueSoon({ data, items, ticks, today, onTick, theme }: {
             ) : (
               <><span className="font-semibold" style={{ color: theme.night ? fg : who?.color ?? fg }}>{who?.name}</span>{", "}</>
             )}
-            {pet && <span className="mr-1 inline-block whitespace-nowrap rounded-full border px-1.5 font-semibold" style={{ borderColor: theme.line }}>about {pet}</span>}
             <span style={late ? { color: red, fontWeight: 600 } : undefined}>{dueLabel(c.due_on ?? today, today)}</span>
           </span>
         </span>
