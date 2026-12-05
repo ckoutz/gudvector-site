@@ -108,7 +108,24 @@ export type DisplayData = {
   timers?: DisplayTimer[];
   // The shared grocery list: open lines, then today's checked ones.
   groceries?: DisplayGrocery[];
+  // Cam's flight today, set by text (after YES) or typed in the plane panel.
+  flight?: DisplayFlight | null;
   sample?: boolean;
+};
+
+export type DisplayFlight = { callsign: string; day: string };
+
+// Where the plane is, from free OpenSky data; found is false while it can't be seen.
+export type LiveFlight = {
+  flight: DisplayFlight | null;
+  found: boolean;
+  airborne: boolean;
+  altitude_ft: number | null;
+  speed_kt: number | null;
+  heading: number | null;
+  latitude: number | null;
+  longitude: number | null;
+  seen_at: string | null;
 };
 
 export type DisplayGrocery = { id: string; text: string; done_at: string | null };
@@ -608,6 +625,27 @@ export async function groceryCall(key: string, path: "" | "clear" | string, body
       signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok) return { ok: false, status: [401, 404, 422, 429].includes(res.status) ? res.status : 503 };
+    return { ok: true, data: res.status === 204 ? null : await res.json() };
+  } catch {
+    return { ok: false, status: 503 };
+  }
+}
+
+// Cam's flight: read where it is, set it (typed in the panel) or clear it.
+export async function flightCall(key: string, method: "GET" | "PUT" | "DELETE", body?: { flight: string }): Promise<{ ok: true; data: unknown } | { ok: false; status: number; error?: string }> {
+  if (!gvasEnv.apiUrl) return { ok: false, status: 503 };
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/flight`, {
+      method,
+      headers: { Authorization: `Bearer ${key}`, ...(body ? { "Content-Type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+      cache: "no-store",
+      signal: AbortSignal.timeout(25_000),
+    });
+    if (!res.ok) {
+      const detail = res.status === 422 ? ((await res.json().catch(() => null)) as { detail?: unknown } | null)?.detail : undefined;
+      return { ok: false, status: [401, 404, 422, 429].includes(res.status) ? res.status : 503, error: typeof detail === "string" ? detail : undefined };
+    }
     return { ok: true, data: res.status === 204 ? null : await res.json() };
   } catch {
     return { ok: false, status: 503 };

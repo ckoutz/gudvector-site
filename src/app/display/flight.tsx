@@ -1,5 +1,11 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import type { LiveFlight } from "@/lib/household";
 import type { Theme } from "./counter";
 import { CloseX } from "./close-x";
+
+const GLOW = "#2f7de1";
 
 const Plane = () => (
   <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -7,33 +13,203 @@ const Plane = () => (
   </svg>
 );
 
-// Shown beside Timer only on a day Cam is working.
-export function FlightButton({ theme, onOpen }: { theme: Theme; onOpen: () => void }) {
+// Where today's flight is: every 5 minutes for the glow, every minute while the panel is open.
+// No flight set means no lookups at all.
+export function useFlight(callsign: string | null, open: boolean) {
+  const [live, setLive] = useState<LiveFlight | null>(null);
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch("/display/flight", { cache: "no-store" });
+      if (res.ok) setLive((await res.json()) as LiveFlight);
+    } catch {}
+  }, []);
+  useEffect(() => {
+    if (!callsign) return;
+    const tick = () => {
+      if (!document.hidden) void load();
+    };
+    const first = setTimeout(tick, 0);
+    const every = setInterval(tick, open ? 60_000 : 300_000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(every);
+    };
+  }, [callsign, open, load]);
+  const shown = callsign && live?.flight?.callsign === callsign ? live : null;
+  return { live: shown, reload: load };
+}
+
+// Shown beside Timer on a day Cam is working (or has a flight set); glows while he is in the air.
+export function FlightButton({ theme, onOpen, airborne }: { theme: Theme; onOpen: () => void; airborne: boolean }) {
   return (
     <button
       type="button"
       onClick={onOpen}
-      aria-label="Cam's flight"
-      className="flex h-11 w-11 items-center justify-center rounded-full border"
-      style={{ borderColor: theme.line, background: theme.panel, color: theme.ink }}
+      aria-label={airborne ? "Cam's flight, in the air" : "Cam's flight"}
+      className="relative flex h-11 w-11 items-center justify-center rounded-full border"
+      style={airborne ? { borderColor: GLOW, background: GLOW, color: "#fff", boxShadow: `0 0 14px 3px ${GLOW}99` } : { borderColor: theme.line, background: theme.panel, color: theme.ink }}
     >
+      {airborne && <span aria-hidden className="absolute -inset-1 animate-pulse rounded-full border-2" style={{ borderColor: GLOW }} />}
       <Plane />
     </button>
   );
 }
 
-export function FlightPanel({ theme, onClose }: { theme: Theme; onClose: () => void }) {
+const ago = (iso: string | null) => {
+  if (!iso) return "";
+  const min = Math.round((Date.now() - Date.parse(iso)) / 60_000);
+  return min < 1 ? "just now" : min === 1 ? "1 min ago" : min < 90 ? `${min} min ago` : `${Math.round(min / 60)} h ago`;
+};
+
+const COMPASS = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
+
+export function FlightPanel({
+  theme,
+  onClose,
+  callsign,
+  live,
+  onChanged,
+}: {
+  theme: Theme;
+  onClose: () => void;
+  callsign: string | null;
+  live: LiveFlight | null;
+  onChanged: () => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const pill = { background: theme.panel, borderColor: theme.line, color: theme.ink };
+
+  const send = async (method: "PUT" | "DELETE") => {
+    setBusy(true);
+    setError("");
+    try {
+      const res = await fetch("/display/flight", {
+        method,
+        headers: method === "PUT" ? { "Content-Type": "application/json" } : undefined,
+        body: method === "PUT" ? JSON.stringify({ flight: text }) : undefined,
+        cache: "no-store",
+      });
+      if (res.ok) {
+        setEditing(false);
+        setText("");
+        onChanged();
+      } else {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+        setError(body?.error ?? (res.status === 429 ? "Too many tries; wait a minute." : "Couldn't save that; try again."));
+      }
+    } catch {
+      setError("Couldn't reach Oma; try again.");
+    }
+    setBusy(false);
+  };
+
+  const form = (
+    <form
+      className="mt-3 flex gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (text.trim() && !busy) void send("PUT");
+      }}
+    >
+      <input
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder="Flight number, like EJA917"
+        autoCapitalize="characters"
+        autoCorrect="off"
+        spellCheck={false}
+        maxLength={20}
+        className="h-12 min-w-0 flex-1 rounded-xl border px-3 text-[18px]"
+        style={{ borderColor: theme.line, background: theme.bg, color: theme.ink }}
+      />
+      <button type="submit" disabled={!text.trim() || busy} className="h-12 rounded-xl px-5 text-[17px] font-bold text-white disabled:opacity-50" style={{ background: GLOW }}>
+        Save
+      </button>
+    </form>
+  );
+
+  const row = (label: string, value: string) => (
+    <div className="flex justify-between border-b py-2 text-[17px]" style={{ borderColor: theme.line }}>
+      <span style={{ color: theme.muted }}>{label}</span>
+      <span className="font-bold">{value}</span>
+    </div>
+  );
+
+  const seen = live?.found ? live : null;
   return (
     <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/40 p-4" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-label="Cam's flight" className="w-[min(560px,94vw)] rounded-2xl border p-5 shadow-2xl" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }}>
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-[22px] font-bold">Cam&apos;s flight</h2>
-          <CloseX onClose={onClose} className="" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }} />
+      <div role="dialog" aria-label="Cam's flight" className="max-h-[92vh] w-[min(560px,94vw)] overflow-y-auto rounded-2xl border p-5 shadow-2xl" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }}>
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 className="text-[22px] font-bold">Cam&apos;s flight{callsign ? ` ${callsign}` : ""}</h2>
+          <CloseX onClose={onClose} className="" style={pill} />
         </div>
-        <p className="text-[17px]">No flight yet today.</p>
-        <p className="mt-1 text-[15px]" style={{ color: theme.muted }}>
-          When Cam&apos;s flight is known, its route, height, speed and time left will show here.
-        </p>
+        {!callsign || editing ? (
+          <>
+            <p className="text-[17px]">{callsign ? "Type the new flight number." : "No flight yet today."}</p>
+            {form}
+            <p className="mt-2 text-[15px]" style={{ color: theme.muted }}>
+              Or text Oma &ldquo;flying EJA917&rdquo; and answer YES.
+            </p>
+          </>
+        ) : (
+          <>
+            {!live ? (
+              <p className="text-[17px]">Looking for the plane…</p>
+            ) : seen ? (
+              <>
+                <p className="mb-2 text-[19px] font-bold" style={{ color: seen.airborne ? GLOW : theme.ink }}>
+                  {seen.airborne ? "In the air" : "On the ground"}
+                  <span className="ml-2 text-[15px] font-normal" style={{ color: theme.muted }}>seen {ago(seen.seen_at)}</span>
+                </p>
+                {seen.airborne && seen.altitude_ft !== null && row("Height", `${seen.altitude_ft.toLocaleString("en-US")} ft`)}
+                {seen.speed_kt !== null && row("Speed", `${seen.speed_kt} kt (${Math.round(seen.speed_kt * 1.15078)} mph)`)}
+                {seen.airborne && seen.heading !== null && (
+                  <div className="flex items-center justify-between border-b py-2 text-[17px]" style={{ borderColor: theme.line }}>
+                    <span style={{ color: theme.muted }}>Heading</span>
+                    <span className="flex items-center gap-2 font-bold">
+                      <svg aria-hidden viewBox="0 0 24 24" className="h-6 w-6" style={{ transform: `rotate(${seen.heading}deg)`, color: GLOW }}>
+                        <path d="M12 2 19 21 12 17 5 21z" fill="currentColor" />
+                      </svg>
+                      {COMPASS[Math.round(seen.heading / 45) % 8]} ({seen.heading}°)
+                    </span>
+                  </div>
+                )}
+                {seen.latitude !== null && seen.longitude !== null && (
+                  <div className="flex items-center justify-between border-b py-2 text-[17px]" style={{ borderColor: theme.line }}>
+                    <span style={{ color: theme.muted }}>Position</span>
+                    <a
+                      href={`https://maps.apple.com/?ll=${seen.latitude},${seen.longitude}&q=${encodeURIComponent(callsign)}&z=7`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-bold underline"
+                    >
+                      {Math.abs(seen.latitude).toFixed(2)}°{seen.latitude >= 0 ? "N" : "S"}, {Math.abs(seen.longitude).toFixed(2)}°{seen.longitude >= 0 ? "E" : "W"} · map
+                    </a>
+                  </div>
+                )}
+              </>
+            ) : (
+              <p className="text-[17px]">
+                Not seen right now. The free tracker sees the plane once its transponder is on and a receiver is in range, usually from taxi to landing.
+              </p>
+            )}
+            <p className="mt-3 text-[15px]" style={{ color: theme.muted }}>
+              Route, airports and arrival time aren&apos;t in the free flight data.
+            </p>
+            <div className="mt-4 flex gap-2">
+              <button type="button" onClick={() => setEditing(true)} className="h-11 rounded-full border px-4 text-[16px] font-bold" style={pill}>
+                Change flight
+              </button>
+              <button type="button" disabled={busy} onClick={() => void send("DELETE")} className="h-11 rounded-full border px-4 text-[16px] font-bold disabled:opacity-50" style={pill}>
+                No flight today
+              </button>
+            </div>
+          </>
+        )}
+        {error && <p className="mt-2 text-[15px] font-bold text-red-600">{error}</p>}
       </div>
     </div>
   );
