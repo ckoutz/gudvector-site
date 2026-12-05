@@ -167,8 +167,9 @@ export function useBoardMove(boardRef: RefObject<HTMLElement | null>, saved: Box
     const root = boardRef.current;
     if (!root) return false;
     const r = el.getBoundingClientRect();
-    for (const fx of [0.15, 0.5, 0.85]) {
-      for (const fy of [0.15, 0.5, 0.85]) {
+    const spots = [0.04, 0.27, 0.5, 0.73, 0.96];
+    for (const fx of spots) {
+      for (const fy of spots) {
         const stack = document.elementsFromPoint(r.left + r.width * fx, r.top + r.height * fy);
         const mine = stack.findIndex((n) => el.contains(n));
         if (mine < 0) continue;
