@@ -2,6 +2,7 @@
 // key lives in an httpOnly cookie and is sent to GVAS as a Bearer token.
 
 import { gvasEnv } from "@/lib/gvas";
+import type { ScreenValues, StatusTag } from "@/lib/screen";
 
 export const DISPLAY_COOKIE = "gv_display";
 
@@ -20,6 +21,8 @@ export type DisplayEvent = {
   start: string;
   end: string;
   block: Block | null;
+  // The status tag this all-day event puts on the day (newer GVAS).
+  tag?: string | null;
 };
 
 // A card pinned to the cork board (later a cleaned-up photo of a real card,
@@ -70,7 +73,7 @@ export type DisplayWeather = {
   is_day: boolean;
   // Today and tomorrow, hour by hour (ISO instants).
   hours: { at: string; temp: number; rain: number; condition: string; icon: WeatherIcon }[];
-  days: { day: string; high: number; low: number; rain: number; condition: string; icon: WeatherIcon }[];
+  days: { day: string; high: number; low: number; rain: number; condition: string; icon: WeatherIcon; sunrise?: string | null; sunset?: string | null }[];
 };
 
 export type DisplayData = {
@@ -89,6 +92,9 @@ export type DisplayData = {
   cards?: DisplayCard[];
   routines?: DisplayRoutine[];
   weather?: DisplayWeather | null;
+  // Status tags, outer to inner, and this screen's own settings.
+  tags?: StatusTag[];
+  screen?: ScreenValues;
   sample?: boolean;
 };
 
