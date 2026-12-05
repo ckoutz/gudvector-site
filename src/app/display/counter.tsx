@@ -776,7 +776,7 @@ function hourLabel(h: number) {
   return h === 0 ? "12 AM" : h < 12 ? `${h} AM` : h === 12 ? "Noon" : `${h - 12} PM`;
 }
 
-// Now, today's high and low, then every 2 hours for the next 16.
+// Now with today's high and low, then 7 readings 2 hours apart (14 hours ahead).
 function WeatherStrip({ weather, tz, now, theme }: { weather: DisplayWeather; tz: string; now: Date; theme: Theme }) {
   const here = local(now, tz);
   const today = weather.days.find((d) => d.day === here.day);
