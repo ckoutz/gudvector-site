@@ -176,7 +176,7 @@ function Saver({ cards, onWake }: { cards: DisplayCard[]; onWake: () => void }) 
 export function Counter({ sample, initial, addFailed = false }: { sample: boolean; initial: InitialDisplay | null; addFailed?: boolean }) {
   const [now, setNow] = useState(() => (initial ? new Date(initial.now) : new Date()));
   const [tz, setTz] = useState(initial?.tz ?? FALLBACK_TZ);
-  const [view, setView] = useState<View>(() => (initial?.view === "day" ? (initial.data?.screen?.view ?? "day") : (initial?.view ?? "day")));
+  const [view, setView] = useState<View>(initial?.view ?? "day");
   const [who, setWho] = useState<string | null>(initial?.who ?? null);
   const [anchor, setAnchor] = useState<string | null>(null);
   // The Week or Month a day was opened from, for the way back.

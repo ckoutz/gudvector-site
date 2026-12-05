@@ -32,9 +32,10 @@ export type InitialDisplay = {
 export const VIEWS: readonly View[] = ["day", "week", "month", "board"];
 
 // The address of a view, so the screen also works by plain links without JS.
+// Plain /display is this screen's start view, so Day is named too.
 export function displayHref(view: View, who: string | null): string {
   const q = new URLSearchParams();
-  if (view !== "day") q.set("view", view);
+  q.set("view", view);
   if (who) q.set("who", who);
   const s = q.toString();
   return s ? `/display?${s}` : "/display";

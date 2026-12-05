@@ -37,18 +37,19 @@ export default async function DisplayPage({ searchParams }: PageProps<"/display"
   const params = await searchParams;
   let notice: LinkNotice = null;
   if (gvasEnv.mock || key) {
-    const asked = typeof params.view === "string" ? params.view : "day";
-    const view: View = VIEWS.includes(asked as View) ? (asked as View) : "day";
+    const asked = typeof params.view === "string" && VIEWS.includes(params.view as View) ? (params.view as View) : null;
     const who = typeof params.who === "string" && params.who.length <= 100 ? params.who : null;
-    const initial = await loadInitial(key, view, who);
+    const initial = await loadInitial(key, asked, who);
     if (initial !== "unauthorized") {
+      const view = initial.view;
+      const home = initial.data?.screen?.view ?? "day";
       // Without client JS, the page reloads itself and returns like the JS
       // screen does when idle: one person goes back to everyone after 2
-      // minutes, another view back to Day after 5. Running JS does this
+      // minutes, another view back to the start view after 5. Running JS does this
       // itself and sets the cookie.
       const refresh = initial.who
         ? `120;url=${displayHref(view, null)}`
-        : view !== "day"
+        : view !== home
           ? "300;url=/display"
           : "300";
       return (
