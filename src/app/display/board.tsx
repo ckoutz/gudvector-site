@@ -265,6 +265,8 @@ export function Board({ data, pins, chores, ticks, onTick, saveFailed, today, tz
   for (const pin of cards) items.push({ key: `p-${pin.id}`, name: `the ${pin.title} card`, pin });
   const { cols, rows } = fit(items.length);
   const anchor = (i: number) => `big-${i}`;
+  // The enlarged item can drop off the board (a card expires, lines vanish).
+  const open = items.some((item) => item.key === big) ? big : null;
   // A link opened in a new tab enlarges through :target, so only then follow
   // the #cork link to clear it.
   const close = (e: MouseEvent) => {
@@ -274,13 +276,16 @@ export function Board({ data, pins, chores, ticks, onTick, saveFailed, today, tz
   // Keyboard focus moves into the enlarged item; the board behind is inert.
   const corkRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (big) corkRef.current?.querySelector<HTMLElement>(`[data-big="${big}"] > div > a`)?.focus({ preventScroll: true });
-  }, [big]);
+    if (open) corkRef.current?.querySelector<HTMLElement>(`[data-big="${open}"] > div > a`)?.focus({ preventScroll: true });
+  }, [open]);
 
   const face = (item: Item, i: number, enlarged: boolean) => {
     const tilt = enlarged ? 0 : i % 3 === 0 ? -1.1 : i % 3 === 1 ? 0.9 : -0.4;
     return item.sticky ? (
-      <Sticky {...item.sticky} leaving={leaving} ticks={ticks} onTick={onTick} theme={theme} tilt={tilt} big={enlarged} onClose={() => setBig(null)} />
+      <Sticky {...item.sticky} leaving={leaving} ticks={ticks} onTick={onTick} theme={theme} tilt={tilt} big={enlarged} onClose={() => {
+        setBig(null);
+        if (window.location.hash) window.location.hash = "cork";
+      }} />
     ) : item.pin ? (
       <Card data={data} pin={item.pin} tilt={tilt} today={today} tz={tz} theme={theme} big={enlarged} />
     ) : null;
@@ -310,7 +315,7 @@ export function Board({ data, pins, chores, ticks, onTick, saveFailed, today, tz
         style={{ ...cork, gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}
       >
         {items.map((item, i) => (
-          <div key={item.key} inert={big !== null} className="relative min-h-0 min-w-0" style={{ containerType: "size", opacity: big === item.key ? 0.35 : 1 }}>
+          <div key={item.key} inert={open !== null} className="relative min-h-0 min-w-0" style={{ containerType: "size", opacity: open === item.key ? 0.35 : 1 }}>
             <a
               href={`#${anchor(i)}`}
               aria-label={`Make ${item.name} big`}
@@ -331,7 +336,7 @@ export function Board({ data, pins, chores, ticks, onTick, saveFailed, today, tz
             key={item.key}
             id={anchor(i)}
             data-big={item.key}
-            className={`absolute inset-0 z-30 items-center justify-center rounded-[10px] ${big === item.key ? "flex" : "hidden target:flex"}`}
+            className={`absolute inset-0 z-30 items-center justify-center rounded-[10px] ${open === item.key ? "flex" : "hidden target:flex"}`}
             style={{ background: theme.night ? "#000000a6" : "#2a1d1066" }}
           >
             <a
