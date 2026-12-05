@@ -890,7 +890,7 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd }: { dat
                 {e.title}
                 {!e.all_day && (
                   <span className="ml-1.5 font-normal" style={{ color: fg }}>
-                    {e.startDay === day ? timeLabel(e.startMin) : "until"} {e.endDay === day ? `to ${timeLabel(e.endMin)}` : ""}
+                    {e.startDay === day ? `${timeLabel(e.startMin)} to ${timeLabel(e.endMin)}` : e.endDay === day ? `until ${timeLabel(e.endMin)}` : "all day"}
                   </span>
                 )}
               </div>
