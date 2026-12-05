@@ -168,7 +168,7 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo }: { data: Dis
                 e.preventDefault();
                 if (!todo && !allDay && minutes < 5) return setError("Make it at least 5 minutes long.");
                 setError(null);
-                if (title.trim() && day) setStep("confirm");
+                if (title.trim() && (todo || day)) setStep("confirm");
               }}
             >
               <div className="mb-3 flex gap-2">
