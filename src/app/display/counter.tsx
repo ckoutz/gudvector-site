@@ -650,7 +650,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
             </div>
           </header>
 
-          <div className="mt-2 flex items-center gap-3">
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
             <div className="flex rounded-xl p-1" style={{ background: theme.night ? "#262b2e" : "#ebe6da" }}>
               {views.map((v) => (
                 <a
@@ -1453,9 +1453,9 @@ function WeatherStrip({ weather, tz, now, theme }: { weather: DisplayWeather; tz
           </span>
         )}
       </div>
-      <div className="grid min-w-0 flex-1 grid-cols-5 gap-2">
+      <div className="grid min-w-0 flex-1 grid-cols-3 gap-2 min-[1000px]:grid-cols-5">
         {hours.map((h, i) => (
-          <div key={h.at} className="flex min-w-0 items-center gap-1 whitespace-nowrap leading-none">
+          <div key={h.at} className={`${i >= 3 ? "hidden min-[1000px]:flex" : "flex"} min-w-0 items-center gap-1 whitespace-nowrap leading-none`}>
             <span className="text-[11px]" style={{ color: theme.muted }}>{i === 0 ? "Now" : hourLabel(h.l.minutes / 60)}</span>
             <Icon kind={h.icon} day={h.l.minutes >= 7 * 60 && h.l.minutes < 17 * 60} size={18} />
             <span className="text-[14px] font-semibold">{h.temp}°</span>
