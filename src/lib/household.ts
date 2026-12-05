@@ -37,7 +37,8 @@ export type DisplayPin = {
 // One line on a person's sticky pile (a chore, or later a note added by text).
 export type DisplayChore = {
   id: string;
-  member_id: string;
+  // Null once that person has left the household; such chores aren't shown.
+  member_id: string | null;
   text: string;
   // ISO instant it was crossed off; it vanishes at the household's midnight after.
   done_at: string | null;
@@ -59,7 +60,7 @@ export type DisplayData = {
 };
 
 export type ChoreSaveResult =
-  | { ok: true; data: { id: string; done_at: string | null } }
+  | { ok: true; data: DisplayChore }
   | { ok: false; status: "unauthorized" | "unavailable" };
 
 export type DisplayResult =
@@ -102,9 +103,13 @@ export async function saveChore(key: string, id: string, done: boolean): Promise
     });
     if (res.status === 401) return { ok: false, status: "unauthorized" };
     if (!res.ok) return { ok: false, status: "unavailable" };
-    const body = (await res.json()) as { id?: unknown; done_at?: unknown };
-    const doneAt = typeof body.done_at === "string" ? body.done_at : null;
-    return { ok: true, data: { id: typeof body.id === "string" ? body.id : id, done_at: doneAt } };
+    // GVAS replies with the whole chore.
+    const body = (await res.json()) as Partial<Record<keyof DisplayChore, unknown>>;
+    const text = (v: unknown) => (typeof v === "string" ? v : null);
+    return {
+      ok: true,
+      data: { id: text(body.id) ?? id, member_id: text(body.member_id), text: text(body.text) ?? "", done_at: text(body.done_at) },
+    };
   } catch {
     return { ok: false, status: "unavailable" };
   }

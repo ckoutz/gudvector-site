@@ -272,6 +272,7 @@ export function Board({ data, pins, chores, ticks, onTick, saveFailed, today, tz
   const pages = Math.max(1, Math.ceil(cards.length / CARDS_PER_PAGE));
   const current = Math.min(page, pages - 1);
   const slice = cards.slice(current * CARDS_PER_PAGE, current * CARDS_PER_PAGE + CARDS_PER_PAGE);
+  // Chores whose person is null or no longer a member match no pile, so they don't show.
   const people = data.members.filter((m) => !m.is_group && chores.some((t) => t.member_id === m.id));
   const cork: CSSProperties = theme.night
     ? { background: "radial-gradient(#ffffff0d 1px, transparent 1.6px) 0 0 / 9px 9px, #26211b", borderColor: "#3a3127" }
