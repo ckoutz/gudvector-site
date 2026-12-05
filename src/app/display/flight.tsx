@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import type { LiveFlight } from "@/lib/household";
+import type { FlightRoute, LiveFlight } from "@/lib/household";
 import type { Theme } from "./counter";
 import { CloseX } from "./close-x";
 
@@ -69,8 +69,10 @@ export function FlightPanel({
   callsign,
   live,
   onChanged,
+  tz,
 }: {
   theme: Theme;
+  tz: string;
   onClose: () => void;
   callsign: string | null;
   live: LiveFlight | null;
@@ -79,6 +81,20 @@ export function FlightPanel({
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  // FlightAware's route: asked for once each time the panel opens.
+  const [route, setRoute] = useState<FlightRoute | null>(null);
+  useEffect(() => {
+    if (!callsign) return;
+    let live = true;
+    fetch("/display/flight/route", { cache: "no-store" })
+      .then((r) => (r.ok ? (r.json() as Promise<FlightRoute>) : null))
+      .then((r) => live && setRoute(r))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [callsign]);
+  const clock = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: tz }) : "");
   const [error, setError] = useState("");
   const pill = { background: theme.panel, borderColor: theme.line, color: theme.ink };
 
@@ -198,8 +214,26 @@ export function FlightPanel({
                   : "Not seen right now. The free trackers see the plane once its transponder is on and a receiver is in range, usually from taxi to landing."}
               </p>
             )}
+            {route?.origin && route.destination && (
+              <div className="mt-3">
+                <p className="text-[19px] font-bold">
+                  {route.origin.code} → {route.destination.code}
+                  <span className="ml-2 text-[15px] font-normal" style={{ color: theme.muted }}>{route.origin.city} to {route.destination.city}</span>
+                </p>
+                {route.percent !== null && (
+                  <div className="mt-2 h-3 w-full overflow-hidden rounded-full" style={{ background: theme.line }} aria-label={`${route.percent}% of the way`}>
+                    <div className="h-full rounded-full" style={{ width: `${route.percent}%`, background: GLOW }} />
+                  </div>
+                )}
+                {route.departed_at && row("Took off", clock(route.departed_at))}
+                {route.eta && row(route.landed ? "Landed" : route.estimated ? "Lands (estimated)" : "Lands", clock(route.eta))}
+                {route.percent !== null && row("Done", `${route.percent}%${route.estimated ? " (estimated)" : ""}`)}
+              </div>
+            )}
             <p className="mt-3 text-[15px]" style={{ color: theme.muted }}>
-              Route, airports and arrival time aren&apos;t in the free flight data.
+              {route ? `FlightAware: ${route.status}` : "FlightAware: checking…"}
+              {route?.updated_at ? ` · updated ${clock(route.updated_at)}` : ""}
+              {route?.note ? ` · ${route.note}` : ""}
             </p>
             <div className="mt-4 flex gap-2">
               <button type="button" onClick={() => setEditing(true)} className="h-11 rounded-full border px-4 text-[16px] font-bold" style={pill}>
