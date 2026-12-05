@@ -117,6 +117,8 @@ export type DisplayCard = {
   pinned: boolean;
   on_shelf: boolean;
   created_at: string;
+  // The picture on the card's back (a flyer's other side), fetched like the card's.
+  back?: string | null;
 };
 
 export type CardAction = "pin" | "unpin" | "delete" | "undelete";
@@ -501,7 +503,7 @@ function sampleCards(today: string, m: Record<string, string>): DisplayCard[] {
   });
   return [
     card("sample-photo-1", "photo", "Murphy at the beach", m.murphy, 1200, 900),
-    card("sample-invite-1", "invite", "Maya's birthday party", m.emily, 900, 1200, { event_day: shift(today, 14) }),
+    card("sample-invite-1", "invite", "Maya's birthday party", m.emily, 900, 1200, { event_day: shift(today, 14), back: "sample-invite-2" }),
     card("sample-photo-2", "photo", "Lake Tahoe trip", m.family, 900, 1200, { pinned: true }),
     card("sample-mail-1", "mail", "Dentist letter", m.cam, 0, 0, { has_image: false, note: "Dentist: cleaning Tue Jan 6, 9 AM" }),
     card("sample-doc-1", "doc", "School calendar", m.family, 900, 1200),
