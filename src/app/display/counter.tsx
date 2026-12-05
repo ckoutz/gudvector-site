@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import type { DisplayData, DisplayEvent, DisplayMember, DisplayWeather, WeatherIcon } from "@/lib/household";
 import { Board, type Ticks } from "./board";
-import { displayHref, dom, dow, FALLBACK_TZ, local, markScriptRuns, range, shift, type InitialDisplay, type View } from "./shared";
+import { displayHref, dom, dow, FALLBACK_TZ, local, markScriptRuns, range, shift, SIDE_DAYS, sideRange, type InitialDisplay, type View } from "./shared";
 import { restore, useOwnScreen, usePairFromLink } from "./link-screen";
 
 const SERIF: CSSProperties = { fontFamily: 'Georgia, "Times New Roman", serif' };
@@ -222,7 +222,7 @@ export function Counter({ sample, initial }: { sample: boolean; initial: Initial
     const run = async () => {
       const started = Date.now();
       markScriptRuns();
-      const [main, next] = await Promise.all([load(start, end), load(today, shift(today, 8))]);
+      const [main, next] = await Promise.all([load(start, end), load(...sideRange(today))]);
       if (!live) return;
       if (main) setData(main);
       if (next) setUpcoming(next);
@@ -744,9 +744,70 @@ function whenLabel(e: Placed, today: string) {
   return e.startDay <= today ? `Until ${dateLabel(last)}` : `${day} to ${dateLabel(last)}`;
 }
 
-function Upcoming({ data, tz, now, theme }: { data: DisplayData | null; tz: string; now: Date; theme: Theme }) {
+const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+// "today", "tomorrow", a day name within the week, else "Dec 31".
+function nearDay(day: string, today: string) {
+  if (day === today) return "today";
+  if (day === shift(today, 1)) return "tomorrow";
+  const d = new Date(`${day}T12:00:00Z`);
+  if (day > today && day <= shift(today, 6)) return DAY_NAMES[d.getUTCDay()];
+  return `${MONTHS[d.getUTCMonth()].slice(0, 3)} ${d.getUTCDate()}`;
+}
+
+// A run of one person's Working days, joined across events that
+// touch or overlap, so a work trip reads as one line, not one per day.
+type Stretch = { id: string; member_id: string; title: string; startDay: string; endDay: string };
+
+function stretches(placed: Placed[]): Stretch[] {
+  const blocks = placed
+    .filter((e) => e.all_day && e.block === "working")
+    .sort((a, b) => a.member_id.localeCompare(b.member_id) || a.startDay.localeCompare(b.startDay));
+  const out: Stretch[] = [];
+  for (const e of blocks) {
+    const last = out[out.length - 1];
+    if (last && last.member_id === e.member_id && e.startDay <= last.endDay) {
+      if (e.endDay > last.endDay) last.endDay = e.endDay;
+    } else {
+      out.push({ id: e.id, member_id: e.member_id, title: e.title, startDay: e.startDay, endDay: e.endDay });
+    }
+  }
+  return out;
+}
+
+// "Cam starts work Sunday", "Cam gets home Saturday". Vacation gets no line
+// here; its ring on the calendar is enough.
+function stretchText(s: Stretch, data: DisplayData, today: string) {
+  const name = data.members.find((m) => m.id === s.member_id)?.name ?? "";
+  const last = shift(s.endDay, -1);
+  if (s.startDay > today) return `${name} starts work ${nearDay(s.startDay, today)}`;
+  if (s.startDay === today && last > today) return `${name} starts work today, gets home ${nearDay(last, today)}`;
+  return `${name} gets home ${nearDay(last, today)}`;
+}
+
+function spanLabel(s: Stretch) {
+  const last = shift(s.endDay, -1);
+  return last <= s.startDay ? dateLabel(s.startDay) : `${dateLabel(s.startDay)} to ${dateLabel(last)}`;
+}
+
+type UpcomingItem = { id: string; member_id: string; title: string; when: string; key: string };
+
+function upcomingItems(data: DisplayData, tz: string, now: Date): UpcomingItem[] {
   const today = local(now, tz).day;
-  const items = soon(data, tz, now).slice(0, 6);
+  const placed = place(data.events, tz);
+  const plain: UpcomingItem[] = soon({ ...data, events: data.events.filter((e) => !(e.all_day && e.block)) }, tz, now).map((e) => ({
+    id: e.id, member_id: e.member_id, title: e.title, when: whenLabel(e, today),
+    key: e.startDay + String(e.startMin).padStart(4, "0"),
+  }));
+  const runs: UpcomingItem[] = stretches(placed)
+    .filter((s) => s.endDay > today)
+    .map((s) => ({ id: s.id, member_id: s.member_id, title: stretchText(s, data, today), when: `${s.title}, ${spanLabel(s)}`, key: s.startDay + "0000" }));
+  const horizon = shift(today, SIDE_DAYS);
+  return [...runs, ...plain].filter((i) => i.key.slice(0, 10) < horizon).sort((a, b) => a.key.localeCompare(b.key));
+}
+
+function Upcoming({ data, tz, now, theme }: { data: DisplayData | null; tz: string; now: Date; theme: Theme }) {
+  const items = data ? upcomingItems(data, tz, now).slice(0, 6) : [];
   return (
     <div className="rounded-2xl border p-4" style={{ background: theme.panel, borderColor: theme.line }}>
       <h2 className="text-[20px] font-bold min-[1100px]:text-[22px]" style={SERIF}>Coming up</h2>
@@ -759,8 +820,8 @@ function Upcoming({ data, tz, now, theme }: { data: DisplayData | null; tz: stri
             return (
               <div key={e.id} className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2" style={{ borderColor: theme.line }}>
                 <div className="min-w-0">
-                  <div className="truncate text-[15px] font-medium min-[1100px]:text-[16px]">{e.title}</div>
-                  <div className="text-[13px]" style={{ color: theme.muted }}>{whenLabel(e, today)}</div>
+                  <div className="line-clamp-2 text-[15px] font-medium leading-snug min-[1100px]:text-[16px]">{e.title}</div>
+                  <div className="text-[13px]" style={{ color: theme.muted }}>{e.when}</div>
                 </div>
                 <span className="shrink-0 rounded-full px-2 py-0.5 text-[12px] font-semibold" style={{ background: bg, color: fg }}>{who?.name}</span>
               </div>
@@ -779,8 +840,8 @@ function MomBot({ data, tz, now, theme }: { data: DisplayData | null; tz: string
   const name = (e: Placed) => data.members.find((m) => m.id === e.member_id)?.name ?? "";
   const greeting = here.minutes < 12 * 60 ? "Good morning!" : here.minutes < 17 * 60 ? "Good afternoon!" : "Good evening!";
   const lines = [greeting];
-  const blocks = placed.filter((e) => e.all_day && ringIndex(data, e) >= 0 && onDay(e, here.day));
-  if (blocks.length) lines.push(`Today: ${blocks.map((e) => ringName(data, ringIndex(data, e))).join(", ")}.`);
+  const runs = stretches(placed);
+  for (const r of runs.filter((x) => x.startDay <= here.day && here.day < x.endDay)) lines.push(`${stretchText(r, data, here.day)}.`);
   for (const e of placed.filter((x) => x.all_day && ringIndex(data, x) < 0 && onDay(x, here.day)).slice(0, 2)) {
     lines.push(`${name(e)}: ${e.title} today.`);
   }
@@ -788,8 +849,11 @@ function MomBot({ data, tz, now, theme }: { data: DisplayData | null; tz: string
     .filter((e) => !e.all_day && e.startDay === here.day && e.startMin >= here.minutes)
     .sort((a, b) => a.startMin - b.startMin)[0];
   lines.push(next ? `Next: ${next.title} at ${timeLabel(next.startMin)}.` : "Nothing else on the calendar today.");
-  const ahead = placed.filter((e) => e.all_day && e.startDay > here.day).sort((a, b) => a.startDay.localeCompare(b.startDay))[0];
-  if (ahead) lines.push(`Coming up: ${name(ahead)}, ${ahead.title}, ${whenLabel(ahead, here.day)}.`);
+  const horizon = shift(here.day, SIDE_DAYS);
+  const ahead = placed.filter((e) => e.all_day && !e.block && e.startDay > here.day && e.startDay < horizon).sort((a, b) => a.startDay.localeCompare(b.startDay))[0];
+  const nextRun = runs.filter((r) => r.startDay > here.day && r.startDay < horizon).sort((a, b) => a.startDay.localeCompare(b.startDay))[0];
+  if (nextRun && (!ahead || nextRun.startDay <= ahead.startDay)) lines.push(`Coming up: ${stretchText(nextRun, data, here.day)}.`);
+  else if (ahead) lines.push(`Coming up: ${name(ahead)}, ${ahead.title}, ${whenLabel(ahead, here.day)}.`);
   const tomorrow = placed.filter((e) => !e.all_day && e.startDay === shift(here.day, 1)).sort((a, b) => a.startMin - b.startMin)[0];
   if (tomorrow) lines.push(`Tomorrow: ${name(tomorrow)}'s ${tomorrow.title.toLowerCase()} at ${timeLabel(tomorrow.startMin)}.`);
   return (

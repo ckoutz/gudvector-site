@@ -1,5 +1,5 @@
 import { fetchDisplay, sampleDisplay, type DisplayData } from "@/lib/household";
-import { FALLBACK_TZ, local, range, shift, type InitialDisplay, type View } from "./shared";
+import { FALLBACK_TZ, local, range, sideRange, type InitialDisplay, type View } from "./shared";
 
 type Loaded = { today: string; data: DisplayData | null; upcoming: DisplayData | null };
 
@@ -10,9 +10,9 @@ export async function loadInitial(key: string | null, view: View, who: string | 
   const load = async (tz: string): Promise<Loaded | "unauthorized"> => {
     const today = local(now, tz).day;
     const [start, end] = range(view, today);
-    const until = shift(today, 8);
-    if (!key) return { today, data: sampleDisplay(start, end, today), upcoming: sampleDisplay(today, until, today) };
-    const [main, next] = await Promise.all([fetchDisplay(key, start, end), fetchDisplay(key, today, until)]);
+    const [from, until] = sideRange(today);
+    if (!key) return { today, data: sampleDisplay(start, end, today), upcoming: sampleDisplay(from, until, today) };
+    const [main, next] = await Promise.all([fetchDisplay(key, start, end), fetchDisplay(key, from, until)]);
     if (!main.ok && main.status === "unauthorized") return "unauthorized";
     return { today, data: main.ok ? main.data : null, upcoming: next.ok ? next.data : null };
   };

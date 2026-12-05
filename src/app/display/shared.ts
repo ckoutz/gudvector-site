@@ -45,6 +45,15 @@ export function shift(day: string, days: number): string {
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 }
+
+// The side column's fetch: two weeks back and three ahead, so a work trip made
+// of several events is seen whole (not cut at today or at the week's end).
+export function sideRange(today: string): [string, string] {
+  return [shift(today, -14), shift(today, 22)];
+}
+
+// Coming up lists only what starts within this many days.
+export const SIDE_DAYS = 8;
 export const dow = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay();
 export const dom = (day: string) => Number(day.slice(8, 10));
 
