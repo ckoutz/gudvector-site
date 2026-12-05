@@ -266,17 +266,20 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   const idleBoard = prefs?.idle === "board";
   const idleView = prefs?.idle === "day" || prefs?.idle === "week" || prefs?.idle === "month" ? prefs.idle : null;
   const saverMs = prefs?.saver && (idleBoard || idleView || photos.length) ? prefs.saver_minutes * 60_000 : 0;
+  const onIdleView = useRef(false);
+  onIdleView.current = !!idleView && view === idleView && !anchor;
   useEffect(() => {
-    if (!saverMs || (idleView && view === idleView && !anchor)) return;
+    if (!saverMs) return;
     const t = setTimeout(() => {
       if (!idleView) return setAsleep(true);
+      if (onIdleView.current) return;
       setView(idleView);
       setAnchor(null);
       setCameFrom(null);
       setTouchedAt(0);
     }, saverMs);
     return () => clearTimeout(t);
-  }, [touchedAt, saverMs, idleView, view, anchor]);
+  }, [touchedAt, saverMs, idleView]);
 
   useEffect(() => {
     let live = true;
@@ -552,7 +555,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
       {night && screen?.dim !== false && <div aria-hidden className="pointer-events-none fixed inset-0 z-[70] bg-black/25" />}
       {asleep && idleBoard && data ? (
         <div className="fixed inset-0 z-[80] flex flex-col p-5" style={{ background: theme.bg }}>
-          <div aria-hidden className="pointer-events-none flex min-h-0 flex-1 flex-col">{boardView(data)}</div>
+          <div inert className="pointer-events-none flex min-h-0 flex-1 flex-col">{boardView(data)}</div>
           <button type="button" aria-label="Wake the screen" onClick={wake} className="absolute inset-0" />
         </div>
       ) : (
