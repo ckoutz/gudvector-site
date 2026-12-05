@@ -44,6 +44,19 @@ export type DisplayChore = {
   done_at: string | null;
 };
 
+// Fetched and cached by GVAS (Open-Meteo); degrees F, rain = chance in percent.
+export type WeatherIcon = "clear" | "partly" | "cloudy" | "fog" | "rain" | "snow" | "storm";
+export type DisplayWeather = {
+  place: string;
+  temp: number;
+  condition: string;
+  icon: WeatherIcon;
+  is_day: boolean;
+  // Today and tomorrow, hour by hour (ISO instants).
+  hours: { at: string; temp: number; rain: number; condition: string; icon: WeatherIcon }[];
+  days: { day: string; high: number; low: number; rain: number; condition: string; icon: WeatherIcon }[];
+};
+
 export type DisplayData = {
   time_zone: string;
   members: DisplayMember[];
@@ -56,6 +69,7 @@ export type DisplayData = {
   // Absent until GVAS sends them; the screen hides the board and chores then.
   pins?: DisplayPin[];
   chores?: DisplayChore[];
+  weather?: DisplayWeather | null;
   sample?: boolean;
 };
 
@@ -239,6 +253,24 @@ export function sampleDisplay(start: string, end: string, today: string): Displa
     needs_reconnect: false,
     pins,
     chores,
+    weather: sampleWeather(today),
     sample: true,
   };
+}
+
+function sampleWeather(today: string): DisplayWeather {
+  const hours: DisplayWeather["hours"] = [];
+  for (let d = 0; d < 2; d++) {
+    for (let h = 0; h < 24; h++) {
+      const temp = Math.round(46 + 12 * Math.sin(((h - 9) / 24) * 2 * Math.PI));
+      const rain = d === 0 && h >= 15 ? Math.min(70, (h - 14) * 12) : 10;
+      const icon = rain >= 50 ? "rain" : h >= 12 ? "cloudy" : "partly";
+      hours.push({ at: `${shift(today, d)}T${String(h).padStart(2, "0")}:00:00-08:00`, temp, rain, icon, condition: icon === "rain" ? "Rain" : icon === "cloudy" ? "Cloudy" : "Partly cloudy" });
+    }
+  }
+  const days = Array.from({ length: 17 }, (_, i) => {
+    const icon = (["clear", "partly", "rain", "cloudy", "clear"] as const)[(i + 3) % 5];
+    return { day: shift(today, i - 7), high: 55 + ((i * 3) % 7), low: 39 + ((i * 2) % 5), rain: icon === "rain" ? 70 : 10, icon, condition: icon[0].toUpperCase() + icon.slice(1) };
+  });
+  return { place: "Concord, California", temp: 52, condition: "Partly cloudy", icon: "partly", is_day: true, hours, days };
 }
