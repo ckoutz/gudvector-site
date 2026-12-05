@@ -27,7 +27,8 @@ function later(hhmm: string, minutes: number) {
 
 // "+ Event": a big form (name, day, start and end or all day, whose calendar), a
 // confirm step, then Undo for 5 minutes. The screen can only add events.
-export function AddEvent({ data, today, theme, onUse }: { data: DisplayData | null; today: string; theme: Theme; onUse: () => void }) {
+// Opened by the + in a person's Day view column (ask), for that person and day.
+export function AddEvent({ data, today, theme, onUse, ask }: { data: DisplayData | null; today: string; theme: Theme; onUse: () => void; ask: { day: string; who: string; n: number } | null }) {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [day, setDay] = useState(today);
@@ -50,6 +51,16 @@ export function AddEvent({ data, today, theme, onUse }: { data: DisplayData | nu
     const t = setInterval(tickDown, 1000);
     return () => clearInterval(t);
   }, [added]);
+  const [seen, setSeen] = useState(0);
+  if (ask && ask.n !== seen && step !== "saving") {
+    setSeen(ask.n);
+    setTitle("");
+    setDay(ask.day);
+    setWho(ask.who);
+    setStep("form");
+    setError(null);
+    setOpen(true);
+  }
   if (!data) return null;
   const people = data.members.filter((m) => !m.is_group);
   const person = who ? people.find((p) => p.id === who) : null;
@@ -106,22 +117,6 @@ export function AddEvent({ data, today, theme, onUse }: { data: DisplayData | nu
   const box: CSSProperties = { background: theme.panel, borderColor: theme.line, color: theme.ink };
   return (
     <div className="relative">
-      <button
-        type="button"
-        onClick={() => {
-          if (step === "saving") return;
-          onUse();
-          setOpen((o) => !o);
-          setStep("form");
-          setError(null);
-          if (day < today) setDay(today);
-        }}
-        className="flex min-h-11 items-center"
-      >
-        <span className="rounded-xl border px-3 py-1 text-[14px] min-[1100px]:text-[15px]" style={box}>
-          <span className="mr-0.5 text-[12px]" aria-hidden>+</span> Event
-        </span>
-      </button>
       {added && (
         <div role="status" className="absolute right-0 top-full z-40 mt-2 flex w-[min(520px,85vw)] items-center gap-3 rounded-2xl border p-3 shadow-xl" style={box}>
           <span className="flex-1 text-[16px]">Added &quot;{added.title}&quot; to {added.calendar}.</span>
