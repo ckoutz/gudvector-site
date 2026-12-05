@@ -80,10 +80,15 @@ export function useBoardMove(boardRef: RefObject<HTMLElement | null>, saved: Box
     const f = frame();
     const el = boardRef.current;
     if (!f || !el || !f.width || !f.height) return;
-    const next: Boxes = { ...latest.current };
+    // Only what is on the board now; spots of cards taken down are dropped.
+    const next: Boxes = {};
     for (const node of el.querySelectorAll<HTMLElement>("[data-move]")) {
       const k = node.dataset.move!;
-      if (next[k]) continue;
+      const kept = latest.current[k];
+      if (kept) {
+        next[k] = kept;
+        continue;
+      }
       const r = node.getBoundingClientRect();
       next[k] = [clamp((r.left - f.left) / f.width, 0, 1), clamp((r.top - f.top) / f.height, 0, 1), clamp(r.width / f.width, MIN, 1), clamp(r.height / f.height, MIN, 1)];
     }
