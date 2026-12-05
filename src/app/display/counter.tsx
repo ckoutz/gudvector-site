@@ -378,6 +378,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   useEffect(() => {
     if (!saverMs) return;
     const t = setTimeout(() => {
+      setPicking(false);
       if (!idleView) return setAsleep(true);
       if (!onIdleView.current) {
         setView(idleView);
@@ -659,6 +660,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
         setView(v);
         setAnchor(null);
         setCameFrom(null);
+        setPicking(false);
       }
       setWho(w);
     },

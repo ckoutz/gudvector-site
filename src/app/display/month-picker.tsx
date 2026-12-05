@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Theme } from "./counter";
 import { CloseX } from "./close-x";
 
@@ -9,12 +9,14 @@ const SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "O
 // Tapping the Month title: pick a month and year to jump straight there.
 export function MonthPicker({ shown, today, theme, onPick, onClose }: { shown: string; today: string; theme: Theme; onPick: (month: string) => void; onClose: () => void }) {
   const [year, setYear] = useState(Number(shown.slice(0, 4)));
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => box.current?.querySelector<HTMLButtonElement>("[aria-pressed=true]")?.focus(), []);
   const now = Number(today.slice(0, 4));
   const round = "flex h-12 w-12 items-center justify-center rounded-full border text-[26px] leading-none disabled:opacity-35";
   const line = { borderColor: theme.line, background: theme.panel, color: theme.ink };
   return (
     <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/40 p-4" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-label="Pick a month" className="w-[min(440px,94vw)] rounded-2xl border p-5 shadow-2xl" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }}>
+      <div ref={box} role="dialog" aria-modal="true" aria-label="Pick a month" className="w-[min(440px,94vw)] rounded-2xl border p-5 shadow-2xl" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }}>
         <div className="mb-4 flex items-center justify-between gap-3">
           <h2 className="text-[22px] font-bold">Go to a month</h2>
           <CloseX onClose={onClose} className="" />
