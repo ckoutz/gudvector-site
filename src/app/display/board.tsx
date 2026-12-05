@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayMember, type DisplayPin } from "@/lib/household";
+import { ResizeHandle, useBoardMove } from "./board-move";
 import { PictureCards } from "./picture-cards";
 import type { Theme } from "./counter";
 
@@ -364,6 +365,15 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
   }
   for (const pin of cards) items.push({ key: `p-${pin.id}`, name: `the ${pin.title} card`, pin });
   const { cols, rows } = fit(items.length);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const mover = useBoardMove(boardRef, data.layout?.boxes, async (boxes) => {
+    try {
+      const res = await fetch("/display/board/layout", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ boxes }), cache: "no-store" });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  });
   const anchor = (i: number) => `big-${i}`;
   // The enlarged item can drop off the board (a card expires, lines vanish).
   const open = items.some((item) => item.key === big) ? big : null;
@@ -416,15 +426,16 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
           <p className="flex-1 text-right text-[13px] min-[1100px]:text-[14px]" style={{ color: theme.muted }}>Tap a line to cross it off. Tap a sticky to make it big.</p>
         )}
       </div>
-      <div className="relative flex min-h-0 flex-1 flex-col rounded-2xl border-[6px]" style={cork}>
+      <div ref={boardRef} className="relative flex min-h-0 flex-1 flex-col rounded-2xl border-[6px]" style={cork}>
       <div
         id="cork"
         ref={corkRef}
-        className="relative grid min-h-0 flex-1 gap-x-4 gap-y-3 p-3 min-[1100px]:gap-x-5 min-[1100px]:p-4"
+        className={`${mover.free ? "" : "relative "}grid min-h-0 flex-1 gap-x-4 gap-y-3 p-3 min-[1100px]:gap-x-5 min-[1100px]:p-4`}
         style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}
       >
         {items.map((item, i) => (
-          <div key={item.key} inert={open !== null} className="relative min-h-0 min-w-0" style={{ containerType: "size", opacity: open === item.key ? 0.35 : 1 }}>
+          <div key={item.key} inert={open !== null} className="relative min-h-0 min-w-0" style={{ containerType: "size", opacity: open === item.key ? 0.35 : 1, ...mover.place(item.key, item.pin ? 15 : 10) }} {...mover.item(item.key, !!item.sticky)}>
+            {mover.held === item.key && <ResizeHandle {...mover.handle(item.key, !!item.sticky)} />}
             <a
               href={`#${anchor(i)}`}
               aria-label={`Make ${item.name} big`}
@@ -449,7 +460,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
             key={item.key}
             id={anchor(i)}
             data-big={item.key}
-            className={`absolute inset-0 z-30 items-center justify-center rounded-[10px] ${open === item.key ? "flex" : "hidden target:flex"}`}
+            className={`absolute inset-0 z-[60] items-center justify-center rounded-[10px] ${open === item.key ? "flex" : "hidden target:flex"}`}
             style={{ background: theme.night ? "#000000a6" : "#2a1d1066" }}
           >
             <a
@@ -472,7 +483,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
       </div>
       {showPictures && onCard && (
         <div className="flex min-h-0 flex-[1.3] px-4 pb-4 pt-2">
-          <PictureCards data={data} cards={pictures} theme={theme} onAction={onCard} />
+          <PictureCards data={data} cards={pictures} theme={theme} onAction={onCard} mover={mover} />
         </div>
       )}
       </div>

@@ -1,0 +1,218 @@
+"use client";
+
+import { type CSSProperties, type DragEvent, type MouseEvent, type PointerEvent, type RefObject, useEffect, useRef, useState } from "react";
+import type { BoardBox } from "@/lib/household";
+
+// Hold this long without moving to pick an item up; a plain tap still enlarges it.
+const HOLD_MS = 500;
+const SLOP_PX = 10;
+const DROP_MS = 8_000;
+const MIN = 0.06;
+
+type Boxes = Record<string, BoardBox>;
+type Gesture = { key: string; mode: "wait" | "move" | "size"; x: number; y: number; start: BoardBox; square: boolean; moved: boolean; timer?: ReturnType<typeof setTimeout> };
+
+const clamp = (n: number, lo: number, hi: number) => Math.min(Math.max(n, lo), hi);
+
+export type Mover = {
+  held: string | null;
+  free: boolean;
+  item: (key: string, square: boolean) => {
+    "data-move": string;
+    onPointerDown: (e: PointerEvent<HTMLElement>) => void;
+    onPointerMove: (e: PointerEvent<HTMLElement>) => void;
+    onPointerUp: () => void;
+    onPointerCancel: () => void;
+    onClickCapture: (e: MouseEvent) => void;
+    onContextMenu: (e: MouseEvent) => void;
+    onDragStart: (e: DragEvent) => void;
+    draggable: false;
+  };
+  handle: (key: string, square: boolean) => {
+    onPointerDown: (e: PointerEvent<HTMLElement>) => void;
+    onPointerMove: (e: PointerEvent<HTMLElement>) => void;
+    onPointerUp: () => void;
+    onPointerCancel: () => void;
+  };
+  place: (key: string, z: number) => CSSProperties | undefined;
+};
+
+// Long-press to pick a card or sticky up, drag it, and resize it from its
+// corner. Spots are fractions of the board, saved for every screen.
+export function useBoardMove(boardRef: RefObject<HTMLElement | null>, saved: Boxes | undefined, save: (boxes: Boxes) => Promise<boolean>): Mover {
+  const savedKey = JSON.stringify(saved ?? {});
+  const [prevKey, setPrevKey] = useState(savedKey);
+  const [boxes, setBoxes] = useState<Boxes>(saved ?? {});
+  const [held, setHeld] = useState<string | null>(null);
+  const g = useRef<Gesture | null>(null);
+  const latest = useRef(boxes);
+  const swallow = useRef(false);
+  if (savedKey !== prevKey && !held) {
+    setPrevKey(savedKey);
+    setBoxes(saved ?? {});
+  }
+  useEffect(() => {
+    latest.current = boxes;
+  }, [boxes]);
+
+  // Put it down after a while untouched, or on a tap anywhere else.
+  useEffect(() => {
+    if (!held) return;
+    const t = setTimeout(() => setHeld(null), DROP_MS);
+    const away = (e: Event) => {
+      if (!(e.target as Element | null)?.closest?.(`[data-move="${CSS.escape(held)}"]`)) setHeld(null);
+    };
+    document.addEventListener("pointerdown", away, true);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener("pointerdown", away, true);
+    };
+  }, [held, boxes]);
+
+  const frame = () => {
+    const el = boardRef.current;
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { left: r.left + el.clientLeft, top: r.top + el.clientTop, width: el.clientWidth, height: el.clientHeight };
+  };
+
+  // Everything not yet moved keeps the spot it has now, so picking one up
+  // doesn't shuffle the rest.
+  const pickUp = (key: string) => {
+    const f = frame();
+    const el = boardRef.current;
+    if (!f || !el || !f.width || !f.height) return;
+    // Only what is on the board now; spots of cards taken down are dropped.
+    const next: Boxes = {};
+    for (const node of el.querySelectorAll<HTMLElement>("[data-move]")) {
+      const k = node.dataset.move!;
+      const kept = latest.current[k];
+      if (kept) {
+        next[k] = kept;
+        continue;
+      }
+      const r = node.getBoundingClientRect();
+      next[k] = [clamp((r.left - f.left) / f.width, 0, 1), clamp((r.top - f.top) / f.height, 0, 1), clamp(r.width / f.width, MIN, 1), clamp(r.height / f.height, MIN, 1)];
+    }
+    latest.current = next;
+    setBoxes(next);
+    setHeld(key);
+    swallow.current = true;
+    if (g.current) {
+      g.current.mode = "move";
+      g.current.start = next[key];
+      g.current.moved = true;
+    }
+  };
+
+  const down = (key: string, square: boolean, mode: "move" | "size", e: PointerEvent<HTMLElement>) => {
+    if (e.button !== 0) return;
+    if (g.current?.timer) clearTimeout(g.current.timer);
+    const start = latest.current[key];
+    if (held === key && start) {
+      e.stopPropagation();
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      g.current = { key, mode, x: e.clientX, y: e.clientY, start, square, moved: false };
+      return;
+    }
+    if (mode === "size") return;
+    g.current = { key, mode: "wait", x: e.clientX, y: e.clientY, start: start ?? [0, 0, MIN, MIN], square, moved: false };
+    const target = e.currentTarget;
+    const id = e.pointerId;
+    g.current.timer = setTimeout(() => {
+      if (g.current?.key !== key || g.current.mode !== "wait") return;
+      try {
+        target.setPointerCapture?.(id);
+      } catch {}
+      pickUp(key);
+    }, HOLD_MS);
+  };
+
+  const move = (e: PointerEvent<HTMLElement>) => {
+    const s = g.current;
+    if (!s) return;
+    const dx = e.clientX - s.x;
+    const dy = e.clientY - s.y;
+    if (s.mode === "wait") {
+      if (Math.hypot(dx, dy) > SLOP_PX) {
+        clearTimeout(s.timer);
+        g.current = null;
+      }
+      return;
+    }
+    const f = frame();
+    if (!f) return;
+    e.preventDefault();
+    const [l, t, w, h] = s.start;
+    let box: BoardBox;
+    if (s.mode === "move") {
+      box = [clamp(l + dx / f.width, 0, 1 - w), clamp(t + dy / f.height, 0, 1 - h), w, h];
+    } else {
+      const nw = clamp(w + dx / f.width, MIN, 1 - l);
+      const nh = s.square ? (nw * f.width) / f.height : h + dy / f.height;
+      box = [l, t, nw, clamp(nh, MIN, 1 - t)];
+    }
+    s.moved = true;
+    const next = { ...latest.current, [s.key]: box };
+    latest.current = next;
+    setBoxes(next);
+  };
+
+  const up = () => {
+    const s = g.current;
+    g.current = null;
+    if (!s) return;
+    clearTimeout(s.timer);
+    if (s.mode !== "wait" && s.moved) void save(latest.current);
+  };
+
+  return {
+    held,
+    free: Object.keys(boxes).length > 0,
+    item: (key, square) => ({
+      "data-move": key,
+      onPointerDown: (e) => down(key, square, "move", e),
+      onPointerMove: move,
+      onPointerUp: up,
+      onPointerCancel: up,
+      onClickCapture: (e) => {
+        if (swallow.current || held === key) {
+          swallow.current = false;
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      },
+      onContextMenu: (e) => e.preventDefault(),
+      // A link or picture dragged by the browser would cancel the move.
+      onDragStart: (e) => e.preventDefault(),
+      draggable: false,
+    }),
+    handle: (key, square) => ({
+      onPointerDown: (e) => down(key, square, "size", e),
+      onPointerMove: move,
+      onPointerUp: up,
+      onPointerCancel: up,
+    }),
+    place: (key, z) => {
+      const box = boxes[key];
+      const lift: CSSProperties = held === key ? { zIndex: 45, outline: "3px dashed #2f6b3a", outlineOffset: 4, touchAction: "none" } : { zIndex: z };
+      const still: CSSProperties = { WebkitTouchCallout: "none", WebkitUserSelect: "none", userSelect: "none" };
+      if (!box) return held === key ? { ...still, ...lift } : still;
+      return { ...still, position: "absolute", left: `${box[0] * 100}%`, top: `${box[1] * 100}%`, width: `${box[2] * 100}%`, height: `${box[3] * 100}%`, ...lift };
+    },
+  };
+}
+
+// The corner square to drag while an item is picked up.
+export function ResizeHandle(props: ReturnType<Mover["handle"]>) {
+  return (
+    <span
+      {...props}
+      aria-hidden
+      className="absolute -bottom-3 -right-3 z-50 flex h-11 w-11 items-center justify-center rounded-full border-2 bg-white text-[18px] shadow-lg"
+      style={{ borderColor: "#2f6b3a", color: "#2f6b3a", touchAction: "none" }}
+    >
+      ⤡
+    </span>
+  );
+}
