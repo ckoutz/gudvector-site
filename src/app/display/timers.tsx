@@ -61,6 +61,8 @@ export function KitchenTimers({ server, theme, picking, onClose }: { server: Dis
   const busy = useRef(false);
 
   const seen = new Set(server.map((t) => t.id));
+  // Once GVAS lists a timer started here, it alone says whether it's still going.
+  if (added.some((t) => seen.has(t.id))) setAdded(added.filter((t) => !seen.has(t.id)));
   const timers = [...server, ...added.filter((t) => !seen.has(t.id))]
     .filter((t) => !stopped.includes(t.id) && Date.parse(t.ends_at) + RING_MS > now)
     .sort((a, b) => Date.parse(a.ends_at) - Date.parse(b.ends_at));
@@ -74,24 +76,31 @@ export function KitchenTimers({ server, theme, picking, onClose }: { server: Dis
     return () => clearInterval(t);
   }, [live]);
 
+  // Safari can silence the sound again after the app was in the background; the next tap turns it back on.
   useEffect(() => {
-    if (armed) return;
     const on = () => {
-      if (arm()) setArmed(true);
+      if (audio?.state !== "running" && arm()) setArmed(true);
     };
+    const check = () => setArmed(audio?.state === "running");
     window.addEventListener("touchend", on, { passive: true });
     window.addEventListener("click", on);
+    document.addEventListener("visibilitychange", check);
     return () => {
       window.removeEventListener("touchend", on);
       window.removeEventListener("click", on);
+      document.removeEventListener("visibilitychange", check);
     };
-  }, [armed]);
+  }, []);
 
   const ring = ringing.length > 0;
   useEffect(() => {
     if (!ring) return;
-    beep();
-    const t = setInterval(beep, 1500);
+    const ding = () => {
+      if (audio?.state !== "running") setArmed(false);
+      beep();
+    };
+    ding();
+    const t = setInterval(ding, 1500);
     return () => clearInterval(t);
   }, [ring]);
 
