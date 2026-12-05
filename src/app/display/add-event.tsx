@@ -201,7 +201,7 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo, onEdited }: {
       {open && (
         <div
           data-noswipe
-          className="absolute right-0 top-full z-40 mt-2 w-[min(600px,90vw)] rounded-2xl border p-4 shadow-2xl"
+          className="absolute right-0 top-full z-40 mt-2 max-h-[calc(100dvh-160px)] w-[min(600px,90vw)] overflow-y-auto rounded-2xl border p-4 shadow-2xl"
           style={box}
           onPointerDown={() => (onUse(), setPoke((n) => n + 1))}
           onKeyDown={() => setPoke((n) => n + 1)}
@@ -233,7 +233,7 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo, onEdited }: {
               )}
               {!todo && (
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <input type="date" value={day} min={today} onChange={(e) => setDay(e.target.value)} required className="rounded-xl border p-3 text-[18px]" style={field} />
+                <input type="date" value={day} min={editing ? undefined : today} onChange={(e) => setDay(e.target.value)} required className="rounded-xl border p-3 text-[18px]" style={field} />
                 <button type="button" onClick={() => setAllDay(false)} className="rounded-full border-2 px-4 py-2.5 text-[17px] font-semibold" style={pill(!allDay)}>At a time</button>
                 <button type="button" onClick={() => setAllDay(true)} className="rounded-full border-2 px-4 py-2.5 text-[17px] font-semibold" style={pill(allDay)}>All day</button>
                 {!allDay && (
