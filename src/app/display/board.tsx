@@ -309,7 +309,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
   onAdd: (memberId: string, text: string) => Promise<boolean>; onDelete: (id: string) => Promise<boolean>;
   saveFailed: boolean; today: string; tz: string; theme: Theme;
   full?: boolean; onFull?: () => void;
-  onLayout?: (layout: { boxes: Record<string, BoardBox>; order: string[] }) => void;
+  onLayout?: (layout: { boxes: Record<string, BoardBox>; order: string[] }, saved: Promise<unknown>) => void;
 }) {
   // Once there are pictures, the area stays so taking the last one down keeps its place.
   const [showPictures, setShowPictures] = useState(pictures.length > 0);
@@ -379,14 +379,15 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
   // With samples on the board every spot is shaped by them, so moves stay on this screen.
   const samplesShown = [...(data.chores ?? []), ...(data.pins ?? []), ...(data.cards ?? [])].some((x) => isSample(x.id));
   const mover = useBoardMove(boardRef, data.layout, async (boxes, order) => {
-    if (samplesShown) return true;
-    onLayout?.({ boxes, order });
-    try {
-      const res = await fetch("/display/board/layout", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ boxes, order }), cache: "no-store" });
-      return res.ok;
-    } catch {
-      return false;
+    if (samplesShown) {
+      onLayout?.({ boxes, order }, Promise.resolve());
+      return true;
     }
+    const put = fetch("/display/board/layout", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ boxes, order }), cache: "no-store" })
+      .then((res) => res.ok)
+      .catch(() => false);
+    onLayout?.({ boxes, order }, put);
+    return put;
   });
   const anchor = (i: number) => `big-${i}`;
   // The enlarged item can drop off the board (a card expires, lines vanish).

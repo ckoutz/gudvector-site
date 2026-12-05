@@ -7,7 +7,11 @@ import type { Theme } from "./counter";
 const SERIF = { fontFamily: "Georgia, 'Times New Roman', serif" };
 
 // The shared grocery list in the side column: tap a line to check it off, like chores.
-export function Groceries({ server, theme, onTouch }: { server: DisplayGrocery[]; theme: Theme; onTouch: () => void }) {
+// onSaved hands a saved change to the screen's own copy, so a view switch keeps it.
+export function Groceries({ server, theme, onTouch, onSaved }: {
+  server: DisplayGrocery[]; theme: Theme; onTouch: () => void;
+  onSaved?: (f: (lines: DisplayGrocery[]) => DisplayGrocery[]) => void;
+}) {
   const [added, setAdded] = useState<DisplayGrocery[]>([]);
   const [ticks, setTicks] = useState<Record<string, boolean>>({});
   const [cleared, setCleared] = useState(false);
@@ -42,7 +46,10 @@ export function Groceries({ server, theme, onTouch }: { server: DisplayGrocery[]
     if (!res?.ok) {
       setTicks((t) => ({ ...t, [g.id]: !next }));
       setFailed(true);
+      return;
     }
+    const at = next ? new Date().toISOString() : null;
+    onSaved?.((lines) => lines.map((x) => (x.id === g.id ? { ...x, done_at: at } : x)));
   };
 
   const add = async () => {
@@ -54,6 +61,7 @@ export function Groceries({ server, theme, onTouch }: { server: DisplayGrocery[]
     if (!res?.ok) return setFailed(true);
     const lines = (await res.json()) as DisplayGrocery[];
     setAdded((a) => [...a, ...lines]);
+    onSaved?.((old) => [...old, ...lines.filter((l) => !old.some((o) => o.id === l.id))]);
     setText("");
   };
 
@@ -64,7 +72,9 @@ export function Groceries({ server, theme, onTouch }: { server: DisplayGrocery[]
     if (!res?.ok) {
       setCleared(false);
       setFailed(true);
+      return;
     }
+    onSaved?.((lines) => lines.filter((x) => !x.done_at));
   };
 
   const row = (g: DisplayGrocery) => {
