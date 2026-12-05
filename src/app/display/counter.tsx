@@ -929,7 +929,7 @@ function MomBot({ data, tz, now, theme }: { data: DisplayData | null; tz: string
   if (tomorrow) lines.push(`Tomorrow: ${name(tomorrow)}'s ${tomorrow.title.toLowerCase()} at ${timeLabel(tomorrow.startMin)}.`);
   return (
     <div className="rounded-2xl p-4" style={{ background: theme.night ? "#1f2a27" : "#e4efe6" }}>
-      <div className="text-[13px] font-semibold tracking-wide" style={{ color: theme.muted }}>MOM BOT</div>
+      <div className="text-[13px] font-semibold tracking-wide" style={{ color: theme.muted }}>OMA</div>
       <p className="mt-2 text-[15px] leading-snug min-[1100px]:text-[17px]">{lines.join(" ")}</p>
     </div>
   );

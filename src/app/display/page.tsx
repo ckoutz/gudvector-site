@@ -11,18 +11,18 @@ import { DISPLAY_JS_COOKIE, displayHref, VIEWS, type View } from "./shared";
 // Handwriting for the cork-board stickies (self-hosted by next/font).
 const hand = Caveat({ subsets: ["latin"], variable: "--font-hand", display: "swap" });
 
-// Add to Home Screen opens this as a full-screen "Mom Bot" app with no
+// Add to Home Screen opens this as a full-screen "Oma" app with no
 // address bar. The app keeps its own cookies, apart from Safari, so it is
 // paired from inside the app; the 400-day gv_display cookie survives closing
 // it and restarting the iPad. The status bar takes the page's theme-color,
 // which Counter and LinkScreen set to the day or night background.
 export const metadata: Metadata = {
-  title: "Mom Bot",
+  title: "Oma",
   robots: { index: false, follow: false, nocache: true },
   // Same-origin so the pairing form's POST carries this site's Origin.
   referrer: "same-origin",
   manifest: "/display/manifest.webmanifest",
-  appleWebApp: { capable: true, title: "Mom Bot", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: "Oma", statusBarStyle: "default" },
   // Next writes only the standard tag; iOS before 17.4 reads the Apple one.
   other: { "apple-mobile-web-app-capable": "yes" },
 };
