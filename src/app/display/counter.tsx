@@ -15,6 +15,10 @@ const IDLE_MS = 5 * 60_000;
 const WHO_IDLE_MS = 2 * 60_000;
 const STALE_MS = 15 * 60_000;
 const BUILD = process.env.DISPLAY_BUILD ?? "dev";
+const BUILT_AT = process.env.DISPLAY_BUILT_AT ?? "";
+// Any open form (Add, Edit, a sticky's to-do) shows a field; reloading then would lose a draft.
+const formOpen = () =>
+  [...document.querySelectorAll("input:not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea, select")].some((el) => el.checkVisibility());
 const SAVE_NOTE_MS = 10_000;
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -311,21 +315,21 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     const check = async () => {
       try {
         const res = await fetch("/display/version", { cache: "no-store" });
-        const build = res.ok ? ((await res.json()) as { build?: string }).build : null;
-        if (build && build !== "dev" && build !== BUILD) setUpdate(true);
+        const v = res.ok ? ((await res.json()) as { build?: string; at?: string }) : null;
+        // The build time too: a redeploy of the same commit is still a new version.
+        if (v?.build && v.build !== "dev" && (v.build !== BUILD || (v.at && v.at !== BUILT_AT))) setUpdate(true);
       } catch {}
     };
     const t = setInterval(check, REFRESH_MS);
     return () => clearInterval(t);
   }, []);
   useEffect(() => {
-    if (!update || ask || tapped) return;
+    if (!update || tapped) return;
     const t = setInterval(() => {
-      const typing = document.activeElement?.matches("input, textarea, select");
-      if (!typing && Date.now() - lastTouch.current >= WHO_IDLE_MS) location.reload();
+      if (!formOpen() && Date.now() - lastTouch.current >= WHO_IDLE_MS) location.reload();
     }, 15_000);
     return () => clearInterval(t);
-  }, [update, ask, tapped]);
+  }, [update, tapped]);
   const idleBoard = prefs?.idle === "board";
   const idleView = prefs?.idle === "day" || prefs?.idle === "week" || prefs?.idle === "month" ? prefs.idle : null;
   const saverMs = prefs?.saver && (idleBoard || idleView || photos.length) ? prefs.saver_minutes * 60_000 : 0;
