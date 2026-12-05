@@ -42,20 +42,38 @@ export type Mover = {
 
 // Long-press to pick a card or sticky up, drag it, and resize it from its
 // corner. Spots are fractions of the board, saved for every screen.
-export function useBoardMove(boardRef: RefObject<HTMLElement | null>, saved: Boxes | undefined, save: (boxes: Boxes) => Promise<boolean>): Mover {
+export function useBoardMove(
+  boardRef: RefObject<HTMLElement | null>,
+  saved: { boxes: Boxes; order?: string[] } | undefined,
+  save: (boxes: Boxes, order: string[]) => Promise<boolean>,
+): Mover {
   const savedKey = JSON.stringify(saved ?? {});
   const [prevKey, setPrevKey] = useState(savedKey);
-  const [boxes, setBoxes] = useState<Boxes>(saved ?? {});
+  const [boxes, setBoxes] = useState<Boxes>(saved?.boxes ?? {});
   const [held, setHeld] = useState<string | null>(null);
   const g = useRef<Gesture | null>(null);
   const latest = useRef(boxes);
   const swallow = useRef(false);
-  const [front, setFront] = useState<string[]>([]);
+  const [front, setFront] = useState<string[]>((saved?.order ?? []).slice(-FRONT_MAX));
+  const frontNow = useRef(front);
+  // While a change of ours is saving (and a moment after), a refresh that
+  // left before it landed brings the old layout: skip that one.
+  const [saving, setSaving] = useState(0);
   const paint = useRef(0);
   if (savedKey !== prevKey && !held) {
     setPrevKey(savedKey);
-    setBoxes(saved ?? {});
+    if (!saving) {
+      setBoxes(saved?.boxes ?? {});
+      setFront((saved?.order ?? []).slice(-FRONT_MAX));
+    }
   }
+  useEffect(() => {
+    frontNow.current = front;
+  }, [front]);
+  const keep = (next: Boxes, order: string[]) => {
+    setSaving((n) => n + 1);
+    void save(next, order).finally(() => setTimeout(() => setSaving((n) => n - 1), 5_000));
+  };
   useEffect(() => {
     latest.current = boxes;
   }, [boxes]);
@@ -193,7 +211,12 @@ export function useBoardMove(boardRef: RefObject<HTMLElement | null>, saved: Box
     }
     return false;
   };
-  const raise = (key: string) => setFront((list) => [...list.filter((k) => k !== key), key].slice(-FRONT_MAX));
+  const raise = (key: string) => {
+    const order = [...frontNow.current.filter((k) => k !== key), key].slice(-FRONT_MAX);
+    frontNow.current = order;
+    setFront(order);
+    keep(latest.current, order);
+  };
 
   const up = () => {
     const s = g.current;
@@ -203,7 +226,7 @@ export function useBoardMove(boardRef: RefObject<HTMLElement | null>, saved: Box
     if (s.mode !== "wait" && s.moved) {
       cancelAnimationFrame(paint.current);
       setBoxes(latest.current);
-      void save(latest.current);
+      keep(latest.current, frontNow.current);
     }
   };
 
