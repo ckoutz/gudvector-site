@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
-import type { DisplayData, DisplayEvent, DisplayMember, DisplayWeather, WeatherIcon } from "@/lib/household";
+import type { DisplayData, DisplayEvent, DisplayMember, DisplayRoutine, DisplayWeather, WeatherIcon } from "@/lib/household";
 import { Board, type Ticks } from "./board";
 import { displayHref, dom, dow, FALLBACK_TZ, local, markScriptRuns, range, shift, SIDE_DAYS, sideRange, type InitialDisplay, type View } from "./shared";
 import { restore, useOwnScreen, usePairFromLink } from "./link-screen";
@@ -280,8 +280,9 @@ export function Counter({ sample, initial }: { sample: boolean; initial: Initial
   else if (data?.stale) notes.push("Calendar copy is behind; it will catch up shortly.");
   if (!board) notes.push('Titles that make rings: "Vacation: Tahoe", "Working".');
 
+  const routines: DisplayRoutine[] = (upcoming?.routines ?? data?.routines ?? []).filter((r) => r.member_id);
   const ticks: Ticks = Object.fromEntries(Object.entries(overrides).map(([id, v]) => [id, v.done_at]));
-  const tick = async (id: string, done: boolean) => {
+  const tick = async (id: string, done: boolean, kind: "chores" | "routines" = "chores") => {
     const n = ++seq.current;
     setOverrides((o) => ({ ...o, [id]: { done_at: done ? new Date().toISOString() : null, seq: n } }));
     if (sample) return;
@@ -295,7 +296,7 @@ export function Counter({ sample, initial }: { sample: boolean; initial: Initial
     const job = (queue.get(id) ?? Promise.resolve())
       .catch(() => {})
       .then(() =>
-        fetch(`/display/chores/${encodeURIComponent(id)}`, {
+        fetch(`/display/${kind}/${encodeURIComponent(id)}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ done }),
@@ -479,7 +480,19 @@ export function Counter({ sample, initial }: { sample: boolean; initial: Initial
         </main>
 
         <aside className="flex min-h-0 flex-col gap-4">
-          <Upcoming data={upcoming} tz={tz} now={now} theme={theme} />
+          <Upcoming data={upcoming} tz={tz} now={now} theme={theme} rows={routines.length ? 2 : 6} />
+          {routines.length > 0 && (
+            <ChoresColumn
+              data={(upcoming ?? data)!}
+              routines={routines}
+              ticks={ticks}
+              onTick={(id, done) => {
+                touch();
+                void tick(id, done, "routines");
+              }}
+              theme={theme}
+            />
+          )}
           <MomBot data={upcoming} tz={tz} now={now} theme={theme} />
         </aside>
       </div>
@@ -806,8 +819,8 @@ function upcomingItems(data: DisplayData, tz: string, now: Date): UpcomingItem[]
   return [...runs, ...plain].filter((i) => i.key.slice(0, 10) < horizon).sort((a, b) => a.key.localeCompare(b.key));
 }
 
-function Upcoming({ data, tz, now, theme }: { data: DisplayData | null; tz: string; now: Date; theme: Theme }) {
-  const items = data ? upcomingItems(data, tz, now).slice(0, 6) : [];
+function Upcoming({ data, tz, now, theme, rows }: { data: DisplayData | null; tz: string; now: Date; theme: Theme; rows: number }) {
+  const items = data ? upcomingItems(data, tz, now).slice(0, rows) : [];
   return (
     <div className="rounded-2xl border p-4" style={{ background: theme.panel, borderColor: theme.line }}>
       <h2 className="text-[20px] font-bold min-[1100px]:text-[22px]" style={SERIF}>Coming up</h2>
@@ -827,6 +840,61 @@ function Upcoming({ data, tz, now, theme }: { data: DisplayData | null; tz: stri
               </div>
             );
           })}
+      </div>
+    </div>
+  );
+}
+
+const CHORE_ROWS = 4;
+
+// Today's recurring chores: tap a row to tick it. Ticks are saved through the
+// display link and clear at midnight (tomorrow's list is new).
+function ChoresColumn({ data, routines, ticks, onTick, theme }: {
+  data: DisplayData; routines: DisplayRoutine[]; ticks: Ticks; onTick: (id: string, done: boolean) => void; theme: Theme;
+}) {
+  const [all, setAll] = useState(false);
+  const shown = all ? routines : routines.slice(0, CHORE_ROWS);
+  const more = routines.length - shown.length;
+  return (
+    <div className="rounded-2xl border p-4" style={{ background: theme.panel, borderColor: theme.line }}>
+      <h2 className="text-[20px] font-bold min-[1100px]:text-[22px]" style={SERIF}>Today&apos;s chores</h2>
+      <div className={`mt-3 flex flex-col gap-2 ${all ? "max-h-[50vh] overflow-y-auto" : ""}`}>
+        {shown.map((r) => {
+          const done = Boolean(r.id in ticks ? ticks[r.id] : r.done_at);
+          const who = data.members.find((m) => m.id === r.member_id);
+          const [, fg] = theme.cards[Math.min(memberIndex(data.members, r.member_id ?? ""), theme.cards.length - 1)];
+          return (
+            <button
+              key={r.id}
+              type="button"
+              aria-pressed={done}
+              onClick={() => onTick(r.id, !done)}
+              className="flex min-h-[48px] items-center gap-3 rounded-xl border px-3 py-1.5 text-left"
+              style={{ borderColor: theme.line }}
+            >
+              <span
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 text-[17px] text-white"
+                style={{ borderColor: done ? "#2f6b3a" : theme.muted, background: done ? "#2f6b3a" : "transparent" }}
+              >
+                {done ? "✓" : ""}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className={`line-clamp-2 text-[15px] font-medium leading-snug ${done ? "line-through opacity-55" : ""}`}>
+                  {r.text} <span title="repeats" style={{ color: theme.muted }} className="text-[13px]">↻</span>
+                </span>
+                <span className="block text-[12px] leading-snug" style={{ color: theme.muted }}>
+                  <span className="font-semibold" style={{ color: theme.night ? fg : who?.color ?? fg }}>{who?.name}</span>
+                  {r.note ? `, ${r.note}` : ""}
+                </span>
+              </span>
+            </button>
+          );
+        })}
+        {(more > 0 || all) && routines.length > CHORE_ROWS && (
+          <button type="button" onClick={() => setAll((a) => !a)} className="rounded-xl py-2 text-[14px] font-semibold" style={{ color: theme.muted }}>
+            {all ? "Show fewer" : `+${more} more`}
+          </button>
+        )}
       </div>
     </div>
   );
