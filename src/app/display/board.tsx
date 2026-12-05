@@ -242,6 +242,9 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
   onAdd: (memberId: string, text: string) => Promise<boolean>; onDelete: (id: string) => Promise<boolean>;
   saveFailed: boolean; today: string; tz: string; theme: Theme;
 }) {
+  // Once there are pictures, the area stays so taking the last one down keeps its Undo.
+  const [showPictures, setShowPictures] = useState(pictures.length > 0);
+  if (pictures.length > 0 && !showPictures) setShowPictures(true);
   const addRef = useRef<HTMLDetailsElement>(null);
   const [addFor, setAddFor] = useState<string | null>(null);
   const cards = boardPins(pins, today);
@@ -402,7 +405,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
           </div>
         ))}
       </div>
-      {pictures.length > 0 && onCard && (
+      {showPictures && onCard && (
         <div className="flex min-h-0 flex-[1.3] px-4 pb-4 pt-2">
           <PictureCards data={data} cards={pictures} theme={theme} onAction={onCard} />
         </div>
