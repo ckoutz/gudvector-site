@@ -789,7 +789,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                   when={whenOf(tapped, tz)}
                   theme={theme}
                   onClose={closeCard}
-                  onEdit={(tapped.all_day ? shift(tapped.start, 1) === tapped.end : tapped.startDay === tapped.endDay) ? () => editEvent(tapped) : undefined}
+                  onEdit={(tapped.all_day ? shift(tapped.start, 1) === tapped.end : Date.parse(tapped.end) - Date.parse(tapped.start) <= 86_400_000) ? () => editEvent(tapped) : undefined}
                   onDeleted={() => dropEvent(tapped.id)}
                 />
               )}
