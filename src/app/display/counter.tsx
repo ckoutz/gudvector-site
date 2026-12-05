@@ -470,6 +470,9 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
         const res = await fetch(`/display/data?start=${from}&end=${to}&today=${today}`, { cache: "no-store" });
         if (res.status === 401) {
           restore();
+          try {
+            localStorage.removeItem(SHARED_STORE);
+          } catch {}
           setUnlinked(true);
           return null;
         }
