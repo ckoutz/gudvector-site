@@ -138,7 +138,7 @@ export function KitchenTimers({ server, theme, picking, onClose }: { server: Dis
     <>
       {live && (
         // data-draft: the screen doesn't reload itself onto a new version while a timer runs.
-        <div data-draft className={`fixed inset-x-24 bottom-3 flex flex-wrap justify-center gap-2 ${ring ? "z-[85]" : "z-[66]"}`} aria-live="polite">
+        <div data-draft className={`pointer-events-none fixed inset-x-24 bottom-3 flex flex-wrap justify-center gap-2 [&>*]:pointer-events-auto ${ring ? "z-[85]" : "z-[66]"}`} aria-live="polite">
           {timers.map((t) => {
             const done = Date.parse(t.ends_at) <= now;
             return (
