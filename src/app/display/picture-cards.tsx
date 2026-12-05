@@ -14,8 +14,7 @@ function seeded(id: string, salt: number) {
 
 const KIND_LABEL: Record<DisplayCard["kind"], string> = { photo: "Photo", invite: "Invitation", mail: "Mail", doc: "Document" };
 
-function Face({ card, data, big }: { card: DisplayCard; data: DisplayData; big: boolean }) {
-  const who = data.members.find((m) => m.id === card.member_id);
+function Face({ card, big }: { card: DisplayCard; big: boolean }) {
   const polaroid = card.kind === "photo";
   const tall = card.height > card.width;
   return (
@@ -41,10 +40,7 @@ function Face({ card, data, big }: { card: DisplayCard; data: DisplayData; big: 
           {card.note || card.title}
         </div>
       )}
-      <div className="truncate px-1 text-center" style={{ fontFamily: polaroid ? "'Bradley Hand', 'Segoe Print', cursive" : "inherit", fontSize: big ? 24 : 13, color: "#333", padding: polaroid ? "6% 2% 7%" : "3% 2% 0" }}>
-        {card.title || KIND_LABEL[card.kind]}
-        {who && !who.is_group ? <span style={{ color: who.color ?? undefined }}> · {who.name}</span> : null}
-      </div>
+      {polaroid ? <div aria-hidden style={{ height: big ? "9%" : "14%" }} /> : null}
     </div>
   );
 }
@@ -63,7 +59,7 @@ function Fastener({ card }: { card: DisplayCard }) {
 // Picture cards on the cork board: a little crooked, overlapping, with a pin
 // or tape; tap one to make it big, with Pin/Unpin and Take down. Plain links
 // and forms, so it works without scripts too.
-export function PictureCards({ data, cards, theme, onAction }: {
+export function PictureCards({ cards, theme, onAction }: {
   data: DisplayData;
   cards: DisplayCard[];
   theme: Theme;
@@ -123,7 +119,7 @@ export function PictureCards({ data, cards, theme, onAction }: {
             }}
           >
             <Fastener card={card} />
-            <Face card={card} data={data} big={false} />
+            <Face card={card} big={false} />
           </a>
         );
       })}
@@ -133,7 +129,7 @@ export function PictureCards({ data, cards, theme, onAction }: {
           <div className="absolute bottom-12 right-0 grid w-[min(560px,80vw)] grid-cols-3 gap-3 rounded-2xl border p-3 shadow-2xl" style={{ background: theme.panel, borderColor: theme.line }}>
             {shelf.map((card) => (
               <a key={card.id} href={`#card-${card.id}`} onClick={(e) => { e.preventDefault(); setOpen(card.id); }} className="block aspect-[4/5]">
-                <Face card={card} data={data} big={false} />
+                <Face card={card} big={false} />
               </a>
             ))}
           </div>
@@ -156,7 +152,7 @@ export function PictureCards({ data, cards, theme, onAction }: {
           <div className="relative flex h-[86%] max-w-[92%] flex-col items-center gap-3" style={{ aspectRatio: card.has_image && card.width ? `${card.width} / ${card.height + card.width * 0.18}` : "0.8" }}>
             <a href="#cork" aria-label="Put it back" className="relative block min-h-0 w-full flex-1" onClick={(e) => { if (!window.location.hash) e.preventDefault(); setOpen(null); }}>
               <Fastener card={card} />
-              <Face card={card} data={data} big />
+              <Face card={card} big />
             </a>
             <div className="flex flex-wrap items-center justify-center gap-2">
               {message && open === card.id && <span role="status" className="rounded-full px-3 py-2 text-[15px] font-semibold" style={{ background: "#f6dcc8", color: "#8a3b12" }}>{message}</span>}

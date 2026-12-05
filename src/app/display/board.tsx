@@ -240,6 +240,8 @@ function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, til
 
 // A sticky on the board is a square; it grows taller or wider, up to its cell,
 // only when its lines don't fit (a line cut short, or more lines than room).
+const SLACK = 6;
+
 function SquareFit({ children }: { children: ReactNode }) {
   const [grow, setGrow] = useState({ w: 0, h: 0 });
   const ref = useCallback((el: HTMLDivElement | null) => {
@@ -247,8 +249,9 @@ function SquareFit({ children }: { children: ReactNode }) {
     const check = () => {
       const ul = el.querySelector("ul");
       if (!ul) return;
-      const tall = ul.scrollHeight > ul.clientHeight + 1;
-      const long = Array.from(ul.querySelectorAll<HTMLElement>("[data-line]")).some((line) => line.scrollHeight > line.clientHeight + 1 || line.scrollWidth > line.clientWidth + 1);
+      const tall = ul.scrollHeight > ul.clientHeight + SLACK;
+      // A few px of slant from the handwriting font isn't overflow.
+      const long = Array.from(ul.querySelectorAll<HTMLElement>("[data-line]")).some((line) => line.scrollHeight > line.clientHeight + SLACK || line.scrollWidth > line.clientWidth + SLACK);
       setGrow((g) => {
         const next = { w: long ? Math.min(1, g.w + 0.2) : g.w, h: tall ? Math.min(1, g.h + 0.2) : g.h };
         return next.w === g.w && next.h === g.h ? g : next;
