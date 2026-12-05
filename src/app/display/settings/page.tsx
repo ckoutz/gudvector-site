@@ -7,6 +7,9 @@ import { fetchSettings, SCREEN_DEFAULTS, type ScreenSettings } from "@/lib/scree
 import { local, shift } from "../shared";
 import { tagsOf } from "../status";
 
+const built = () =>
+  new Date(process.env.DISPLAY_BUILT_AT ?? 0).toLocaleString("en-US", { timeZone: "America/Los_Angeles", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
 export const metadata: Metadata = { title: "Oma · Settings", robots: { index: false, follow: false, nocache: true }, referrer: "same-origin" };
 
 const SAMPLE_PALETTE: Record<string, string> = {
@@ -71,6 +74,11 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
           <h1 className="text-[28px] font-semibold">Settings</h1>
           <a href="/display" className="flex min-h-11 items-center rounded-xl border border-[#e7e1d4] bg-white px-5 text-[16px] font-semibold">Done</a>
         </div>
+        <p className="flex flex-wrap items-center gap-3 text-[14px] text-[#6b665c]">
+          Version {process.env.DISPLAY_BUILD} · {built()}
+          {/* A full page load, so the screen picks up the newest version; pairing is kept. */}
+          <a href="/display" className="flex min-h-11 items-center rounded-xl border border-[#e7e1d4] bg-white px-4 text-[15px] font-semibold text-[#24211c]">Refresh now</a>
+        </p>
         {typeof note === "string" && <p role="status" className="rounded-xl bg-[#e4efe6] px-4 py-3 text-[16px]">{note.slice(0, 120)}</p>}
         {!s && <p className="rounded-xl bg-[#f6dcc8] px-4 py-3 text-[16px]">{loaded.ok ? "" : loaded.error}</p>}
         {s && (

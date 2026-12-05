@@ -14,6 +14,12 @@ const REFRESH_MS = 60_000;
 const IDLE_MS = 5 * 60_000;
 const WHO_IDLE_MS = 2 * 60_000;
 const STALE_MS = 15 * 60_000;
+const BUILD = process.env.DISPLAY_BUILD ?? "dev";
+const BUILT_AT = process.env.DISPLAY_BUILT_AT ?? "";
+// An open Add/Edit panel (even at its confirm step) or any shown field (a sticky's to-do) means a draft a reload would lose.
+const formOpen = () =>
+  !!document.querySelector("[data-draft]") ||
+  [...document.querySelectorAll("input:not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea, select")].some((el) => el.getClientRects().length > 0);
 const SAVE_NOTE_MS = 10_000;
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -297,6 +303,34 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   // screen until a tap, or a calendar view.
   const photos = useMemo(() => ((upcoming ?? data)?.cards ?? []).filter((c) => c.pinned && c.has_image && (c.kind === "photo" || c.kind === "invite")), [upcoming, data]);
   const [asleep, setAsleep] = useState(false);
+  const [update, setUpdate] = useState(false);
+  const lastTouch = useRef(0);
+  useEffect(() => {
+    lastTouch.current = Date.now();
+  }, [touchedAt]);
+  // A new deploy: reload onto it once nobody has touched the screen for 2
+  // minutes and no form, card or typing is open. Pairing is a cookie and
+  // settings live on the server, so both survive the reload.
+  useEffect(() => {
+    if (BUILD === "dev") return;
+    const check = async () => {
+      try {
+        const res = await fetch("/display/version", { cache: "no-store" });
+        const v = res.ok ? ((await res.json()) as { build?: string; at?: string }) : null;
+        // The build time too: a redeploy of the same commit is still a new version.
+        if (v?.build && v.build !== "dev" && (v.build !== BUILD || (v.at && v.at !== BUILT_AT))) setUpdate(true);
+      } catch {}
+    };
+    const t = setInterval(check, REFRESH_MS);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => {
+    if (!update || tapped) return;
+    const t = setInterval(() => {
+      if (!formOpen() && Date.now() - lastTouch.current >= WHO_IDLE_MS) location.reload();
+    }, 15_000);
+    return () => clearInterval(t);
+  }, [update, tapped]);
   const idleBoard = prefs?.idle === "board";
   const idleView = prefs?.idle === "day" || prefs?.idle === "week" || prefs?.idle === "month" ? prefs.idle : null;
   const saverMs = prefs?.saver && (idleBoard || idleView || photos.length) ? prefs.saver_minutes * 60_000 : 0;
@@ -547,6 +581,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   };
 
   const touch = () => setTouchedAt((n) => n + 1);
+
 
   const step = (n: number) => {
     touch();

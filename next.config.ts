@@ -10,6 +10,11 @@ const isClientBrand = configuredBrandId() !== "gudvector";
 const allowedOrigins = [...proxyHosts[configuredBrandId()]];
 
 const nextConfig: NextConfig = {
+  // The counter screen compares these with /display/version to reload itself onto a new deploy.
+  env: {
+    DISPLAY_BUILD: (process.env.VERCEL_GIT_COMMIT_SHA ?? "dev").slice(0, 7),
+    DISPLAY_BUILT_AT: new Date().toISOString(),
+  },
   ...(allowedOrigins.length ? { experimental: { serverActions: { allowedOrigins } } } : {}),
   async redirects() {
     return [
