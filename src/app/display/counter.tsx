@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayEvent, type DisplayMember, type DisplayRoutine, type DisplayWeather, type WeatherIcon } from "@/lib/household";
 import { AddEvent } from "./add-event";
 import { Board, liveChores, type Ticks } from "./board";
@@ -9,11 +9,11 @@ import { restore, useOwnScreen, usePairFromLink } from "./link-screen";
 import { shade, statusFill, tagOf, tagsOf } from "./status";
 
 const SERIF: CSSProperties = { fontFamily: 'Georgia, "Times New Roman", serif' };
-const REFRESH_MS = 5 * 60_000;
+const REFRESH_MS = 60_000;
 const IDLE_MS = 5 * 60_000;
 const WHO_IDLE_MS = 2 * 60_000;
 const STALE_MS = 15 * 60_000;
-const SAVE_NOTE_MS = 6_000;
+const SAVE_NOTE_MS = 10_000;
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -197,8 +197,8 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   // A reload into Week, Month or the board still goes back to Day when idle.
   const takenDown = useRef(new Map<string, DisplayCard>());
   const [touchedAt, setTouchedAt] = useState(initial && initial.view !== (initial.data?.screen?.view ?? "day") ? 1 : 0);
-  // A no-script add that failed comes back with ?note=add_failed; shown until the next touch.
-  const [addNoteUntil] = useState(() => (addFailed ? touchedAt : -1));
+  // A no-script add that failed comes back with ?note=add_failed; shown about 10 seconds.
+  const [addNote, setAddNote] = useState(addFailed);
   const [nudge, setNudge] = useState(0);
   // Cross-offs shown before the data has them: pending saves, saved ones until
   // a refresh started after the save lands, and every tick in sample mode.
@@ -234,6 +234,11 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     const t = setTimeout(() => setSaveFailed(0), SAVE_NOTE_MS);
     return () => clearTimeout(t);
   }, [saveFailed]);
+  useEffect(() => {
+    if (!addNote) return;
+    const t = setTimeout(() => setAddNote(false), SAVE_NOTE_MS);
+    return () => clearTimeout(t);
+  }, [addNote]);
 
   // Back to everyone after 2 untouched minutes.
   useEffect(() => {
@@ -285,8 +290,14 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     return () => clearTimeout(t);
   }, [touchedAt, saverMs, idleView]);
 
+  // Each range's last data, so Week and Month open with their rings at once
+  // (then refresh) instead of waiting on a fetch.
+  const cache = useRef(new Map<string, DisplayData>());
   useEffect(() => {
     let live = true;
+    const key = `${start}|${end}|${today}`;
+    const hit = cache.current.get(key);
+    if (hit) setData(hit);
     const load = async (from: string, to: string): Promise<DisplayData | null> => {
       try {
         const res = await fetch(`/display/data?start=${from}&end=${to}&today=${today}`, { cache: "no-store" });
@@ -310,8 +321,16 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
       markScriptRuns();
       const [main, next] = await Promise.all([load(start, end), load(...sideRange(today))]);
       if (!live) return;
-      if (main) setData(main);
+      if (main) {
+        setData(main);
+        cache.current.set(key, main);
+      }
       if (next) setUpcoming(next);
+      for (const v of ["week", "month"] as const) {
+        const [a, b] = range(v, today, mon);
+        const k = `${a}|${b}|${today}`;
+        if (!cache.current.has(k)) void load(a, b).then((d) => live && d && cache.current.set(k, d));
+      }
       if (main || next) {
         setOverrides((o) => {
           const keep = Object.entries(o).filter(([, v]) => !v.savedAt || v.savedAt > started);
@@ -328,7 +347,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
       live = false;
       clearInterval(t);
     };
-  }, [start, end, today]);
+  }, [start, end, today, mon]);
 
   const screen = data?.screen;
   const boxes = screen?.boxes ?? { chores: true, due: true, coming: true, oma: true };
@@ -350,6 +369,15 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   const focus = who && data?.members.some((m) => m.id === who && !m.is_group) ? who : null;
   const shownData = useMemo(() => (data && focus ? only(data, focus) : data), [data, focus]);
   const placed = useMemo(() => (shownData ? place(shownData.events, tz) : []), [shownData, tz]);
+  const weather = useMemo(() => inUnits(data?.weather ?? upcoming?.weather ?? null, celsius), [data, upcoming, celsius]);
+  // Stable across clock ticks, so Week and Month don't redraw every 15 seconds.
+  const onOpen = useCallback((day: string, e: MouseEvent) => {
+    e.preventDefault();
+    setTouchedAt((n) => n + 1);
+    setCameFrom(view === "week" || view === "month" ? { view, anchor } : null);
+    setView("day");
+    setAnchor(day);
+  }, [view, anchor]);
   const offsets = [[0, 0], [2, 1], [3, -1], [1, -3], [-1, -2], [-3, 0], [-2, 2], [0, 3]];
   const [dx, dy] = offsets[nudge];
 
@@ -512,22 +540,11 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     },
   });
   // Tapping a day in Week or Month opens it in Day view (without JS: today's Day view).
-  const openDay = (day: string) => ({
-    href: displayHref("day", who),
-    onClick: (e: MouseEvent) => {
-      e.preventDefault();
-      touch();
-      setCameFrom(view === "week" || view === "month" ? { view, anchor } : null);
-      setView("day");
-      setAnchor(day);
-    },
-  });
   const addFor = (id: string) => {
     touch();
     setAsk((a) => ({ day: shown < today ? today : shown, who: id, n: (a?.n ?? 0) + 1 }));
   };
   const pick = (id: string) => go(view, focus === id ? null : id);
-  const weather = inUnits(data?.weather ?? upcoming?.weather ?? null, celsius);
   const c = clock(here.minutes);
   const boardView = (d: DisplayData) => (
   <Board
@@ -540,7 +557,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     onTick={tick}
     onAdd={addTodo}
     onDelete={deleteTodo}
-    saveFailed={saveFailed > 0 || addNoteUntil === touchedAt}
+    saveFailed={saveFailed > 0 || addNote}
     today={today}
     tz={tz}
     theme={theme}
@@ -688,9 +705,9 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                   </div>
                 </div>
                 {view === "week" ? (
-                  <WeekView data={shownData ?? data} placed={placed} start={start} today={today} theme={theme} weather={weather} open={openDay} />
+                  <WeekView data={shownData ?? data} placed={placed} start={start} today={today} theme={theme} weather={weather} who={who} onOpen={onOpen} />
                 ) : (
-                  <MonthView data={shownData ?? data} placed={placed} start={start} end={end} month={shown.slice(0, 7)} today={today} theme={theme} open={openDay} mon={mon} />
+                  <MonthView data={shownData ?? data} placed={placed} start={start} end={end} month={shown.slice(0, 7)} today={today} theme={theme} who={who} onOpen={onOpen} mon={mon} />
                 )}
               </>
             )}
@@ -747,11 +764,13 @@ function Legend({ data, theme, focus }: { data: DisplayData; theme: Theme; focus
   );
 }
 
-function ringsOn(data: DisplayData, placed: Placed[], day: string, short = false) {
+// A status is named once: on its first day, or on `carried` (the week's or
+// month's first day) when it started before `from`, the first day shown.
+function ringsOn(data: DisplayData, placed: Placed[], day: string, short = false, from = day, carried = from) {
   const hits = placed.filter((e) => e.all_day && ringIndex(data, e) >= 0 && onDay(e, day));
   const order = [...new Set(hits.map((e) => ringIndex(data, e)))].sort((a, b) => a - b);
   const labels = hits
-    .filter((e) => e.startDay === day || dow(day) === 0)
+    .filter((e) => (e.startDay >= from ? e.startDay : carried) === day)
     .sort((a, b) => ringIndex(data, b) - ringIndex(data, a))
     .map((e) => ({
       id: e.id,
@@ -805,10 +824,15 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd }: { dat
   const people = focus ? everyone.filter((m) => m.id === focus) : everyone;
   const groups = new Set(data.members.filter((m) => m.is_group).map((m) => m.id));
   const todays = placed.filter((e) => onDay(e, day));
-  const timed = todays.filter((e) => !e.all_day);
-  const first = Math.min(7 * 60, ...timed.map((e) => (e.startDay === day ? e.startMin : 0)));
-  const last = Math.max(21 * 60, ...timed.map((e) => (e.endDay === day ? e.endMin : 24 * 60)));
-  const from = Math.floor(first / 60) * 60;
+  const timed = todays.filter((e) => !e.all_day && !groups.has(e.member_id));
+  // Family events belong to everyone: one strip above the grid, not a copy per column.
+  const shared = todays
+    .filter((e) => groups.has(e.member_id) && !(e.all_day && ringIndex(data, e) >= 0))
+    .sort((a, b) => Number(b.all_day) - Number(a.all_day) || a.startMin - b.startMin);
+  // An hour of room around anything outside 7 AM to 9 PM.
+  const first = Math.min(7 * 60, ...timed.map((e) => (e.startDay === day ? e.startMin - 60 : 0)));
+  const last = Math.max(21 * 60, ...timed.map((e) => (e.endDay === day ? e.endMin + 60 : 24 * 60)));
+  const from = Math.max(0, Math.floor(first / 60) * 60);
   const to = Math.min(24 * 60, Math.ceil(last / 60) * 60);
   const span = to - from;
   const pct = (m: number) => `${((Math.min(Math.max(m, from), to) - from) / span) * 100}%`;
@@ -829,7 +853,7 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd }: { dat
                 </span>
                 <div>
                   <div className="text-[19px] font-semibold leading-tight">{p.name}</div>
-                  <div className="text-[13px]" style={{ color: theme.muted }}>{mine.filter((e) => !e.all_day).length} today</div>
+                  <div className="text-[13px]" style={{ color: theme.muted }}>{mine.filter((e) => !e.all_day && e.member_id === p.id).length} today</div>
                 </div>
               </a>
               {onAdd && (
@@ -854,6 +878,26 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd }: { dat
           );
         })}
       </div>
+      {shared.length > 0 && (
+        <div className="mt-2 flex items-center gap-2 overflow-hidden" aria-label="Family, for everyone">
+          <span className="shrink-0 text-[13px] font-semibold" style={{ color: theme.muted }}>
+            {nowMin !== null ? "Today" : "That day"}: {shared.length} for everyone
+          </span>
+          {shared.map((e) => {
+            const [bg, fg] = theme.cards[Math.min(memberIndex(data.members, e.member_id), theme.cards.length - 1)];
+            return (
+              <div key={e.id} className="min-w-0 shrink truncate rounded-md px-2 py-0.5 text-[13px] font-semibold" style={{ background: bg, borderLeft: `4px solid ${fg}`, color: theme.night ? fg : theme.ink }}>
+                {e.title}
+                {!e.all_day && (
+                  <span className="ml-1.5 font-normal" style={{ color: fg }}>
+                    {e.startDay === day ? `${timeLabel(e.startMin)} to ${timeLabel(e.endMin)}` : e.endDay === day ? `until ${timeLabel(e.endMin)}` : "all day"}
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
       <div className="relative mt-2 min-h-0 flex-1">
         {hours.map((h) => (
           <div key={h} className="absolute left-0 right-0 flex items-start" style={{ top: pct(h) }}>
@@ -869,7 +913,7 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd }: { dat
             <div key={p.id} className="relative rounded-xl" style={{ background: statusFill(statusesOf(data, todays, p.id, groups).map((i) => theme.rings[i]), theme.night) }}>
               {(() => {
                 const column = timed
-                  .filter((e) => e.member_id === p.id || groups.has(e.member_id))
+                  .filter((e) => e.member_id === p.id)
                   .map((e) => ({ e, s: e.startDay === day ? e.startMin : 0, f: e.endDay === day ? e.endMin : 24 * 60 }));
                 const placedLanes = lanes(column.map(({ e, s, f }) => ({ id: e.id, s, f })));
                 return column.map(({ e, s, f }) => {
@@ -896,20 +940,20 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd }: { dat
   );
 }
 
-type OpenDay = (day: string) => { href: string; onClick: (e: MouseEvent) => void };
+type OnOpen = (day: string, e: MouseEvent) => void;
 
-function WeekView({ data, placed, start, today, theme, weather, open }: { data: DisplayData; placed: Placed[]; start: string; today: string; theme: Theme; weather: DisplayWeather | null; open: OpenDay }) {
+const WeekView = memo(function WeekView({ data, placed, start, today, theme, weather, who, onOpen }: { data: DisplayData; placed: Placed[]; start: string; today: string; theme: Theme; weather: DisplayWeather | null; who: string | null; onOpen: OnOpen }) {
   const days = Array.from({ length: 7 }, (_, i) => shift(start, i));
   return (
     <div className="grid min-h-0 flex-1 grid-cols-7 gap-2">
       {days.map((day) => {
-        const { order, labels } = ringsOn(data, placed, day);
+        const { order, labels } = ringsOn(data, placed, day, false, start, start);
         const items = placed
           .filter((e) => onDay(e, day) && ringIndex(data, e) < 0)
           .sort((a, b) => Number(b.all_day) - Number(a.all_day) || a.startMin - b.startMin);
         return (
           <Rings key={day} colors={order.map((i) => theme.rings[i])} theme={theme} radius={14} style={{ background: filled(day === today ? theme.today : theme.panel, order, theme), overflow: "hidden" }}>
-            <a {...open(day)} aria-label={`Open ${DOW[dow(day)]} ${dom(day)}`} className="flex h-full flex-col gap-1.5 p-2">
+            <a href={displayHref("day", who)} onClick={(e) => onOpen(day, e)} aria-label={`Open ${DOW[dow(day)]} ${dom(day)}`} className="flex h-full flex-col gap-1.5 p-2">
               <div>
                 <div className="text-[14px]" style={{ color: theme.muted }}>{DOW[dow(day)]}</div>
                 <div className="text-[26px] font-bold leading-none" style={SERIF}>{dom(day)}</div>
@@ -927,9 +971,9 @@ function WeekView({ data, placed, start, today, theme, weather, open }: { data: 
       })}
     </div>
   );
-}
+});
 
-function MonthView({ data, placed, start, end, month, today, theme, open, mon }: { data: DisplayData; placed: Placed[]; start: string; end: string; month: string; today: string; theme: Theme; open: OpenDay; mon: boolean }) {
+const MonthView = memo(function MonthView({ data, placed, start, end, month, today, theme, who, onOpen, mon }: { data: DisplayData; placed: Placed[]; start: string; end: string; month: string; today: string; theme: Theme; who: string | null; onOpen: OnOpen; mon: boolean }) {
   const days: string[] = [];
   for (let d = start; d < end; d = shift(d, 1)) days.push(d);
   return (
@@ -939,7 +983,7 @@ function MonthView({ data, placed, start, end, month, today, theme, open, mon }:
       </div>
       <div className="grid min-h-0 flex-1 grid-cols-7 gap-1.5" style={{ gridTemplateRows: `repeat(${days.length / 7}, 1fr)` }}>
         {days.map((day) => {
-          const { order, labels } = ringsOn(data, placed, day, true);
+          const { order, labels } = ringsOn(data, placed, day, true, start, `${month}-01`);
           const items = placed.filter((e) => onDay(e, day) && ringIndex(data, e) < 0).sort((a, b) => Number(b.all_day) - Number(a.all_day) || a.startMin - b.startMin);
           const inMonth = day.startsWith(month);
           // Snippets that fit under the ring labels: two at 1024 wide, three on larger iPads.
@@ -947,7 +991,7 @@ function MonthView({ data, placed, start, end, month, today, theme, open, mon }:
           const large = Math.max(0, 3 - labels.length);
           return (
             <Rings key={day} colors={order.map((i) => theme.rings[i])} theme={theme} radius={10} style={{ background: filled(day === today ? theme.today : inMonth ? theme.panel : "transparent", order, theme), overflow: "hidden", opacity: inMonth ? 1 : 0.55 }}>
-              <a {...open(day)} aria-label={`Open ${MONTHS[Number(day.slice(5, 7)) - 1]} ${dom(day)}`} className="flex h-full flex-col gap-0.5 p-1.5">
+              <a href={displayHref("day", who)} onClick={(e) => onOpen(day, e)} aria-label={`Open ${MONTHS[Number(day.slice(5, 7)) - 1]} ${dom(day)}`} className="flex h-full flex-col gap-0.5 p-1.5">
                 <div className="flex shrink-0 items-baseline justify-between gap-1">
                   <span className="text-[14px] font-bold">{dom(day)}</span>
                   {/* The count sits on the date row so it can never be pushed out of the cell. */}
@@ -971,7 +1015,7 @@ function MonthView({ data, placed, start, end, month, today, theme, open, mon }:
       </div>
     </div>
   );
-}
+});
 
 function soon(data: DisplayData | null, tz: string, now: Date) {
   if (!data) return [];
