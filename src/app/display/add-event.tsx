@@ -158,7 +158,7 @@ export function AddEvent({ data, today, theme, onUse }: { data: DisplayData | nu
                       onChange={(e) => {
                         const next = e.target.value;
                         if (!/^\d{2}:\d{2}/.test(next)) return setTime(next);
-                        setEnd(later(next, Math.max(minutes, 5)));
+                        setEnd(later(next, /^\d{2}:\d{2}/.test(end) ? minutes : 60));
                         setTime(next);
                       }}
                       required
