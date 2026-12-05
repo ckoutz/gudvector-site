@@ -412,12 +412,10 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
       <Card data={data} pin={item.pin} tilt={tilt} today={today} tz={tz} theme={theme} big={enlarged} />
     ) : null;
   };
+  // Cameron's seamless cork photo, tiled (512 px, 66 KB); dimmed at night.
   const cork: CSSProperties = theme.night
-    ? { background: "radial-gradient(#ffffff0d 1px, transparent 1.6px) 0 0 / 9px 9px, #26211b", borderColor: "#3a3127" }
-    : {
-        background: "radial-gradient(#7a50281f 1px, transparent 1.6px) 0 0 / 9px 9px, radial-gradient(#ffffff2e 1px, transparent 1.6px) 4px 5px / 11px 11px, #d9c29c",
-        borderColor: "#c4a77b",
-      };
+    ? { background: "linear-gradient(#14100cc7, #14100cc7), url(/display/cork.webp) 0 0 / 320px 320px, #26211b", borderColor: "#3a3127" }
+    : { background: "url(/display/cork.webp) 0 0 / 320px 320px, #c99a64", borderColor: "#c4a77b" };
   return (
     <>
       <div className="mb-2 flex items-center justify-between gap-3">
