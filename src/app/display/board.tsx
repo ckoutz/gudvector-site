@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { aboutPet, type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayMember, type DisplayPin } from "@/lib/household";
 import { PictureCards } from "./picture-cards";
 import type { Theme } from "./counter";
@@ -157,10 +157,15 @@ function Sticky({ person, members, slot, lines, leaving, ticks, onTick, theme, l
               type="button"
               onClick={onAdd}
               aria-label={`Add a to-do for ${person.name}`}
-              className="pointer-events-auto relative z-20 flex shrink-0 items-center justify-center rounded-full border-2 font-bold leading-none"
-              style={{ borderColor: ink, color: ink, width: "min(44px, 13cqw)", height: "min(44px, 13cqw)", fontSize: "min(30px, 9cqw)", fontFamily: "system-ui, sans-serif" }}
+              className="pointer-events-auto relative z-20 -my-2.5 -mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center self-center"
             >
-              +
+              <span
+                className="flex items-center justify-center rounded-full border-2 font-bold leading-none"
+                style={{ borderColor: ink, color: ink, width: "min(26px, 9cqmin)", height: "min(26px, 9cqmin)", fontSize: "min(19px, 6.5cqmin)", fontFamily: "system-ui, sans-serif" }}
+                aria-hidden
+              >
+                +
+              </span>
             </button>
           )}
         </h3>
@@ -180,13 +185,15 @@ function Sticky({ person, members, slot, lines, leaving, ticks, onTick, theme, l
                   disabled={going}
                   onClick={() => onTick(t.id, !on)}
                   className="pointer-events-auto relative z-10 flex w-full items-start gap-[0.4em] py-[0.12em] text-left font-semibold leading-[1.05]"
-                  style={{ fontSize: `min(${big ? 44 : 31}px, 9.5cqw, ${big ? 6 : 6.6}cqh)`, minHeight: "min(44px, 12cqh)" }}
+                  // On the board, sizes follow the sticky's short side, so a sticky grown taller keeps its writing size.
+                  style={big ? { fontSize: "min(44px, 9.5cqw, 6cqh)", minHeight: "min(44px, 12cqh)" } : { fontSize: "min(31px, 6.6cqmin)", minHeight: "min(44px, 12cqmin)" }}
                 >
                   <span className="relative mt-[0.18em] h-[0.9em] w-[0.9em] shrink-0 rounded-[0.18em] border-[0.09em]" style={{ borderColor: penInk, opacity: 0.85 }}>
                     {on && <span className="absolute -left-[0.05em] -top-[0.42em] text-[1.25em] font-bold leading-none" style={{ color: ink }} aria-hidden>✓</span>}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span
+                      data-line
                       className={`block ${big ? "line-clamp-2" : "line-clamp-1"}`}
                       style={on ? { textDecorationLine: "line-through", textDecorationThickness: "0.1em", textDecorationColor: ink, opacity: 0.6 } : undefined}
                     >
@@ -232,6 +239,55 @@ function Sticky({ person, members, slot, lines, leaving, ticks, onTick, theme, l
         }}
         aria-hidden
       />
+    </div>
+  );
+}
+
+// A sticky on the board is a square; it grows taller or wider, up to its cell,
+// only when its lines don't fit (a line cut short, or more lines than room).
+function SquareFit({ children }: { children: ReactNode }) {
+  const [grow, setGrow] = useState({ w: 0, h: 0 });
+  const ref = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const check = () => {
+      const ul = el.querySelector("ul");
+      if (!ul) return;
+      const tall = ul.scrollHeight > ul.clientHeight + 1;
+      const long = Array.from(ul.querySelectorAll<HTMLElement>("[data-line]")).some((line) => line.scrollHeight > line.clientHeight + 1);
+      setGrow((g) => {
+        const next = { w: long ? Math.min(1, g.w + 0.2) : g.w, h: tall ? Math.min(1, g.h + 0.2) : g.h };
+        return next.w === g.w && next.h === g.h ? g : next;
+      });
+    };
+    const own = new ResizeObserver(check);
+    own.observe(el);
+    // A new cell size (more items, rotation) starts again from a square.
+    let cell = "";
+    const parent = new ResizeObserver(([entry]) => {
+      const size = `${Math.round(entry.contentRect.width)}x${Math.round(entry.contentRect.height)}`;
+      if (cell && size !== cell) setGrow({ w: 0, h: 0 });
+      cell = size;
+    });
+    if (el.parentElement) parent.observe(el.parentElement);
+    void document.fonts?.ready.then(check);
+    return () => {
+      own.disconnect();
+      parent.disconnect();
+    };
+  }, []);
+  // The sticky sits 8px below the top of this box (room for its pin).
+  const side = "min(100cqw, 100cqh - 8px)";
+  return (
+    <div
+      ref={ref}
+      className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
+      style={{
+        width: `calc(${side} + (100cqw - ${side}) * ${grow.w})`,
+        height: `calc(${side} + 8px + (100cqh - 8px - ${side}) * ${grow.h})`,
+        containerType: "size",
+      }}
+    >
+      {children}
     </div>
   );
 }
@@ -380,7 +436,11 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
                 setBig(item.key);
               }}
             />
-            {face(item, i, false)}
+            {item.sticky ? (
+              <SquareFit key={item.sticky.lines.map((t) => `${t.id}:${t.text}`).join("|")}>{face(item, i, false)}</SquareFit>
+            ) : (
+              face(item, i, false)
+            )}
           </div>
         ))}
         {items.length === 0 && (
@@ -436,8 +496,10 @@ function AddTodo({ data, onAdd, theme, detailsRef, who, setWho }: {
   if (!people.length) return null;
   return (
     <details ref={detailsRef} className="relative shrink-0">
-      <summary className="cursor-pointer list-none rounded-full border px-4 py-2 text-[16px] font-semibold min-[1100px]:text-[17px]" style={{ background: theme.panel, borderColor: theme.line }}>
-        + Add a to-do
+      <summary className="flex min-h-11 cursor-pointer list-none items-center">
+        <span className="rounded-full border px-3 py-1 text-[14px] font-semibold min-[1100px]:text-[15px]" style={{ background: theme.panel, borderColor: theme.line }}>
+          <span className="mr-0.5 text-[12px]" aria-hidden>+</span> Add a to-do
+        </span>
       </summary>
       <form
         method="post"

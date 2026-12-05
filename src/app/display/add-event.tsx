@@ -116,10 +116,11 @@ export function AddEvent({ data, today, theme, onUse }: { data: DisplayData | nu
           setError(null);
           if (day < today) setDay(today);
         }}
-        className="rounded-xl border px-4 py-2 text-[16px] min-[1100px]:py-2.5"
-        style={box}
+        className="flex min-h-11 items-center"
       >
-        + Event
+        <span className="rounded-xl border px-3 py-1 text-[14px] min-[1100px]:text-[15px]" style={box}>
+          <span className="mr-0.5 text-[12px]" aria-hidden>+</span> Event
+        </span>
       </button>
       {added && (
         <div role="status" className="absolute right-0 top-full z-40 mt-2 flex w-[min(520px,85vw)] items-center gap-3 rounded-2xl border p-3 shadow-xl" style={box}>
