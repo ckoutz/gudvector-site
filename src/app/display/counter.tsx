@@ -823,16 +823,6 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                 </div>
               </details>
             )}
-            {data && (
-              <button
-                type="button"
-                onClick={() => addFor(focus)}
-                className="flex h-11 items-center gap-1.5 rounded-xl border px-4 text-[16px] font-semibold min-[1100px]:text-[17px]"
-                style={{ borderColor: theme.line, background: theme.panel, color: theme.ink }}
-              >
-                <span aria-hidden className="text-[20px] leading-none" style={{ fontFamily: "system-ui, sans-serif" }}>+</span> Add
-              </button>
-            )}
             {data && !preview && (
               <button
                 type="button"
