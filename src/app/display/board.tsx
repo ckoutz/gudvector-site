@@ -1,16 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import type { DisplayData, DisplayMember, DisplayPin, DisplayTodo } from "@/lib/household";
+import type { DisplayChore, DisplayData, DisplayMember, DisplayPin } from "@/lib/household";
 import type { Theme } from "./counter";
 
 const SERIF: CSSProperties = { fontFamily: 'Georgia, "Times New Roman", serif' };
 const HAND: CSSProperties = { fontFamily: 'var(--font-hand), "Bradley Hand", "Marker Felt", cursive' };
 const CARDS_PER_PAGE = 2;
-// Lines a sticky holds; ticked lines give way first when it's full.
+// Lines per sticky; more go on the next sticky in that person's pile.
 const LINES = 6;
-const HOLD_MS = 1400;
 const VANISH_MS = 650;
+// How far each sticky behind sits from the one in front (the strip you tap).
+const PILE_X = 12;
+const PILE_Y = 30;
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -31,18 +33,13 @@ export function boardPins(pins: DisplayPin[], today: string): DisplayPin[] {
     .sort((a, b) => Date.parse(b.pinned_at) - Date.parse(a.pinned_at));
 }
 
-// Which lines a sticky shows: open ones in order (up to LINES), then the most
-// recently ticked ones while there's room. Lines ticked before today are gone.
-export function stickyLines(items: DisplayTodo[], ticks: Ticks, today: string, tz: string): { show: string[]; more: number } {
-  const doneAt = (t: DisplayTodo) => (t.id in ticks ? ticks[t.id] : t.done_at);
-  const live = items.filter((t) => {
-    const d = doneAt(t);
+// Lines still on a person's pile: open ones, and ones crossed off today
+// (household zone). The rest vanished at midnight after done_at.
+export function liveChores(items: DisplayChore[], ticks: Ticks, today: string, tz: string): DisplayChore[] {
+  return items.filter((t) => {
+    const d = t.id in ticks ? ticks[t.id] : t.done_at;
     return !d || dayIn(d, tz) >= today;
   });
-  const open = live.filter((t) => !doneAt(t));
-  const done = live.filter((t) => doneAt(t)).sort((a, b) => Date.parse(doneAt(b)!) - Date.parse(doneAt(a)!));
-  const keep = new Set([...open.slice(0, LINES), ...done.slice(0, Math.max(0, LINES - open.length))].map((t) => t.id));
-  return { show: live.filter((t) => keep.has(t.id)).map((t) => t.id), more: Math.max(0, open.length - LINES) };
 }
 
 function colors(data: DisplayData, theme: Theme, memberId: string | null) {
@@ -107,89 +104,46 @@ function Card({ data, pin, tilt, today, tz, theme }: { data: DisplayData; pin: D
 }
 
 // A paper sticky: lifted corners (two angled shadows behind it), a folded-up
-// bottom-right corner, and handwritten lines that can be ticked. Ticked lines
-// stay, struck through, until the day ends or the sticky needs the room; then
-// they fade out and close up.
-function Sticky({ person, slot, items, ticks, onTick, today, tz, theme, tilt }: {
-  person: DisplayMember; slot: number; items: DisplayTodo[]; ticks: Ticks; onTick: (id: string, on: boolean) => void;
-  today: string; tz: string; theme: Theme; tilt: number;
+// bottom-right corner, and handwritten lines that can be crossed off.
+function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, depth, back, onRaise }: {
+  person: DisplayMember; slot: number; lines: DisplayChore[]; leaving: Record<string, true>; ticks: Ticks;
+  onTick: (id: string, done: boolean) => void; theme: Theme; label: string | null; depth: number; back: boolean; onRaise: () => void;
 }) {
   const [paper, ink] = theme.cards[slot];
-  const { show, more } = stickyLines(items, ticks, today, tz);
-  const key = show.join(",");
-  const [prevKey, setPrevKey] = useState(key);
-  const [leaving, setLeaving] = useState<Record<string, "hold" | "vanish">>({});
-  if (key !== prevKey) {
-    // Lines that just dropped off stay a moment, then vanish.
-    const before = new Set(prevKey ? prevKey.split(",") : []);
-    const next: Record<string, "hold" | "vanish"> = {};
-    for (const [id, phase] of Object.entries(leaving)) if (!show.includes(id)) next[id] = phase;
-    for (const id of before) if (!show.includes(id) && !next[id]) next[id] = "hold";
-    setPrevKey(key);
-    setLeaving(next);
-  }
-  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
-  useEffect(() => {
-    const map = timers.current;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    for (const [id, phase] of Object.entries(leaving)) {
-      const tag = `${id}:${phase}`;
-      if (map.has(tag)) continue;
-      map.set(tag, setTimeout(() => {
-        map.delete(tag);
-        setLeaving((l) => {
-          if (l[id] !== phase) return l;
-          const n = { ...l };
-          if (phase === "hold" && !reduce) n[id] = "vanish";
-          else delete n[id];
-          return n;
-        });
-      }, phase === "hold" ? HOLD_MS : VANISH_MS));
-    }
-    for (const [tag, t] of map) {
-      const [id, phase] = tag.split(":");
-      if (leaving[id] !== phase) {
-        clearTimeout(t);
-        map.delete(tag);
-      }
-    }
-  }, [leaving]);
-  useEffect(() => {
-    const map = timers.current;
-    return () => map.forEach(clearTimeout);
-  }, []);
-
-  const lines = items.filter((t) => show.includes(t.id) || leaving[t.id]);
   const night = theme.night;
   const penInk = night ? ink : "#26232b";
   return (
-    <div className="relative row-span-2 min-h-0 min-w-0 pt-2" style={{ transform: `rotate(${tilt}deg)` }}>
-      {/* Lifted-corner shadows behind the paper. */}
+    <>
       <span className="absolute bottom-3 left-3 h-1/5 w-2/5" style={{ transform: "rotate(-4deg) skewX(-6deg)", boxShadow: `0 16px 14px ${night ? "#000c" : "#3c281466"}` }} aria-hidden />
       <span className="absolute bottom-3 right-3 h-1/5 w-2/5" style={{ transform: "rotate(5deg) skewX(8deg)", boxShadow: `0 18px 14px ${night ? "#000d" : "#3c281473"}` }} aria-hidden />
-      <PinHead color={ink} theme={theme} />
+      {depth === 0 && <PinHead color={ink} theme={theme} />}
       <section
-        className="relative flex h-full flex-col px-5 pb-6 pt-5 min-[1100px]:px-6"
+        className="relative flex h-full flex-col px-5 pb-5 pt-4 min-[1100px]:px-6"
         style={{
-          background: `linear-gradient(174deg, ${night ? "#ffffff10" : "#ffffff59"} 0%, #ffffff00 40%, ${night ? "#00000040" : "#0000000f"} 100%), ${paper}`,
+          // Stickies further back in the pile sit a little in shadow.
+          background: `linear-gradient(${night ? "#00000038" : "#0000000d"}, ${night ? "#00000038" : "#0000000d"}) 0 0 / 100% ${depth > 0 ? "100%" : "0"} no-repeat, linear-gradient(174deg, ${night ? "#ffffff10" : "#ffffff59"} 0%, #ffffff00 40%, ${night ? "#00000040" : "#0000000f"} 100%), ${paper}`,
           clipPath: "polygon(0 0, 100% 0, 100% calc(100% - 34px), calc(100% - 34px) 100%, 0 100%)",
           boxShadow: `inset 0 1px 0 ${night ? "#ffffff14" : "#ffffff80"}`,
           color: penInk,
           ...HAND,
         }}
-        aria-label={`${person.name}'s sticky`}
+        aria-label={`${person.name}'s sticky${label ? `, ${label}` : ""}`}
+        inert={back}
       >
-        <h3 className="text-[40px] font-bold leading-none min-[1100px]:text-[44px]" style={{ color: ink }}>{person.name}</h3>
-        <ul className="mt-2 flex min-h-0 flex-1 flex-col">
+        <h3 className="flex items-baseline justify-between gap-2 leading-none" style={{ color: ink }}>
+          <span className="text-[38px] font-bold min-[1100px]:text-[42px]">{person.name}</span>
+          {label && <span className="text-[22px] font-semibold opacity-80">{label}</span>}
+        </h3>
+        <ul className="mt-1.5 flex min-h-0 flex-1 flex-col">
           {lines.map((t) => {
             const on = !!(t.id in ticks ? ticks[t.id] : t.done_at);
-            const phase = leaving[t.id];
+            const going = !!leaving[t.id];
             return (
-              <li key={t.id} className={phase === "vanish" ? "sticky-vanish" : undefined} style={{ animationDuration: `${VANISH_MS}ms` }}>
+              <li key={t.id} className={going ? "sticky-vanish" : undefined} style={going ? { animationDuration: `${VANISH_MS}ms` } : undefined}>
                 <button
                   type="button"
                   aria-pressed={on}
-                  disabled={!!phase}
+                  disabled={going}
                   onClick={() => onTick(t.id, !on)}
                   className="flex min-h-11 w-full items-start gap-3 py-1 text-left"
                 >
@@ -197,7 +151,7 @@ function Sticky({ person, slot, items, ticks, onTick, today, tz, theme, tilt }: 
                     {on && <span className="absolute -left-0.5 -top-3 text-[34px] font-bold leading-none" style={{ color: ink }} aria-hidden>✓</span>}
                   </span>
                   <span
-                    className="line-clamp-2 min-w-0 flex-1 text-[29px] font-semibold leading-[1.05] min-[1100px]:text-[32px]"
+                    className="line-clamp-2 min-w-0 flex-1 text-[28px] font-semibold leading-[1.05] min-[1100px]:text-[31px]"
                     style={on ? { textDecorationLine: "line-through", textDecorationThickness: 3, textDecorationColor: ink, opacity: 0.6 } : undefined}
                   >
                     {t.text}
@@ -208,7 +162,6 @@ function Sticky({ person, slot, items, ticks, onTick, today, tz, theme, tilt }: 
           })}
           {lines.length === 0 && <li className="mt-2 text-[28px] opacity-70">All done!</li>}
         </ul>
-        {more > 0 && <p className="text-[24px] font-semibold opacity-75">+{more} more</p>}
       </section>
       {/* The folded-up corner. */}
       <span
@@ -219,20 +172,107 @@ function Sticky({ person, slot, items, ticks, onTick, today, tz, theme, tilt }: 
         }}
         aria-hidden
       />
+      {back && <button type="button" className="absolute inset-0 z-10" aria-label={`Show ${person.name}'s sticky ${label}`} onClick={onRaise} />}
+    </>
+  );
+}
+
+// A person's pile of stickies, LINES lines each, offset like a real stack.
+// Tapping a sticky behind brings it to the front. Crossed-off lines stay
+// until the household's midnight after done_at, then fade out and close up.
+function Pile({ person, slot, items, ticks, onTick, today, tz, theme, tilt }: {
+  person: DisplayMember; slot: number; items: DisplayChore[]; ticks: Ticks; onTick: (id: string, done: boolean) => void;
+  today: string; tz: string; theme: Theme; tilt: number;
+}) {
+  const live = liveChores(items, ticks, today, tz).map((t) => t.id);
+  const key = live.join(",");
+  const [prevKey, setPrevKey] = useState(key);
+  const [leaving, setLeaving] = useState<Record<string, true>>({});
+  const [front, setFront] = useState(0);
+  if (key !== prevKey) {
+    const next: Record<string, true> = {};
+    for (const id of [...Object.keys(leaving), ...(prevKey ? prevKey.split(",") : [])]) if (!live.includes(id)) next[id] = true;
+    setPrevKey(key);
+    setLeaving(next);
+  }
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    const map = timers.current;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    for (const id of Object.keys(leaving)) {
+      if (map.has(id)) continue;
+      map.set(id, setTimeout(() => {
+        map.delete(id);
+        setLeaving((l) => {
+          const n = { ...l };
+          delete n[id];
+          return n;
+        });
+      }, reduce ? 0 : VANISH_MS));
+    }
+    for (const [id, t] of map) {
+      if (!leaving[id]) {
+        clearTimeout(t);
+        map.delete(id);
+      }
+    }
+  }, [leaving]);
+  useEffect(() => {
+    const map = timers.current;
+    return () => map.forEach(clearTimeout);
+  }, []);
+
+  const lines = items.filter((t) => live.includes(t.id) || leaving[t.id]);
+  const pages: DisplayChore[][] = [];
+  for (let i = 0; i < Math.max(1, lines.length); i += LINES) pages.push(lines.slice(i, i + LINES));
+  const n = pages.length;
+  const top = Math.min(front, n - 1);
+  return (
+    <div className="relative row-span-2 min-h-0 min-w-0">
+      {pages.map((chunk, i) => {
+        const depth = (i - top + n) % n;
+        return (
+          <div
+            key={i}
+            className="absolute left-0 top-2"
+            style={{
+              width: `calc(100% - ${(n - 1) * PILE_X}px)`,
+              height: `calc(100% - 8px - ${(n - 1) * PILE_Y}px)`,
+              transform: `translate(${depth * PILE_X}px, ${depth * PILE_Y}px) rotate(${tilt + (depth % 2 ? 1.8 : -0.6 * depth)}deg)`,
+              zIndex: n - depth,
+              transition: "transform 300ms ease",
+            }}
+          >
+            <Sticky
+              person={person}
+              slot={slot}
+              lines={chunk}
+              leaving={leaving}
+              ticks={ticks}
+              onTick={onTick}
+              theme={theme}
+              label={n > 1 ? `${i + 1} of ${n}` : null}
+              depth={depth}
+              back={depth > 0}
+              onRaise={() => setFront(i)}
+            />
+          </div>
+        );
+      })}
     </div>
   );
 }
 
-export function Board({ data, pins, todos, ticks, onTick, today, tz, theme }: {
-  data: DisplayData; pins: DisplayPin[]; todos: DisplayTodo[]; ticks: Ticks; onTick: (id: string, on: boolean) => void;
-  today: string; tz: string; theme: Theme;
+export function Board({ data, pins, chores, ticks, onTick, saveFailed, today, tz, theme }: {
+  data: DisplayData; pins: DisplayPin[]; chores: DisplayChore[]; ticks: Ticks; onTick: (id: string, done: boolean) => void;
+  saveFailed: boolean; today: string; tz: string; theme: Theme;
 }) {
   const [page, setPage] = useState(0);
   const cards = boardPins(pins, today);
   const pages = Math.max(1, Math.ceil(cards.length / CARDS_PER_PAGE));
   const current = Math.min(page, pages - 1);
   const slice = cards.slice(current * CARDS_PER_PAGE, current * CARDS_PER_PAGE + CARDS_PER_PAGE);
-  const people = data.members.filter((m) => !m.is_group && todos.some((t) => t.member_id === m.id));
+  const people = data.members.filter((m) => !m.is_group && chores.some((t) => t.member_id === m.id));
   const cork: CSSProperties = theme.night
     ? { background: "radial-gradient(#ffffff0d 1px, transparent 1.6px) 0 0 / 9px 9px, #26211b", borderColor: "#3a3127" }
     : {
@@ -243,7 +283,13 @@ export function Board({ data, pins, todos, ticks, onTick, today, tz, theme }: {
     <>
       <div className="mb-2 flex items-center justify-between gap-3">
         <h2 className="text-[22px] font-bold min-[1100px]:text-[26px]" style={SERIF}>Cork board</h2>
-        <p className="flex-1 text-center text-[13px] min-[1100px]:text-[14px]" style={{ color: theme.muted }}>Tap a line to tick it. Ticked lines go at midnight.</p>
+        {saveFailed ? (
+          <p role="status" className="rounded-full px-3 py-1 text-[14px] font-semibold min-[1100px]:text-[15px]" style={{ background: theme.night ? "#4a2a1c" : "#f6dcc8", color: theme.night ? "#f3b48c" : "#8a3b12" }}>
+            Couldn&apos;t save, try again
+          </p>
+        ) : (
+          <p className="flex-1 text-center text-[13px] min-[1100px]:text-[14px]" style={{ color: theme.muted }}>Tap a line to cross it off. Crossed-off lines go at midnight.</p>
+        )}
         <div className="flex items-center gap-2">
           {pages > 1 && (
             <>
@@ -272,11 +318,11 @@ export function Board({ data, pins, todos, ticks, onTick, today, tz, theme }: {
         style={{ ...cork, gridTemplateColumns: `${people.map(() => "minmax(0,1.15fr)").join(" ")} minmax(0,0.9fr)`, gridTemplateRows: "repeat(2, minmax(0, 1fr))" }}
       >
         {people.map((p, n) => (
-          <Sticky
+          <Pile
             key={p.id}
             person={p}
             slot={Math.min(data.members.indexOf(p), theme.cards.length - 1)}
-            items={todos.filter((t) => t.member_id === p.id)}
+            items={chores.filter((t) => t.member_id === p.id)}
             ticks={ticks}
             onTick={onTick}
             today={today}

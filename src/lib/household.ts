@@ -34,13 +34,12 @@ export type DisplayPin = {
   show_until: string | null;
 };
 
-// One line on a person's sticky (a chore, or later a note added by text).
-export type DisplayTodo = {
+// One line on a person's sticky pile (a chore, or later a note added by text).
+export type DisplayChore = {
   id: string;
   member_id: string;
   text: string;
-  added_at: string;
-  // When it was ticked; it drops off the sticky after that day ends.
+  // ISO instant it was crossed off; it vanishes at the household's midnight after.
   done_at: string | null;
 };
 
@@ -55,9 +54,13 @@ export type DisplayData = {
   needs_reconnect: boolean;
   // Absent until GVAS sends them; the screen hides the board and chores then.
   pins?: DisplayPin[];
-  todos?: DisplayTodo[];
+  chores?: DisplayChore[];
   sample?: boolean;
 };
+
+export type ChoreSaveResult =
+  | { ok: true; data: { id: string; done_at: string | null } }
+  | { ok: false; status: "unauthorized" | "unavailable" };
 
 export type DisplayResult =
   | { ok: true; data: DisplayData }
@@ -82,6 +85,26 @@ export async function fetchDisplay(key: string, start: string, end: string): Pro
     if (res.status === 422) return { ok: false, status: "bad_range" };
     if (!res.ok) return { ok: false, status: "unavailable" };
     return { ok: true, data: (await res.json()) as DisplayData };
+  } catch {
+    return { ok: false, status: "unavailable" };
+  }
+}
+
+export async function saveChore(key: string, id: string, done: boolean): Promise<ChoreSaveResult> {
+  if (!gvasEnv.apiUrl) return { ok: false, status: "unavailable" };
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/chores/${encodeURIComponent(id)}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ done }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (res.status === 401) return { ok: false, status: "unauthorized" };
+    if (!res.ok) return { ok: false, status: "unavailable" };
+    const body = (await res.json()) as { id?: unknown; done_at?: unknown };
+    const doneAt = typeof body.done_at === "string" ? body.done_at : null;
+    return { ok: true, data: { id: typeof body.id === "string" ? body.id : id, done_at: doneAt } };
   } catch {
     return { ok: false, status: "unavailable" };
   }
@@ -148,25 +171,26 @@ export function sampleDisplay(start: string, end: string, today: string): Displa
   pin(m.emily, "Book club", "Wednesday at 7 PM at Dana's. Bring the last two chapters.", 3, 6);
   pin(m.family, "Thank-you card from the Riveras", "Thanks so much for feeding our cat while we were away!", 4, null);
   pin(m.cam, "Old flyer", "This one has expired and should not show.", 9, -2);
-  const todos: DisplayTodo[] = [];
-  const todo = (member: string, text: string, done: "today" | "yesterday" | null = null) =>
-    todos.push({
-      id: `t${todos.length}`, member_id: member, text, added_at: at(shift(today, -1), 8 + todos.length / 4),
+  const chores: DisplayChore[] = [];
+  const chore = (member: string, text: string, done: "today" | "yesterday" | null = null) =>
+    chores.push({
+      id: `c${chores.length}`, member_id: member, text,
       done_at: done === null ? null : at(done === "today" ? today : shift(today, -1), 10),
     });
-  todo(m.cam, "Call the plumber");
-  todo(m.cam, "Empty the dishwasher");
-  todo(m.cam, "Pick up dry cleaning", "today");
-  todo(m.cam, "Take out the trash");
-  todo(m.cam, "Old chore, done yesterday", "yesterday");
-  todo(m.cam, "Buy Murphy's food");
-  todo(m.emily, "Set the table");
-  todo(m.emily, "Feed Murphy");
-  todo(m.emily, "Fold the laundry");
-  todo(m.emily, "Library books back");
-  todo(m.emily, "RSVP to Dana");
-  todo(m.emily, "Water the plants");
-  todo(m.emily, "Call Grandma");
+  chore(m.cam, "Call the plumber");
+  chore(m.cam, "Empty the dishwasher");
+  chore(m.cam, "Pick up dry cleaning", "today");
+  chore(m.cam, "Take out the trash");
+  chore(m.cam, "Old chore, done yesterday", "yesterday");
+  chore(m.cam, "Buy Murphy's food");
+  chore(m.emily, "Set the table");
+  chore(m.emily, "Feed Murphy");
+  chore(m.emily, "Fold the laundry");
+  chore(m.emily, "Library books back");
+  chore(m.emily, "RSVP to Dana");
+  chore(m.emily, "Water the plants");
+  chore(m.emily, "Call Grandma");
+  chore(m.emily, "Order the cake", "today");
   return {
     time_zone: "America/Los_Angeles",
     members: [
@@ -186,7 +210,7 @@ export function sampleDisplay(start: string, end: string, today: string): Displa
     stale: false,
     needs_reconnect: false,
     pins,
-    todos,
+    chores,
     sample: true,
   };
 }

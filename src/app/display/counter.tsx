@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { DisplayData, DisplayEvent, DisplayMember } from "@/lib/household";
 import { Board, type Ticks } from "./board";
 import { useOwnScreen, usePairFromLink } from "./link-screen";
@@ -11,6 +11,7 @@ const SERIF: CSSProperties = { fontFamily: 'Georgia, "Times New Roman", serif' }
 const REFRESH_MS = 5 * 60_000;
 const IDLE_MS = 5 * 60_000;
 const STALE_MS = 15 * 60_000;
+const SAVE_NOTE_MS = 6_000;
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -162,8 +163,12 @@ export function Counter({ sample }: { sample: boolean }) {
   const [override, setOverride] = useState<{ night: boolean; period: string } | null>(null);
   const [touchedAt, setTouchedAt] = useState(0);
   const [nudge, setNudge] = useState(0);
-  // Ticks stay on this screen only (the display key is read-only).
-  const [ticks, setTicks] = useState<Ticks>({});
+  // Cross-offs shown before the data has them: pending saves, saved ones until
+  // a refresh started after the save lands, and every tick in sample mode.
+  const [overrides, setOverrides] = useState<Record<string, { done_at: string | null; seq: number; savedAt?: number }>>({});
+  // Set to the failed tap's number; cleared a few seconds later.
+  const [saveFailed, setSaveFailed] = useState(0);
+  const seq = useRef(0);
 
   const pairing = usePairFromLink();
   const own = useOwnScreen();
@@ -180,6 +185,12 @@ export function Counter({ sample }: { sample: boolean }) {
       clearInterval(p);
     };
   }, []);
+
+  useEffect(() => {
+    if (!saveFailed) return;
+    const t = setTimeout(() => setSaveFailed(0), SAVE_NOTE_MS);
+    return () => clearTimeout(t);
+  }, [saveFailed]);
 
   // Back to today's Day view after a few idle minutes.
   useEffect(() => {
@@ -211,10 +222,17 @@ export function Counter({ sample }: { sample: boolean }) {
     };
 
     const run = async () => {
+      const started = Date.now();
       const [main, next] = await Promise.all([load(start, end), load(today, shift(today, 8))]);
       if (!live) return;
       if (main) setData(main);
       if (next) setUpcoming(next);
+      if (main || next) {
+        setOverrides((o) => {
+          const keep = Object.entries(o).filter(([, v]) => !v.savedAt || v.savedAt > started);
+          return keep.length === Object.keys(o).length ? o : Object.fromEntries(keep);
+        });
+      }
     };
     run();
     const t = setInterval(run, REFRESH_MS);
@@ -244,7 +262,7 @@ export function Counter({ sample }: { sample: boolean }) {
 
   const source = data ?? upcoming;
   const board = view === "board";
-  const views: View[] = source?.pins || source?.todos ? ["day", "week", "month", "board"] : ["day", "week", "month"];
+  const views: View[] = source?.pins || source?.chores ? ["day", "week", "month", "board"] : ["day", "week", "month"];
   const offline = !okAt || now.getTime() - okAt > STALE_MS;
   const notes: string[] = [];
   if (sample) notes.push(board ? "Sample notes, cards and chores. Nothing here came from a real text or photo." : "Sample events. Nothing here is connected to a real calendar.");
@@ -255,6 +273,40 @@ export function Counter({ sample }: { sample: boolean }) {
   else if (offline && data) notes.push("Can't reach the calendar right now; showing the last copy.");
   else if (data?.stale) notes.push("Calendar copy is behind; it will catch up shortly.");
   if (!board) notes.push('Titles that make rings: "Vacation: Tahoe", "Working".');
+
+  const ticks: Ticks = Object.fromEntries(Object.entries(overrides).map(([id, v]) => [id, v.done_at]));
+  const tick = async (id: string, done: boolean) => {
+    const n = ++seq.current;
+    setOverrides((o) => ({ ...o, [id]: { done_at: done ? new Date().toISOString() : null, seq: n } }));
+    if (sample) return;
+    const drop = (o: typeof overrides) => {
+      if (o[id]?.seq !== n) return o;
+      const rest = { ...o };
+      delete rest[id];
+      return rest;
+    };
+    try {
+      const res = await fetch(`/display/chores/${encodeURIComponent(id)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ done }),
+        cache: "no-store",
+      });
+      if (res.ok) {
+        const body = (await res.json()) as { done_at: string | null };
+        setOverrides((o) => (o[id]?.seq === n ? { ...o, [id]: { done_at: body.done_at, seq: n, savedAt: Date.now() } } : o));
+        return;
+      }
+      setOverrides(drop);
+      // 401: the link was turned off; the next refresh shows the link screen.
+      if (res.status !== 401) {
+        setSaveFailed(n);
+      }
+    } catch {
+      setOverrides(drop);
+      setSaveFailed(n);
+    }
+  };
 
   const touch = () => setTouchedAt((n) => n + 1);
   const step = (n: number) => {
@@ -333,9 +385,10 @@ export function Counter({ sample }: { sample: boolean }) {
               <Board
                 data={data}
                 pins={data.pins ?? []}
-                todos={data.todos ?? []}
+                chores={data.chores ?? []}
                 ticks={ticks}
-                onTick={(id, on) => setTicks((t) => ({ ...t, [id]: on ? new Date().toISOString() : null }))}
+                onTick={tick}
+                saveFailed={saveFailed > 0}
                 today={today}
                 tz={tz}
                 theme={theme}
