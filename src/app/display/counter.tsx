@@ -570,7 +570,9 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   const EDGE = 32;
   const swipeStart = (e: PointerEvent) => {
     swiped.current = false;
-    const edge = e.clientX < EDGE || e.clientX > window.innerWidth - EDGE;
+    // Not from fields or the Add form, where a drag selects text.
+    const inForm = e.target instanceof Element && e.target.closest("input, textarea, select, form, [data-noswipe]");
+    const edge = inForm || e.clientX < EDGE || e.clientX > window.innerWidth - EDGE;
     swipe.current = edge || !e.isPrimary || (e.pointerType === "mouse" && e.button !== 0) ? null : { x: e.clientX, y: e.clientY };
   };
   const swipeEnd = (e: PointerEvent) => {

@@ -157,6 +157,7 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo }: { data: Dis
       )}
       {open && (
         <div
+          data-noswipe
           className="absolute right-0 top-full z-40 mt-2 w-[min(600px,90vw)] rounded-2xl border p-4 shadow-2xl"
           style={box}
           onPointerDown={() => (onUse(), setPoke((n) => n + 1))}
