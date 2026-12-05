@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { APPROVE_COOKIE, fetchApprovals, sampleApprovals } from "@/lib/approve";
 import { gvasEnv } from "@/lib/gvas";
 import { Approver } from "./approver";
+import { OwnScreen } from "./own-screen";
 
 // Added to the Home Screen as "Oma Approve": a member's own phone approving
 // their private requests (Okta-style number match). The installed app keeps
@@ -30,8 +31,7 @@ export default async function ApprovePage({ searchParams }: PageProps<"/approve"
   const initial = gvasEnv.mock ? sampleApprovals() : key ? await fetchApprovals(key) : "unauthorized";
   if (initial === "unauthorized") {
     return (
-      // Full screen over the site's header and chat, like the counter screen.
-      <div className="fixed inset-0 z-[60] overflow-y-auto bg-[#f8f5ee]">
+      <OwnScreen>
       <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 bg-[#f8f5ee] px-6 py-12 text-stone-800">
         <h1 className="text-2xl font-semibold">Oma Approve</h1>
         <p>
@@ -61,7 +61,7 @@ export default async function ApprovePage({ searchParams }: PageProps<"/approve"
         </form>
         {note && <p className="text-red-700">{note}</p>}
       </main>
-      </div>
+      </OwnScreen>
     );
   }
   return <Approver initial={initial === "unavailable" ? null : initial} sample={gvasEnv.mock} />;

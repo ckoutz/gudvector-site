@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { Approvals, Outcome } from "@/lib/approve";
+import { OwnScreen } from "./own-screen";
 
 const SAID: Record<Outcome, string> = {
   approved: "Approved.",
@@ -102,8 +103,7 @@ export function Approver({ initial, sample }: { initial: Approvals | null; sampl
 
   const requests = (data?.requests ?? []).filter((r) => Date.parse(r.expires_at) > now);
   return (
-    // Full screen over the site's header and chat, like the counter screen.
-    <div className="fixed inset-0 z-[60] overflow-y-auto bg-[#f8f5ee]">
+    <OwnScreen>
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 bg-[#f8f5ee] px-6 py-10 text-stone-800">
       <header className="flex items-baseline justify-between">
         <h1 className="text-2xl font-semibold">Oma Approve</h1>
@@ -159,6 +159,6 @@ export function Approver({ initial, sample }: { initial: Approvals | null; sampl
         <p className="mt-2">No phone handy? Reply to Oma&rsquo;s text with YES and the number.</p>
       </footer>
     </main>
-    </div>
+    </OwnScreen>
   );
 }
