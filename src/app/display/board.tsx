@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type RefObject } from "react";
-import type { CardAction, DisplayCard, DisplayChore, DisplayData, DisplayMember, DisplayPin } from "@/lib/household";
+import { aboutPet, type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayMember, type DisplayPin } from "@/lib/household";
 import { PictureCards } from "./picture-cards";
 import type { Theme } from "./counter";
 
@@ -123,8 +123,8 @@ function Card({ data, pin, tilt, today, tz, theme, big }: { data: DisplayData; p
 
 // A paper sticky: lifted corners (two angled shadows behind it), a folded-up
 // bottom-right corner, and handwritten lines that can be crossed off.
-function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, tilt, big, onClose, onAdd, onDelete }: {
-  person: DisplayMember; slot: number; lines: DisplayChore[]; leaving: Record<string, true>; ticks: Ticks;
+function Sticky({ person, members, slot, lines, leaving, ticks, onTick, theme, label, tilt, big, onClose, onAdd, onDelete }: {
+  person: DisplayMember; members: DisplayMember[]; slot: number; lines: DisplayChore[]; leaving: Record<string, true>; ticks: Ticks;
   onTick: (id: string, done: boolean) => void; theme: Theme; label: string | null; tilt: number; big: boolean; onClose?: () => void;
   onAdd?: () => void; onDelete?: (id: string) => void;
 }) {
@@ -185,11 +185,18 @@ function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, til
                   <span className="relative mt-[0.18em] h-[0.9em] w-[0.9em] shrink-0 rounded-[0.18em] border-[0.09em]" style={{ borderColor: penInk, opacity: 0.85 }}>
                     {on && <span className="absolute -left-[0.05em] -top-[0.42em] text-[1.25em] font-bold leading-none" style={{ color: ink }} aria-hidden>✓</span>}
                   </span>
-                  <span
-                    className={`min-w-0 flex-1 ${big ? "line-clamp-2" : "line-clamp-1"}`}
-                    style={on ? { textDecorationLine: "line-through", textDecorationThickness: "0.1em", textDecorationColor: ink, opacity: 0.6 } : undefined}
-                  >
-                    {t.text}
+                  <span className="min-w-0 flex-1">
+                    <span
+                      className={`block ${big ? "line-clamp-2" : "line-clamp-1"}`}
+                      style={on ? { textDecorationLine: "line-through", textDecorationThickness: "0.1em", textDecorationColor: ink, opacity: 0.6 } : undefined}
+                    >
+                      {t.text}
+                    </span>
+                    {aboutPet(t.text, members) && (
+                      <span className="mt-[0.1em] inline-block whitespace-nowrap rounded-full border px-[0.45em] text-[0.5em] font-semibold leading-[1.5]" style={{ borderColor: ink, color: ink, fontFamily: "system-ui, sans-serif" }}>
+                        about {aboutPet(t.text, members)}
+                      </span>
+                    )}
                   </span>
                 </button>
                 {big && onDelete && t.added_here && !going &&
@@ -249,7 +256,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
   const [addFor, setAddFor] = useState<string | null>(null);
   const cards = boardPins(pins, today);
   // Chores whose person is null or no longer a member match no one, so they don't show.
-  const people = data.members.filter((m) => !m.is_group && chores.some((t) => t.member_id === m.id));
+  const people = data.members.filter((m) => m.does_chores !== false && chores.some((t) => t.member_id === m.id));
   const live = liveChores(chores, ticks, today, tz).map((t) => t.id);
   const key = live.join(",");
   const [prevKey, setPrevKey] = useState(key);
@@ -321,7 +328,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
   const face = (item: Item, i: number, enlarged: boolean) => {
     const tilt = enlarged ? 0 : i % 3 === 0 ? -1.1 : i % 3 === 1 ? 0.9 : -0.4;
     return item.sticky ? (
-      <Sticky {...item.sticky} leaving={leaving} ticks={ticks} onTick={onTick} theme={theme} tilt={tilt} big={enlarged}
+      <Sticky {...item.sticky} members={data.members} leaving={leaving} ticks={ticks} onTick={onTick} theme={theme} tilt={tilt} big={enlarged}
         onAdd={() => {
           setBig(null);
           setAddFor(item.sticky!.person.id);
@@ -421,7 +428,7 @@ function AddTodo({ data, onAdd, theme, detailsRef, who, setWho }: {
   data: DisplayData; onAdd: (memberId: string, text: string) => Promise<boolean>; theme: Theme;
   detailsRef: RefObject<HTMLDetailsElement | null>; who: string | null; setWho: (id: string) => void;
 }) {
-  const people = data.members.filter((m) => !m.is_group);
+  const people = data.members.filter((m) => m.does_chores !== false);
   const chosen = who ?? people[0]?.id ?? "";
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);

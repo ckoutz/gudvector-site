@@ -8,7 +8,14 @@ export const DISPLAY_COOKIE = "gv_display";
 export type Block = "vacation" | "working";
 
 // own_calendar is false while the person's events still go on the Family calendar.
-export type DisplayMember = { id: string; name: string; color: string | null; is_group: boolean; own_calendar?: boolean };
+// does_chores is false for a pet: no chores or to-dos go to them.
+export type DisplayMember = { id: string; name: string; color: string | null; is_group: boolean; own_calendar?: boolean; does_chores?: boolean };
+
+// The pet a to-do mentions ("Feed Murphy", "Murphy's vet"), for its small "about Murphy" tag.
+export function aboutPet(text: string, members: DisplayMember[]): string | null {
+  const words = text.toLowerCase().split(/[^\p{L}\p{N}]+/u);
+  return members.find((m) => m.does_chores === false && words.includes(m.name.toLowerCase()))?.name ?? null;
+}
 
 export type DisplayEvent = {
   id: string;
@@ -390,6 +397,8 @@ export function sampleDisplay(start: string, end: string, today: string): Displa
   chore(m.emily, "Water the plants");
   chore(m.emily, "Call Grandma");
   chore(m.emily, "Order the cake", "today");
+  chore(m.family, "Pick a date for the holiday party");
+  chore(m.family, "Book Murphy's grooming");
   chores.push({ id: "c-added", member_id: m.cam, text: "Return library books", done_at: null, added_here: true });
   const due = (member: string, text: string, days: number) =>
     chores.push({ id: `d${chores.length}`, member_id: member, text, done_at: null, due_on: shift(today, days) });
@@ -408,7 +417,7 @@ export function sampleDisplay(start: string, end: string, today: string): Displa
     members: [
       { id: m.cam, name: "Cam", color: "#1d6b8f", is_group: false },
       { id: m.emily, name: "Emily", color: "#b8456b", is_group: false, own_calendar: false },
-      { id: m.murphy, name: "Murphy", color: "#b7791f", is_group: false },
+      { id: m.murphy, name: "Murphy", color: "#b7791f", is_group: false, does_chores: false },
       { id: m.family, name: "Family", color: "#3f8f4a", is_group: true },
     ],
     events,
