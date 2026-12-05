@@ -3,6 +3,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayEvent, type DisplayMember, type DisplayRoutine, type DisplayWeather, type WeatherIcon } from "@/lib/household";
 import { AddEvent, type Ask, type Edited } from "./add-event";
+import type { ScreenValues } from "@/lib/screen";
 import { EventCard } from "./event-card";
 import { Board, liveChores, type Ticks } from "./board";
 import { displayHref, dom, dow, FALLBACK_TZ, local, markScriptRuns, range, shift, SIDE_DAYS, sideRange, type InitialDisplay, type View } from "./shared";
@@ -15,6 +16,16 @@ const IDLE_MS = 5 * 60_000;
 const WHO_IDLE_MS = 2 * 60_000;
 const STALE_MS = 15 * 60_000;
 const BUILD = process.env.DISPLAY_BUILD ?? "dev";
+
+export type Preview = { text?: ScreenValues["text"]; night?: ScreenValues["night"]; dim?: boolean; colors: Record<string, string>; tags: Record<string, string> };
+function withPreview(d: DisplayData, p: Preview): DisplayData {
+  return {
+    ...d,
+    screen: { ...d.screen, ...(p.text && { text: p.text }), ...(p.night && { night: p.night }), ...(p.dim !== undefined && { dim: p.dim }) } as ScreenValues,
+    members: d.members.map((m) => (p.colors[m.id] ? { ...m, color: p.colors[m.id] } : m)),
+    tags: d.tags?.map((t) => (p.tags[t.id] ? { ...t, color: p.tags[t.id] } : t)),
+  };
+}
 const BUILT_AT = process.env.DISPLAY_BUILT_AT ?? "";
 // An open Add/Edit panel (even at its confirm step) or any shown field (a sticky's to-do) means a draft a reload would lose.
 const formOpen = () =>
@@ -206,7 +217,19 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   // The event tapped in Day view, shown in a card.
   const [tapped, setTapped] = useState<Placed | null>(null);
   const closeCard = useCallback(() => setTapped(null), []);
-  const [data, setData] = useState<DisplayData | null>(initial?.data ?? null);
+  const [raw, setData] = useState<DisplayData | null>(initial?.data ?? null);
+  // Settings shows this screen in a frame and sends its unsaved choices here, to preview them.
+  const [preview, setPreview] = useState<Preview | null>(null);
+  useEffect(() => {
+    if (window.parent === window) return;
+    const on = (e: MessageEvent) => {
+      if (e.origin === location.origin && e.data?.kind === "oma-preview") setPreview(e.data.values as Preview);
+    };
+    addEventListener("message", on);
+    parent.postMessage({ kind: "oma-preview-ready" }, location.origin);
+    return () => removeEventListener("message", on);
+  }, []);
+  const data = useMemo(() => (raw && preview ? withPreview(raw, preview) : raw), [raw, preview]);
   // This screen's Settings (absent from older GVAS: the defaults).
   const prefs = data?.screen;
   const mon = prefs?.week_start === "mon";
@@ -325,15 +348,15 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     return () => clearInterval(t);
   }, []);
   useEffect(() => {
-    if (!update || tapped) return;
+    if (!update || tapped || preview) return;
     const t = setInterval(() => {
       if (!formOpen() && Date.now() - lastTouch.current >= WHO_IDLE_MS) location.reload();
     }, 15_000);
     return () => clearInterval(t);
-  }, [update, tapped]);
+  }, [update, tapped, preview]);
   const idleBoard = prefs?.idle === "board";
   const idleView = prefs?.idle === "day" || prefs?.idle === "week" || prefs?.idle === "month" ? prefs.idle : null;
-  const saverMs = prefs?.saver && (idleBoard || idleView || photos.length) ? prefs.saver_minutes * 60_000 : 0;
+  const saverMs = !preview && prefs?.saver && (idleBoard || idleView || photos.length) ? prefs.saver_minutes * 60_000 : 0;
   const onIdleView = useRef(false);
   useEffect(() => {
     onIdleView.current = !!idleView && view === idleView && !anchor;
