@@ -94,7 +94,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
                 <div className={field}>
                   When idle
                   <select name="idle_show" defaultValue={v.saver ? (v.idle ?? "photos") : "off"} className={select}>
-                    <option value="off">Stay as is</option><option value="photos">Board photos</option><option value="board">Cork board, full screen</option><option value="day">Day by person</option><option value="week">Week</option><option value="month">Month</option>
+                    <option value="off">Just the start view</option><option value="photos">Board photos</option><option value="board">Cork board, full screen</option><option value="day">Day by person</option><option value="week">Week</option><option value="month">Month</option>
                   </select>
                   after
                   <select name="saver_minutes" defaultValue={String(v.saver_minutes)} className={select}>
