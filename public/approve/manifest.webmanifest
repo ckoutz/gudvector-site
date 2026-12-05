@@ -1,0 +1,17 @@
+{
+  "id": "/approve",
+  "name": "Oma Approve",
+  "short_name": "Approve",
+  "description": "Approve Oma's private requests on your own phone.",
+  "start_url": "/approve",
+  "scope": "/approve",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f8f5ee",
+  "theme_color": "#f8f5ee",
+  "icons": [
+    { "src": "/approve/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/approve/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/approve/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
