@@ -27,7 +27,8 @@ function later(hhmm: string, minutes: number) {
 
 // "+ Event": a big form (name, day, start and end or all day, whose calendar), a
 // confirm step, then Undo for 5 minutes. The screen can only add events.
-export function AddEvent({ data, today, theme, onUse }: { data: DisplayData | null; today: string; theme: Theme; onUse: () => void }) {
+// Opened by the + in a person's Day view column (ask), for that person and day.
+export function AddEvent({ data, today, theme, onUse, ask }: { data: DisplayData | null; today: string; theme: Theme; onUse: () => void; ask: { day: string; who: string; n: number } | null }) {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [day, setDay] = useState(today);
@@ -50,6 +51,16 @@ export function AddEvent({ data, today, theme, onUse }: { data: DisplayData | nu
     const t = setInterval(tickDown, 1000);
     return () => clearInterval(t);
   }, [added]);
+  const [seen, setSeen] = useState(0);
+  if (ask && ask.n !== seen && step !== "saving") {
+    setSeen(ask.n);
+    setTitle("");
+    setDay(ask.day);
+    setWho(ask.who);
+    setStep("form");
+    setError(null);
+    setOpen(true);
+  }
   if (!data) return null;
   const people = data.members.filter((m) => !m.is_group);
   const person = who ? people.find((p) => p.id === who) : null;
@@ -106,31 +117,16 @@ export function AddEvent({ data, today, theme, onUse }: { data: DisplayData | nu
   const box: CSSProperties = { background: theme.panel, borderColor: theme.line, color: theme.ink };
   return (
     <div className="relative">
-      <button
-        type="button"
-        onClick={() => {
-          if (step === "saving") return;
-          onUse();
-          setOpen((o) => !o);
-          setStep("form");
-          setError(null);
-          if (day < today) setDay(today);
-        }}
-        className="rounded-xl border px-4 py-2 text-[16px] min-[1100px]:py-2.5"
-        style={box}
-      >
-        + Event
-      </button>
       {added && (
-        <div role="status" className="absolute right-0 top-full z-40 mt-2 flex w-[min(520px,85vw)] items-center gap-3 rounded-2xl border p-3 shadow-xl" style={box}>
-          <span className="flex-1 text-[16px]">Added &quot;{added.title}&quot; to {added.calendar}.</span>
+        <div role="status" className="fixed bottom-4 right-4 z-40 flex w-[min(232px,40vw)] flex-col items-stretch gap-2 rounded-2xl border p-3 shadow-xl" style={box}>
+          <span className="text-[15px]">Added &quot;{added.title}&quot; to {added.calendar}.</span>
           <button type="button" onClick={undo} className="rounded-full px-4 py-2 text-[16px] font-semibold text-white" style={{ background: "#9b2c2c" }}>
             Undo ({Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")})
           </button>
         </div>
       )}
       {!added && error && !open && (
-        <div role="status" className="absolute right-0 top-full z-40 mt-2 rounded-2xl border p-3 text-[15px]" style={box}>{error}</div>
+        <div role="status" className="fixed bottom-4 right-4 z-40 w-[min(232px,40vw)] rounded-2xl border p-3 text-[15px]" style={box}>{error}</div>
       )}
       {open && (
         <div className="absolute right-0 top-full z-40 mt-2 w-[min(600px,90vw)] rounded-2xl border p-4 shadow-2xl" style={box} onPointerDown={onUse}>

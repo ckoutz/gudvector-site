@@ -11,12 +11,6 @@ export type Block = "vacation" | "working";
 // does_chores is false for a pet: no chores or to-dos go to them.
 export type DisplayMember = { id: string; name: string; color: string | null; is_group: boolean; own_calendar?: boolean; does_chores?: boolean };
 
-// The pet a to-do mentions ("Feed Murphy", "Murphy's vet"), for its small "about Murphy" tag.
-export function aboutPet(text: string, members: DisplayMember[]): string | null {
-  const words = text.toLowerCase().split(/[^\p{L}\p{N}]+/u);
-  return members.find((m) => m.does_chores === false && words.includes(m.name.toLowerCase()))?.name ?? null;
-}
-
 export type DisplayEvent = {
   id: string;
   member_id: string;

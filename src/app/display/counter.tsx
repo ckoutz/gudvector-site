@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
-import { aboutPet, type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayEvent, type DisplayMember, type DisplayRoutine, type DisplayWeather, type WeatherIcon } from "@/lib/household";
+import { type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayEvent, type DisplayMember, type DisplayRoutine, type DisplayWeather, type WeatherIcon } from "@/lib/household";
 import { AddEvent } from "./add-event";
 import { Board, liveChores, type Ticks } from "./board";
 import { displayHref, dom, dow, FALLBACK_TZ, local, markScriptRuns, range, shift, SIDE_DAYS, sideRange, type InitialDisplay, type View } from "./shared";
@@ -134,6 +134,9 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   const [view, setView] = useState<View>(initial?.view ?? "day");
   const [who, setWho] = useState<string | null>(initial?.who ?? null);
   const [anchor, setAnchor] = useState<string | null>(null);
+  // The Week or Month a day was opened from, for the way back.
+  const [cameFrom, setCameFrom] = useState<{ view: View; anchor: string | null } | null>(null);
+  const [ask, setAsk] = useState<{ day: string; who: string; n: number } | null>(null);
   const [data, setData] = useState<DisplayData | null>(initial?.data ?? null);
   const [upcoming, setUpcoming] = useState<DisplayData | null>(initial?.upcoming ?? null);
   const [okAt, setOkAt] = useState<number | null>(initial?.data ? Date.parse(initial.now) : null);
@@ -199,6 +202,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     const t = setTimeout(() => {
       setView("day");
       setAnchor(null);
+      setCameFrom(null);
     }, IDLE_MS);
     return () => clearTimeout(t);
   }, [touchedAt]);
@@ -413,10 +417,26 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
       if (v !== view) {
         setView(v);
         setAnchor(null);
+        setCameFrom(null);
       }
       setWho(w);
     },
   });
+  // Tapping a day in Week or Month opens it in Day view (without JS: today's Day view).
+  const openDay = (day: string) => ({
+    href: displayHref("day", who),
+    onClick: (e: MouseEvent) => {
+      e.preventDefault();
+      touch();
+      setCameFrom(view === "week" || view === "month" ? { view, anchor } : null);
+      setView("day");
+      setAnchor(day);
+    },
+  });
+  const addFor = (id: string) => {
+    touch();
+    setAsk((a) => ({ day: shown < today ? today : shown, who: id, n: (a?.n ?? 0) + 1 }));
+  };
   const pick = (id: string) => go(view, focus === id ? null : id);
   const weather = data?.weather ?? upcoming?.weather ?? null;
   const c = clock(here.minutes);
@@ -488,13 +508,16 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
             >
               {night ? "Day mode" : "Night mode"}
             </button>
-            <AddEvent data={upcoming ?? data} today={today} theme={theme} onUse={touch} />
           </div>
           <p className="mt-2 text-[12px] min-[1100px]:text-[13px]" style={{ color: theme.muted }}>
             {notes.join(" ")}
           </p>
 
           <section className="mt-3 flex min-h-0 flex-1 flex-col">
+            {/* The add-event form opens over the calendar's top right. */}
+            <div className="relative z-40 h-0">
+              <AddEvent data={upcoming ?? data} today={today} theme={theme} onUse={touch} ask={ask} />
+            </div>
             {!data ? (
               <div className="flex flex-1 items-center justify-center text-xl" style={{ color: theme.muted }}>
                 Loading the calendar…
@@ -517,8 +540,29 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
               />
             ) : view === "day" ? (
               <>
+                {cameFrom && (
+                  <div className="mb-2 flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        touch();
+                        setView(cameFrom.view);
+                        setAnchor(cameFrom.anchor);
+                        setCameFrom(null);
+                      }}
+                      className="flex min-h-11 items-center"
+                    >
+                      <span className="rounded-xl border px-3.5 py-1.5 text-[15px]" style={{ borderColor: theme.line, background: theme.panel }}>
+                        ← Back to {cameFrom.view === "week" ? "week" : "month"}
+                      </span>
+                    </button>
+                    <h2 className="text-[22px] font-bold min-[1100px]:text-[26px]" style={SERIF}>
+                      {new Date(`${shown}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" })}
+                    </h2>
+                  </div>
+                )}
                 {shown === today && weather && <WeatherStrip weather={weather} tz={tz} now={now} theme={theme} />}
-                <DayView data={data} placed={placed} day={shown} theme={theme} nowMin={shown === today ? here.minutes : null} focus={focus} pick={pick} />
+                <DayView data={data} placed={placed} day={shown} theme={theme} nowMin={shown === today ? here.minutes : null} focus={focus} pick={pick} onAdd={shown >= today ? addFor : undefined} />
               </>
             ) : (
               <>
@@ -542,9 +586,9 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                   </div>
                 </div>
                 {view === "week" ? (
-                  <WeekView data={shownData ?? data} placed={placed} start={start} today={today} theme={theme} weather={weather} />
+                  <WeekView data={shownData ?? data} placed={placed} start={start} today={today} theme={theme} weather={weather} open={openDay} />
                 ) : (
-                  <MonthView data={shownData ?? data} placed={placed} start={start} end={end} month={shown.slice(0, 7)} today={today} theme={theme} />
+                  <MonthView data={shownData ?? data} placed={placed} start={start} end={end} month={shown.slice(0, 7)} today={today} theme={theme} open={openDay} />
                 )}
               </>
             )}
@@ -655,7 +699,7 @@ function lanes(events: { id: string; s: number; f: number }[]) {
 
 type Pick = (id: string) => { href: string; onClick: (e: MouseEvent) => void };
 
-function DayView({ data, placed, day, theme, nowMin, focus, pick }: { data: DisplayData; placed: Placed[]; day: string; theme: Theme; nowMin: number | null; focus: string | null; pick: Pick }) {
+function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd }: { data: DisplayData; placed: Placed[]; day: string; theme: Theme; nowMin: number | null; focus: string | null; pick: Pick; onAdd?: (id: string) => void }) {
   const everyone = data.members.filter((m) => !m.is_group);
   const people = focus ? everyone.filter((m) => m.id === focus) : everyone;
   const groups = new Set(data.members.filter((m) => m.is_group).map((m) => m.id));
@@ -677,6 +721,7 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick }: { data: Disp
           const strip = mine.filter((e) => e.all_day && (e.member_id === p.id || e.block === "vacation"));
           return (
             <div key={p.id}>
+              <div className="flex items-center justify-between gap-1">
               <a {...pick(p.id)} className="flex min-h-11 items-center gap-2.5">
                 <span className="flex h-10 w-10 items-center justify-center rounded-full text-[18px] font-semibold text-white" style={{ background: p.color ?? theme.cards[everyone.indexOf(p)][1] }}>
                   {p.name.slice(0, 1)}
@@ -686,6 +731,14 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick }: { data: Disp
                   <div className="text-[13px]" style={{ color: theme.muted }}>{mine.filter((e) => !e.all_day).length} today</div>
                 </div>
               </a>
+              {onAdd && (
+                <button type="button" onClick={() => onAdd(p.id)} aria-label={`Add an event for ${p.name}`} className="flex h-11 w-11 shrink-0 items-center justify-center">
+                  <span className="flex h-[26px] w-[26px] items-center justify-center rounded-full border-2 text-[19px] font-bold leading-none" style={{ borderColor: theme.muted, color: theme.muted, fontFamily: "system-ui, sans-serif" }} aria-hidden>
+                    +
+                  </span>
+                </button>
+              )}
+              </div>
               <div className="mt-2 flex min-h-[26px] flex-col gap-1">
                 {strip.map((e) => {
                   const r = ringIndex(data, e);
@@ -742,7 +795,9 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick }: { data: Disp
   );
 }
 
-function WeekView({ data, placed, start, today, theme, weather }: { data: DisplayData; placed: Placed[]; start: string; today: string; theme: Theme; weather: DisplayWeather | null }) {
+type OpenDay = (day: string) => { href: string; onClick: (e: MouseEvent) => void };
+
+function WeekView({ data, placed, start, today, theme, weather, open }: { data: DisplayData; placed: Placed[]; start: string; today: string; theme: Theme; weather: DisplayWeather | null; open: OpenDay }) {
   const days = Array.from({ length: 7 }, (_, i) => shift(start, i));
   return (
     <div className="grid min-h-0 flex-1 grid-cols-7 gap-2">
@@ -753,7 +808,7 @@ function WeekView({ data, placed, start, today, theme, weather }: { data: Displa
           .sort((a, b) => Number(b.all_day) - Number(a.all_day) || a.startMin - b.startMin);
         return (
           <Rings key={day} colors={order.map((i) => theme.rings[i])} theme={theme} radius={14} style={{ background: day === today ? theme.today : theme.panel, overflow: "hidden" }}>
-            <div className="flex h-full flex-col gap-1.5 p-2">
+            <a {...open(day)} aria-label={`Open ${DOW[dow(day)]} ${dom(day)}`} className="flex h-full flex-col gap-1.5 p-2">
               <div>
                 <div className="text-[14px]" style={{ color: theme.muted }}>{DOW[dow(day)]}</div>
                 <div className="text-[26px] font-bold leading-none" style={SERIF}>{dom(day)}</div>
@@ -765,7 +820,7 @@ function WeekView({ data, placed, start, today, theme, weather }: { data: Displa
               <div className="flex min-h-0 flex-col gap-1.5 overflow-hidden">
                 {items.map((e) => <Card key={e.id} data={data} e={e} theme={theme} compact />)}
               </div>
-            </div>
+            </a>
           </Rings>
         );
       })}
@@ -773,7 +828,7 @@ function WeekView({ data, placed, start, today, theme, weather }: { data: Displa
   );
 }
 
-function MonthView({ data, placed, start, end, month, today, theme }: { data: DisplayData; placed: Placed[]; start: string; end: string; month: string; today: string; theme: Theme }) {
+function MonthView({ data, placed, start, end, month, today, theme, open }: { data: DisplayData; placed: Placed[]; start: string; end: string; month: string; today: string; theme: Theme; open: OpenDay }) {
   const days: string[] = [];
   for (let d = start; d < end; d = shift(d, 1)) days.push(d);
   return (
@@ -791,7 +846,7 @@ function MonthView({ data, placed, start, end, month, today, theme }: { data: Di
           const large = Math.max(0, 3 - labels.length);
           return (
             <Rings key={day} colors={order.map((i) => theme.rings[i])} theme={theme} radius={10} style={{ background: day === today ? theme.today : inMonth ? theme.panel : "transparent", overflow: "hidden", opacity: inMonth ? 1 : 0.55 }}>
-              <div className="flex h-full flex-col gap-0.5 p-1.5">
+              <a {...open(day)} aria-label={`Open ${MONTHS[Number(day.slice(5, 7)) - 1]} ${dom(day)}`} className="flex h-full flex-col gap-0.5 p-1.5">
                 <div className="flex shrink-0 items-baseline justify-between gap-1">
                   <span className="text-[14px] font-bold">{dom(day)}</span>
                   {/* The count sits on the date row so it can never be pushed out of the cell. */}
@@ -808,7 +863,7 @@ function MonthView({ data, placed, start, end, month, today, theme }: { data: Di
                     </div>
                   );
                 })}
-              </div>
+              </a>
             </Rings>
           );
         })}
@@ -1014,7 +1069,6 @@ function DueSoon({ data, items, ticks, today, onTick, theme }: {
     const done = Boolean(c.id in ticks ? ticks[c.id] : c.done_at);
     const late = !done && (c.due_on ?? "") < today;
     const who = data.members.find((m) => m.id === c.member_id);
-    const pet = aboutPet(c.text, data.members);
     const [, fg] = theme.cards[Math.min(memberIndex(data.members, c.member_id ?? ""), theme.cards.length - 1)];
     const red = theme.night ? "#ff8a80" : "#b3261e";
     return (
@@ -1040,7 +1094,6 @@ function DueSoon({ data, items, ticks, today, onTick, theme }: {
             ) : (
               <><span className="font-semibold" style={{ color: theme.night ? fg : who?.color ?? fg }}>{who?.name}</span>{", "}</>
             )}
-            {pet && <span className="mr-1 inline-block whitespace-nowrap rounded-full border px-1.5 font-semibold" style={{ borderColor: theme.line }}>about {pet}</span>}
             <span style={late ? { color: red, fontWeight: 600 } : undefined}>{dueLabel(c.due_on ?? today, today)}</span>
           </span>
         </span>
