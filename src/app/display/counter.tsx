@@ -419,7 +419,6 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   if (data?.needs_reconnect) notes.push("Google sign-in needs redoing in setup.");
   else if (offline && data) notes.push("Can't reach the calendar right now; showing the last copy.");
   else if (data?.stale) notes.push("Calendar copy is behind; it will catch up shortly.");
-  if (!board) notes.push('Titles that make rings: "Vacation: Tahoe", "Working".');
 
   const routines: DisplayRoutine[] = (upcoming?.routines ?? data?.routines ?? []).filter((r) => r.member_id);
   const dueSoon = dueItems((upcoming ?? data)?.chores ?? [], overrides, today, tz);
@@ -643,25 +642,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                 <p className="text-[15px] min-[1100px]:text-[17px]" style={{ color: theme.muted }}>
                   {people.length ? people.map((m) => m.name).join(", ").replace(/, ([^,]*)$/, " and $1") : " "}
                 </p>
-              ) : (
-                <nav aria-label="Whose calendar" className="mt-1.5 flex flex-wrap gap-2">
-                  {[{ id: null, name: "All", color: theme.ink }, ...people.map((p, i) => ({ id: p.id, name: p.name, color: p.color ?? theme.cards[i][1] }))].map((p) => {
-                    const on = focus === p.id;
-                    return (
-                      <a
-                        key={p.id ?? "all"}
-                        {...(p.id ? pick(p.id) : go(view, null))}
-                        aria-current={on ? "true" : undefined}
-                        className="flex min-h-11 items-center gap-2 rounded-full border-2 px-4 text-[17px] font-semibold"
-                        style={on ? { background: p.color, borderColor: p.color, color: theme.bg } : { borderColor: theme.line, background: theme.panel, color: theme.ink }}
-                      >
-                        {p.id && <span className="h-3 w-3 rounded-full" style={{ background: on ? theme.bg : p.color }} />}
-                        {p.name}
-                      </a>
-                    );
-                  })}
-                </nav>
-              )}
+              ) : null}
             </div>
             <div className="text-right" style={SERIF}>
               <span className="text-[40px] font-bold leading-none min-[1100px]:text-[46px]">{c.time.includes(":") ? c.time : `${c.time}:00`}</span>
@@ -669,7 +650,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
             </div>
           </header>
 
-          <div className="mt-3 flex items-center gap-3">
+          <div className="mt-2 flex items-center gap-3">
             <div className="flex rounded-xl p-1" style={{ background: theme.night ? "#262b2e" : "#ebe6da" }}>
               {views.map((v) => (
                 <a
@@ -683,6 +664,30 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                 </a>
               ))}
             </div>
+            {data && (view === "week" || view === "month") && (
+              <details className="relative">
+                <summary
+                  className="flex h-11 cursor-pointer list-none items-center gap-1.5 rounded-xl border px-4 text-[16px] font-semibold min-[1100px]:text-[17px]"
+                  style={{ borderColor: theme.line, background: theme.panel, color: theme.ink }}
+                >
+                  {people.find((p) => p.id === focus)?.name ?? "Everyone"} <span aria-hidden className="text-[12px]">▼</span>
+                </summary>
+                <div className="absolute left-0 top-full z-50 mt-1 flex min-w-[170px] flex-col rounded-xl border p-1 shadow-xl" style={{ background: theme.panel, borderColor: theme.line }}>
+                  {[{ id: null, name: "Everyone" }, ...people].map((p) => (
+                    <a
+                      key={p.id ?? "all"}
+                      {...go(view, p.id)}
+                      onClickCapture={(e) => e.currentTarget.closest("details")?.removeAttribute("open")}
+                      aria-current={focus === p.id ? "true" : undefined}
+                      className="flex min-h-11 items-center rounded-lg px-3 text-[17px]"
+                      style={focus === p.id ? { background: theme.bg, fontWeight: 600 } : undefined}
+                    >
+                      {p.name}
+                    </a>
+                  ))}
+                </div>
+              </details>
+            )}
             {data && (
               <button
                 type="button"
@@ -702,12 +707,14 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
               <span aria-hidden>⚙</span>
             </a>
           </div>
-          <p className="mt-2 text-[12px] min-[1100px]:text-[13px]" style={{ color: theme.muted }}>
-            {notes.join(" ")}
-          </p>
+          {notes.length > 0 && (
+            <p className="mt-1.5 text-[12px] min-[1100px]:text-[13px]" style={{ color: theme.muted }}>
+              {notes.join(" ")}
+            </p>
+          )}
 
           <section
-            className="mt-3 flex min-h-0 flex-1 flex-col"
+            className="mt-2 flex min-h-0 flex-1 flex-col"
             style={board ? undefined : { touchAction: "pan-y" }}
             onPointerDown={board ? undefined : swipeStart}
             onPointerUp={board ? undefined : swipeEnd}
@@ -1433,30 +1440,26 @@ function WeatherStrip({ weather, tz, now, theme }: { weather: DisplayWeather; tz
     .map((h) => ({ ...h, l: local(new Date(h.at), tz) }))
     .filter((h) => new Date(h.at).getTime() > now.getTime() - 3_600_000)
     .filter((_, i) => i % 2 === 0)
-    .slice(0, 8);
+    .slice(0, 5);
   const wet = theme.night ? "#8cc4ff" : "#1f64b5";
   return (
-    <div className="mb-2 flex items-stretch gap-3 rounded-2xl border px-3 py-2" style={{ background: theme.panel, borderColor: theme.line }} aria-label="Weather">
-      <div className="flex shrink-0 items-center gap-2 pr-3" style={{ borderRight: `1px solid ${theme.line}` }}>
-        <Icon kind={weather.icon} day={weather.is_day} size={40} />
-        <div>
-          <div className="text-[28px] font-bold leading-none" style={SERIF}>{weather.temp}°</div>
-          <div className="text-[13px]" style={{ color: theme.muted }}>{weather.condition}</div>
-        </div>
+    <div className="mb-1.5 flex items-center gap-3 rounded-xl border px-3 py-1" style={{ background: theme.panel, borderColor: theme.line }} aria-label={`Weather: ${weather.temp}°, ${weather.condition}`}>
+      <div className="flex shrink-0 items-center gap-1.5 pr-3" style={{ borderRight: `1px solid ${theme.line}` }}>
+        <Icon kind={weather.icon} day={weather.is_day} size={26} />
+        <span className="text-[22px] font-bold leading-none" style={SERIF}>{weather.temp}°</span>
         {today && (
-          <div className="ml-1 text-[14px] leading-tight">
-            <div>High {today.high}°</div>
-            <div style={{ color: theme.muted }}>Low {today.low}°</div>
-          </div>
+          <span className="ml-1 text-[14px]">
+            {today.high}° <span style={{ color: theme.muted }}>/ {today.low}°</span>
+          </span>
         )}
       </div>
-      <div className="flex min-w-0 flex-1 justify-between gap-1">
+      <div className="grid min-w-0 flex-1 grid-cols-5 gap-2">
         {hours.map((h, i) => (
-          <div key={h.at} className="flex min-w-0 flex-col items-center text-center leading-tight">
-            <div className="text-[12px]" style={{ color: theme.muted }}>{i === 0 ? "Now" : hourLabel(h.l.minutes / 60)}</div>
-            <Icon kind={h.icon} day={h.l.minutes >= 7 * 60 && h.l.minutes < 17 * 60} size={22} />
-            <div className="text-[15px] font-semibold">{h.temp}°</div>
-            <div className="text-[12px] font-semibold" style={{ color: h.rain >= 30 ? wet : theme.muted }}>{h.rain}% rain</div>
+          <div key={h.at} className="flex min-w-0 items-center gap-1 whitespace-nowrap leading-none">
+            <span className="text-[11px]" style={{ color: theme.muted }}>{i === 0 ? "Now" : hourLabel(h.l.minutes / 60)}</span>
+            <Icon kind={h.icon} day={h.l.minutes >= 7 * 60 && h.l.minutes < 17 * 60} size={18} />
+            <span className="text-[14px] font-semibold">{h.temp}°</span>
+            {h.rain >= 20 && <span className="text-[12px] font-semibold" style={{ color: wet }}>{h.rain}%</span>}
           </div>
         ))}
       </div>
