@@ -131,6 +131,29 @@ function at(day: string, hours: number): string {
   return `${day}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:00-08:00`;
 }
 
+export type PairResult = { ok: true; token: string } | { ok: false; status: "bad_code" | "unavailable" };
+
+// Swaps a short pairing code from setup for this screen's display key.
+export async function pairDisplay(code: string): Promise<PairResult> {
+  if (!gvasEnv.apiUrl) return { ok: false, status: "unavailable" };
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/pair`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (res.status === 404) return { ok: false, status: "bad_code" };
+    if (!res.ok) return { ok: false, status: "unavailable" };
+    const body = (await res.json()) as { token?: unknown };
+    const token = typeof body.token === "string" ? body.token : "";
+    return token && token.length <= 128 ? { ok: true, token } : { ok: false, status: "unavailable" };
+  } catch {
+    return { ok: false, status: "unavailable" };
+  }
+}
+
 export function sampleDisplay(start: string, end: string, today: string): DisplayData {
   const m = { cam: "m-cam", emily: "m-emily", murphy: "m-murphy", family: "m-family" };
   const week0 = shift(today, -new Date(`${today}T12:00:00Z`).getUTCDay());
