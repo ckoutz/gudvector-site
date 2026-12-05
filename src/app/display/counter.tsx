@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import { Groceries } from "./groceries";
 import { type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayEvent, type DisplayMember, type DisplayRoutine, type DisplayWeather, type WeatherIcon } from "@/lib/household";
 import { AddEvent, type Ask, type Edited } from "./add-event";
 import type { ScreenValues } from "@/lib/screen";
@@ -964,6 +965,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
             />
           )}
           {boxes.oma && <MomBot data={upcoming} tz={tz} now={now} theme={theme} compact={routines.length > 0 && dueSoon.length > 0} />}
+          {data && !preview && <Groceries server={data.groceries ?? []} theme={theme} onTouch={touch} />}
         </aside>
       </div>
     </div>

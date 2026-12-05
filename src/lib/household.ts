@@ -103,8 +103,12 @@ export type DisplayData = {
   screen?: ScreenValues;
   // Where cork-board items were moved to, shared by every screen of the household.
   layout?: { boxes: Record<string, BoardBox> };
+  // The shared grocery list: open lines, then today's checked ones.
+  groceries?: DisplayGrocery[];
   sample?: boolean;
 };
+
+export type DisplayGrocery = { id: string; text: string; done_at: string | null };
 
 // Left, top, width, height as fractions of the cork board.
 export type BoardBox = [number, number, number, number];
@@ -548,4 +552,22 @@ function sampleWeather(today: string): DisplayWeather {
     return { day: shift(today, i - 7), high: 55 + ((i * 3) % 7), low: 39 + ((i * 2) % 5), rain: icon === "rain" ? 70 : 10, icon, condition: icon[0].toUpperCase() + icon.slice(1) };
   });
   return { place: "Concord, California", temp: 52, condition: "Partly cloudy", icon: "partly", is_day: true, hours, days };
+}
+
+// The shared grocery list: add ("milk, eggs" is two lines), check off, clear checked.
+export async function groceryCall(key: string, path: "" | "clear" | string, body: unknown): Promise<{ ok: true; data: unknown } | { ok: false; status: number }> {
+  if (!gvasEnv.apiUrl) return { ok: false, status: 503 };
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/groceries${path ? `/${encodeURIComponent(path)}` : ""}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body ?? {}),
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return { ok: false, status: [401, 404, 422, 429].includes(res.status) ? res.status : 503 };
+    return { ok: true, data: res.status === 204 ? null : await res.json() };
+  } catch {
+    return { ok: false, status: 503 };
+  }
 }
