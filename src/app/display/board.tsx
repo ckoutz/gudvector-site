@@ -518,7 +518,7 @@ function AddTodo({ data, onAdd, theme, detailsRef, who, setWho }: {
       <form
         method="post"
         action="/display/chores"
-        className="absolute left-0 z-40 mt-2 w-[min(560px,88vw)] rounded-2xl border p-4 shadow-2xl"
+        className="absolute left-0 z-[46] mt-2 w-[min(560px,88vw)] rounded-2xl border p-4 shadow-2xl"
         style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }}
         onSubmit={async (e) => {
           e.preventDefault();
