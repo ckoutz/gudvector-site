@@ -1301,7 +1301,8 @@ type Stretch = { id: string; member_id: string; title: string; startDay: string;
 
 function stretches(placed: Placed[]): Stretch[] {
   const blocks = placed
-    .filter((e) => e.all_day && e.block === "working")
+    // Samples never join (or become) a real work stretch.
+    .filter((e) => e.all_day && e.block === "working" && !isSample(e.id))
     .sort((a, b) => a.member_id.localeCompare(b.member_id) || a.startDay.localeCompare(b.startDay));
   const out: Stretch[] = [];
   for (const e of blocks) {
