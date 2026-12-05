@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import type { DisplayChore, DisplayData, DisplayMember, DisplayPin } from "@/lib/household";
 import type { Theme } from "./counter";
 
@@ -122,9 +122,9 @@ function Card({ data, pin, tilt, today, tz, theme, big }: { data: DisplayData; p
 
 // A paper sticky: lifted corners (two angled shadows behind it), a folded-up
 // bottom-right corner, and handwritten lines that can be crossed off.
-function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, tilt, big }: {
+function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, tilt, big, onClose }: {
   person: DisplayMember; slot: number; lines: DisplayChore[]; leaving: Record<string, true>; ticks: Ticks;
-  onTick: (id: string, done: boolean) => void; theme: Theme; label: string | null; tilt: number; big: boolean;
+  onTick: (id: string, done: boolean) => void; theme: Theme; label: string | null; tilt: number; big: boolean; onClose?: () => void;
 }) {
   const [paper, ink] = theme.cards[slot];
   const night = theme.night;
@@ -150,7 +150,11 @@ function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, til
           <span className="font-bold" style={{ fontSize: fs(56, 14) }}>{person.name}</span>
           {label && <span className="font-semibold opacity-80" style={{ fontSize: fs(30, 8) }}>{label}</span>}
         </h3>
-        <ul className="mt-1.5 flex min-h-0 flex-1 flex-col overflow-hidden">
+        {/* Enlarged, long wrapped lines may not all fit, so the list scrolls; its blank space still puts the sticky back. */}
+        <ul
+          className={`mt-1.5 flex min-h-0 flex-1 flex-col ${big ? "pointer-events-auto overflow-y-auto" : "overflow-hidden"}`}
+          onClick={big && onClose ? (e) => e.target === e.currentTarget && onClose() : undefined}
+        >
           {lines.map((t) => {
             const on = !!(t.id in ticks ? ticks[t.id] : t.done_at);
             const going = !!leaving[t.id];
@@ -162,7 +166,7 @@ function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, til
                   disabled={going}
                   onClick={() => onTick(t.id, !on)}
                   className="pointer-events-auto relative z-10 flex w-full items-start gap-[0.4em] py-[0.12em] text-left font-semibold leading-[1.05]"
-                  style={{ fontSize: `min(${big ? 44 : 31}px, 9.5cqw, 6.6cqh)`, minHeight: "min(44px, 12cqh)" }}
+                  style={{ fontSize: `min(${big ? 44 : 31}px, 9.5cqw, ${big ? 6 : 6.6}cqh)`, minHeight: "min(44px, 12cqh)" }}
                 >
                   <span className="relative mt-[0.18em] h-[0.9em] w-[0.9em] shrink-0 rounded-[0.18em] border-[0.09em]" style={{ borderColor: penInk, opacity: 0.85 }}>
                     {on && <span className="absolute -left-[0.05em] -top-[0.42em] text-[1.25em] font-bold leading-none" style={{ color: ink }} aria-hidden>✓</span>}
@@ -261,11 +265,22 @@ export function Board({ data, pins, chores, ticks, onTick, saveFailed, today, tz
   for (const pin of cards) items.push({ key: `p-${pin.id}`, name: `the ${pin.title} card`, pin });
   const { cols, rows } = fit(items.length);
   const anchor = (i: number) => `big-${i}`;
+  // A link opened in a new tab enlarges through :target, so only then follow
+  // the #cork link to clear it.
+  const close = (e: MouseEvent) => {
+    if (!window.location.hash) e.preventDefault();
+    setBig(null);
+  };
+  // Keyboard focus moves into the enlarged item; the board behind is inert.
+  const corkRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (big) corkRef.current?.querySelector<HTMLElement>(`[data-big="${big}"] > div > a`)?.focus({ preventScroll: true });
+  }, [big]);
 
   const face = (item: Item, i: number, enlarged: boolean) => {
     const tilt = enlarged ? 0 : i % 3 === 0 ? -1.1 : i % 3 === 1 ? 0.9 : -0.4;
     return item.sticky ? (
-      <Sticky {...item.sticky} leaving={leaving} ticks={ticks} onTick={onTick} theme={theme} tilt={tilt} big={enlarged} />
+      <Sticky {...item.sticky} leaving={leaving} ticks={ticks} onTick={onTick} theme={theme} tilt={tilt} big={enlarged} onClose={() => setBig(null)} />
     ) : item.pin ? (
       <Card data={data} pin={item.pin} tilt={tilt} today={today} tz={tz} theme={theme} big={enlarged} />
     ) : null;
@@ -290,11 +305,12 @@ export function Board({ data, pins, chores, ticks, onTick, saveFailed, today, tz
       </div>
       <div
         id="cork"
+        ref={corkRef}
         className="relative grid min-h-0 flex-1 gap-x-4 gap-y-3 rounded-2xl border-[6px] p-3 min-[1100px]:gap-x-5 min-[1100px]:p-4"
         style={{ ...cork, gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}
       >
         {items.map((item, i) => (
-          <div key={item.key} className="relative min-h-0 min-w-0" style={{ containerType: "size", opacity: big === item.key ? 0.35 : 1 }}>
+          <div key={item.key} inert={big !== null} className="relative min-h-0 min-w-0" style={{ containerType: "size", opacity: big === item.key ? 0.35 : 1 }}>
             <a
               href={`#${anchor(i)}`}
               aria-label={`Make ${item.name} big`}
@@ -314,6 +330,7 @@ export function Board({ data, pins, chores, ticks, onTick, saveFailed, today, tz
           <div
             key={item.key}
             id={anchor(i)}
+            data-big={item.key}
             className={`absolute inset-0 z-30 items-center justify-center rounded-[10px] ${big === item.key ? "flex" : "hidden target:flex"}`}
             style={{ background: theme.night ? "#000000a6" : "#2a1d1066" }}
           >
@@ -321,20 +338,14 @@ export function Board({ data, pins, chores, ticks, onTick, saveFailed, today, tz
               href="#cork"
               aria-label={`Put ${item.name} back`}
               className="absolute inset-0"
-              onClick={(e) => {
-                e.preventDefault();
-                setBig(null);
-              }}
+              onClick={close}
             />
             <div className="board-zoom relative" style={{ height: "94%", aspectRatio: item.sticky ? "1.05" : "0.95", maxWidth: "94%", containerType: "size" }}>
               <a
                 href="#cork"
                 aria-label={`Put ${item.name} back`}
                 className="absolute inset-0"
-                onClick={(e) => {
-                  e.preventDefault();
-                  setBig(null);
-                }}
+                onClick={close}
               />
               {face(item, i, true)}
             </div>
