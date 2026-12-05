@@ -13,6 +13,13 @@ function boxesOf(body: unknown): Record<string, BoardBox> | null {
   return ok ? (boxes as Record<string, BoardBox>) : null;
 }
 
+const KEY = /^[a-z]-[A-Za-z0-9-]{1,80}$/;
+
+function orderOf(body: unknown): string[] | null {
+  const order = (body as { order?: unknown } | null)?.order ?? [];
+  return Array.isArray(order) && order.length <= 60 && order.every((k) => typeof k === "string" && KEY.test(k)) ? order : null;
+}
+
 // Where the cork board's cards and stickies were moved to, for this household.
 export async function PUT(request: Request) {
   const origin = request.headers.get("origin");
@@ -20,11 +27,13 @@ export async function PUT(request: Request) {
   if (!origin || !host || URL.parse(origin)?.host !== host) {
     return Response.json({ ok: false }, { status: 403, headers: NO_STORE });
   }
-  const boxes = boxesOf(await request.json().catch(() => null));
-  if (!boxes) return Response.json({ ok: false }, { status: 400, headers: NO_STORE });
+  const body = await request.json().catch(() => null);
+  const boxes = boxesOf(body);
+  const order = orderOf(body);
+  if (!boxes || !order) return Response.json({ ok: false }, { status: 400, headers: NO_STORE });
   if (gvasEnv.mock) return Response.json({ ok: true }, { headers: NO_STORE });
   const key = (await cookies()).get(DISPLAY_COOKIE)?.value;
   if (!key) return Response.json({ ok: false }, { status: 401, headers: NO_STORE });
-  const ok = await saveBoardLayout(key, boxes);
+  const ok = await saveBoardLayout(key, boxes, order);
   return Response.json({ ok }, { status: ok ? 200 : 503, headers: NO_STORE });
 }
