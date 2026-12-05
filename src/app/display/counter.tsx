@@ -1,5 +1,6 @@
 "use client";
 
+import { KitchenTimers } from "./timers";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayEvent, type DisplayMember, type DisplayRoutine, type DisplayWeather, type WeatherIcon } from "@/lib/household";
 import { AddEvent, type Ask, type Edited } from "./add-event";
@@ -216,6 +217,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   const [now, setNow] = useState(() => (initial ? new Date(initial.now) : new Date()));
   const [tz, setTz] = useState(initial?.tz ?? FALLBACK_TZ);
   const [view, setView] = useState<View>(initial?.view ?? "day");
+  const [timerPick, setTimerPick] = useState(false);
   // Cork board full screen: header, controls and side column hidden until ✕ or another view.
   const [full, setFull] = useState(false);
   if (full && view !== "board") setFull(false);
@@ -750,6 +752,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
       {/* The installed app's status bar follows the day or night background. */}
       <meta name="theme-color" content={theme.bg} />
       {night && screen?.dim !== false && <div aria-hidden className="pointer-events-none fixed inset-0 z-[70] bg-black/25" />}
+      {data && !preview && <KitchenTimers server={data.timers ?? []} theme={theme} picking={timerPick} onClose={() => setTimerPick(false)} />}
       {full && board && (
         <div className="fixed right-4 top-4 z-[65] flex items-center gap-3 min-[1100px]:right-5 min-[1100px]:top-5" style={SERIF}>
           <span><span className="text-[26px] font-bold leading-none">{c.time.includes(":") ? c.time : `${c.time}:00`}</span><span className="ml-1 text-[14px] font-bold">{c.ampm}</span></span>
@@ -829,6 +832,21 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                 style={{ borderColor: theme.line, background: theme.panel, color: theme.ink }}
               >
                 <span aria-hidden className="text-[20px] leading-none" style={{ fontFamily: "system-ui, sans-serif" }}>+</span> Add
+              </button>
+            )}
+            {data && !preview && (
+              <button
+                type="button"
+                onClick={() => setTimerPick(true)}
+                aria-label="Kitchen timer"
+                className="flex h-11 items-center gap-1.5 rounded-xl border px-3 text-[16px] font-semibold min-[1100px]:text-[17px]"
+                style={{ borderColor: theme.line, background: theme.panel, color: theme.ink }}
+              >
+                <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                  <circle cx="12" cy="14" r="7" />
+                  <path d="M12 14V10.5M10 3h4M12 3v4" />
+                </svg>{" "}
+                Timer
               </button>
             )}
             <a

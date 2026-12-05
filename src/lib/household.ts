@@ -103,8 +103,12 @@ export type DisplayData = {
   screen?: ScreenValues;
   // Where cork-board items were moved to, shared by every screen of the household.
   layout?: { boxes: Record<string, BoardBox> };
+  // Kitchen timers counting down or ringing, soonest first.
+  timers?: DisplayTimer[];
   sample?: boolean;
 };
+
+export type DisplayTimer = { id: string; label: string; seconds: number; ends_at: string };
 
 // Left, top, width, height as fractions of the cork board.
 export type BoardBox = [number, number, number, number];
@@ -548,4 +552,41 @@ function sampleWeather(today: string): DisplayWeather {
     return { day: shift(today, i - 7), high: 55 + ((i * 3) % 7), low: 39 + ((i * 2) % 5), rain: icon === "rain" ? 70 : 10, icon, condition: icon[0].toUpperCase() + icon.slice(1) };
   });
   return { place: "Concord, California", temp: 52, condition: "Partly cloudy", icon: "partly", is_day: true, hours, days };
+}
+
+// Starts a kitchen timer from the paired screen; GVAS keeps its end time.
+export async function startTimer(key: string, label: string, seconds: number): Promise<{ ok: true; data: DisplayTimer } | { ok: false; status: number }> {
+  if (!gvasEnv.apiUrl) return { ok: false, status: 503 };
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/timers`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ label, seconds }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return { ok: false, status: [401, 422, 429].includes(res.status) ? res.status : 503 };
+    const body = (await res.json()) as Partial<Record<keyof DisplayTimer, unknown>>;
+    if (typeof body.id !== "string" || typeof body.ends_at !== "string") return { ok: false, status: 503 };
+    return { ok: true, data: { id: body.id, label: typeof body.label === "string" ? body.label : label, seconds: Number(body.seconds) || seconds, ends_at: body.ends_at } };
+  } catch {
+    return { ok: false, status: 503 };
+  }
+}
+
+// Stops a kitchen timer, counting down or ringing.
+export async function stopTimer(key: string, id: string): Promise<"ok" | "unauthorized" | "unavailable"> {
+  if (!gvasEnv.apiUrl) return "unavailable";
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/timers/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${key}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (res.status === 401) return "unauthorized";
+    return res.ok ? "ok" : "unavailable";
+  } catch {
+    return "unavailable";
+  }
 }
