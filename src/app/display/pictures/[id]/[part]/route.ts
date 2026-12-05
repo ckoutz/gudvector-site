@@ -10,10 +10,10 @@ const SAMPLE_COLORS: Record<string, string> = { photo: "#7aa6c2", invite: "#e9b4
 function sampleSvg(id: string, big: boolean) {
   const kind = /^sample-(photo|invite|mail|doc)-\d$/.exec(id)?.[1];
   if (!kind) return new Response(null, { status: 404, headers: NO_STORE });
-  const tall = id === "sample-invite-1" || id === "sample-photo-2" || id === "sample-doc-1";
+  const tall = id === "sample-invite-1" || id === "sample-invite-2" || id === "sample-photo-2" || id === "sample-doc-1";
   const [w, h] = tall ? [900, 1200] : [1200, 900];
   const color = SAMPLE_COLORS[kind] ?? "#ccc";
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${big ? w : w / 2.5}" height="${big ? h : h / 2.5}" viewBox="0 0 ${w} ${h}"><rect width="100%" height="100%" fill="${color}"/><circle cx="${w * 0.7}" cy="${h * 0.3}" r="${w * 0.12}" fill="#fff8"/><path d="M0 ${h * 0.8} L${w * 0.35} ${h * 0.45} L${w * 0.6} ${h * 0.7} L${w * 0.8} ${h * 0.55} L${w} ${h * 0.8} V${h} H0Z" fill="#0003"/><text x="50%" y="92%" font-family="sans-serif" font-size="${w / 18}" text-anchor="middle" fill="#0007">Sample ${kind}</text></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${big ? w : w / 2.5}" height="${big ? h : h / 2.5}" viewBox="0 0 ${w} ${h}"><rect width="100%" height="100%" fill="${color}"/><circle cx="${w * 0.7}" cy="${h * 0.3}" r="${w * 0.12}" fill="#fff8"/><path d="M0 ${h * 0.8} L${w * 0.35} ${h * 0.45} L${w * 0.6} ${h * 0.7} L${w * 0.8} ${h * 0.55} L${w} ${h * 0.8} V${h} H0Z" fill="#0003"/><text x="50%" y="92%" font-family="sans-serif" font-size="${w / 18}" text-anchor="middle" fill="#0007">Sample ${kind}${id === "sample-invite-2" ? " (back)" : ""}</text></svg>`;
   return new Response(svg, {
     headers: { "Content-Type": "image/svg+xml", "Cache-Control": "private, max-age=3600", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'" },
   });

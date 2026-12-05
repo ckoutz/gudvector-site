@@ -69,6 +69,8 @@ export function PictureCards({ cards, theme, onAction }: {
   const [confirm, setConfirm] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [undo, setUndo] = useState<DisplayCard | null>(null);
+  // The enlarged card showing its back (a flyer's other side).
+  const [flipped, setFlipped] = useState<string | null>(null);
   const board = cards.filter((c) => !c.on_shelf);
   const shelf = cards.filter((c) => c.on_shelf);
   const n = board.length;
@@ -148,13 +150,33 @@ export function PictureCards({ cards, theme, onAction }: {
           className={`fixed inset-0 z-50 items-center justify-center ${open === card.id ? "flex" : "hidden target:flex"}`}
           style={{ background: theme.night ? "#000000c0" : "#2a1d1088" }}
         >
-          <a href="#cork" aria-label="Put it back" className="absolute inset-0" onClick={(e) => { if (!window.location.hash) e.preventDefault(); setOpen(null); }} />
+          <a href="#cork" aria-label="Put it back" className="absolute inset-0" onClick={(e) => { if (!window.location.hash) e.preventDefault(); setOpen(null); setFlipped(null); }} />
           <div className="relative flex h-[86%] max-w-[92%] flex-col items-center gap-3" style={{ aspectRatio: card.has_image && card.width ? `${card.width} / ${card.height + card.width * 0.18}` : "0.8" }}>
-            <a href="#cork" aria-label="Put it back" className="relative block min-h-0 w-full flex-1" onClick={(e) => { if (!window.location.hash) e.preventDefault(); setOpen(null); }}>
-              <Fastener card={card} />
-              <Face card={card} big />
-            </a>
+            {card.back ? (
+              // Tap to flip it over; without scripts, "Show back" opens the back.
+              <button type="button" aria-label={flipped === card.id ? "Show the front" : "Show the back"} onClick={() => setFlipped(flipped === card.id ? null : card.id)} className="relative block min-h-0 w-full flex-1" style={{ perspective: 1800 }}>
+                <span className="absolute inset-0 block" style={{ transformStyle: "preserve-3d", transition: "transform 0.6s ease", transform: flipped === card.id ? "rotateY(180deg)" : "none" }}>
+                  <span className="absolute inset-0 block" style={{ backfaceVisibility: "hidden" }}>
+                    <Fastener card={card} />
+                    <Face card={card} big />
+                  </span>
+                  <span className="absolute inset-0 block" style={{ backfaceVisibility: "hidden", transform: "rotateY(180deg)" }}>
+                    <Face card={{ ...card, id: card.back, has_image: true }} big />
+                  </span>
+                </span>
+              </button>
+            ) : (
+              <a href="#cork" aria-label="Put it back" className="relative block min-h-0 w-full flex-1" onClick={(e) => { if (!window.location.hash) e.preventDefault(); setOpen(null); }}>
+                <Fastener card={card} />
+                <Face card={card} big />
+              </a>
+            )}
             <div className="flex flex-wrap items-center justify-center gap-2">
+              {card.back && (
+                <a href={`#card-${card.id}-back`} onClick={(e) => { e.preventDefault(); setFlipped(flipped === card.id ? null : card.id); }} className="rounded-full border-2 px-6 py-3 text-[18px] font-semibold" style={button}>
+                  {flipped === card.id ? "Show front" : "Show back"}
+                </a>
+              )}
               {message && open === card.id && <span role="status" className="rounded-full px-3 py-2 text-[15px] font-semibold" style={{ background: "#f6dcc8", color: "#8a3b12" }}>{message}</span>}
               <form method="post" action={`/display/pictures/${encodeURIComponent(card.id)}/${card.pinned ? "unpin" : "pin"}`} onSubmit={(e) => { e.preventDefault(); act(card, card.pinned ? "unpin" : "pin"); }}>
                 <button type="submit" className="rounded-full border-2 px-6 py-3 text-[18px] font-semibold" style={button}>{card.pinned ? "Unpin" : "Pin"}</button>
@@ -174,6 +196,18 @@ export function PictureCards({ cards, theme, onAction }: {
                 </details>
               )}
             </div>
+          </div>
+        </div>
+      ))}
+      {all.filter((card) => card.back).map((card) => (
+        // Without scripts: the back on its own, with the way to the front.
+        <div key={`${card.id}-back`} id={`card-${card.id}-back`} className="fixed inset-0 z-50 hidden items-center justify-center target:flex" style={{ background: theme.night ? "#000000c0" : "#2a1d1088" }}>
+          <a href="#cork" aria-label="Put it back" className="absolute inset-0" />
+          <div className="relative flex h-[86%] max-w-[92%] flex-col items-center gap-3" style={{ aspectRatio: card.width ? `${card.width} / ${card.height + card.width * 0.18}` : "0.8" }}>
+            <div className="relative block min-h-0 w-full flex-1">
+              <Face card={{ ...card, id: card.back as string, has_image: true }} big />
+            </div>
+            <a href={`#card-${card.id}`} className="rounded-full border-2 px-6 py-3 text-[18px] font-semibold" style={button}>Show front</a>
           </div>
         </div>
       ))}
