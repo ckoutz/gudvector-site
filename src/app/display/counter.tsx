@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
-import type { DisplayData, DisplayEvent, DisplayMember, DisplayWeather, WeatherIcon } from "@/lib/household";
+import type { DisplayChore, DisplayData, DisplayEvent, DisplayMember, DisplayWeather, WeatherIcon } from "@/lib/household";
 import { Board, type Ticks } from "./board";
 import { displayHref, dom, dow, FALLBACK_TZ, local, markScriptRuns, range, shift, SIDE_DAYS, sideRange, type InitialDisplay, type View } from "./shared";
 import { restore, useOwnScreen, usePairFromLink } from "./link-screen";
@@ -127,7 +127,7 @@ function Dots({ data, e, theme }: { data: DisplayData; e: Placed; theme: Theme }
 
 // ---- the screen ------------------------------------------------------------
 
-export function Counter({ sample, initial }: { sample: boolean; initial: InitialDisplay | null }) {
+export function Counter({ sample, initial, addFailed = false }: { sample: boolean; initial: InitialDisplay | null; addFailed?: boolean }) {
   const [now, setNow] = useState(() => (initial ? new Date(initial.now) : new Date()));
   const [tz, setTz] = useState(initial?.tz ?? FALLBACK_TZ);
   const [view, setView] = useState<View>(initial?.view ?? "day");
@@ -140,6 +140,8 @@ export function Counter({ sample, initial }: { sample: boolean; initial: Initial
   const [override, setOverride] = useState<{ night: boolean; period: string } | null>(null);
   // A reload into Week, Month or the board still goes back to Day when idle.
   const [touchedAt, setTouchedAt] = useState(initial?.view && initial.view !== "day" ? 1 : 0);
+  // A no-script add that failed comes back with ?note=add_failed; shown until the next touch.
+  const [addNoteUntil] = useState(() => (addFailed ? touchedAt : -1));
   const [nudge, setNudge] = useState(0);
   // Cross-offs shown before the data has them: pending saves, saved ones until
   // a refresh started after the save lands, and every tick in sample mode.
@@ -324,6 +326,44 @@ export function Counter({ sample, initial }: { sample: boolean; initial: Initial
     }
   };
 
+  const addTodo = async (memberId: string, text: string): Promise<boolean> => {
+    touch();
+    let chore: DisplayChore = { id: `local-${++seq.current}`, member_id: memberId, text, done_at: null, added_here: true };
+    if (!sample) {
+      try {
+        const res = await fetch("/display/chores", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ member_id: memberId, text }),
+          cache: "no-store",
+        });
+        if (!res.ok) return false;
+        chore = (await res.json()) as DisplayChore;
+      } catch {
+        return false;
+      }
+    }
+    setData((d) => (d ? { ...d, chores: [...(d.chores ?? []), chore] } : d));
+    return true;
+  };
+  const deleteTodo = async (id: string): Promise<boolean> => {
+    touch();
+    if (!sample) {
+      try {
+        const res = await fetch(`/display/chores/${encodeURIComponent(id)}`, { method: "DELETE", cache: "no-store" });
+        if (!res.ok && res.status !== 404) {
+          setSaveFailed(++seq.current);
+          return false;
+        }
+      } catch {
+        setSaveFailed(++seq.current);
+        return false;
+      }
+    }
+    setData((d) => (d ? { ...d, chores: (d.chores ?? []).filter((c) => c.id !== id) } : d));
+    return true;
+  };
+
   const touch = () => setTouchedAt((n) => n + 1);
   const step = (n: number) => {
     touch();
@@ -437,7 +477,9 @@ export function Counter({ sample, initial }: { sample: boolean; initial: Initial
                 chores={data.chores ?? []}
                 ticks={ticks}
                 onTick={tick}
-                saveFailed={saveFailed > 0}
+                onAdd={addTodo}
+                onDelete={deleteTodo}
+                saveFailed={saveFailed > 0 || addNoteUntil === touchedAt}
                 today={today}
                 tz={tz}
                 theme={theme}

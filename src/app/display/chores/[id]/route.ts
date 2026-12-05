@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { gvasEnv } from "@/lib/gvas";
-import { DISPLAY_COOKIE, saveChore } from "@/lib/household";
+import { deleteTodo, DISPLAY_COOKIE, saveChore } from "@/lib/household";
 
 const NO_STORE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
 
@@ -27,4 +27,22 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const result = await saveChore(key, id, done);
   if (result.ok) return Response.json(result.data, { headers: NO_STORE });
   return Response.json({ ok: false }, { status: result.status === "unauthorized" ? 401 : 503, headers: NO_STORE });
+}
+
+// Deletes a to-do this screen added.
+export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const origin = request.headers.get("origin");
+  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+  if (!origin || !host || URL.parse(origin)?.host !== host) {
+    return Response.json({ ok: false }, { status: 403, headers: NO_STORE });
+  }
+  const { id } = await params;
+  if (!id || id.length > 128) return Response.json({ ok: false }, { status: 400, headers: NO_STORE });
+  if (gvasEnv.mock) return new Response(null, { status: 204, headers: NO_STORE });
+  const key = (await cookies()).get(DISPLAY_COOKIE)?.value;
+  if (!key) return Response.json({ ok: false }, { status: 401, headers: NO_STORE });
+  const result = await deleteTodo(key, id);
+  if (result === "ok") return new Response(null, { status: 204, headers: NO_STORE });
+  const status = { unauthorized: 401, not_found: 404, unavailable: 503 }[result];
+  return Response.json({ ok: false }, { status, headers: NO_STORE });
 }

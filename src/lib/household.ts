@@ -42,6 +42,8 @@ export type DisplayChore = {
   text: string;
   // ISO instant it was crossed off; it vanishes at the household's midnight after.
   done_at: string | null;
+  // Added on this screen, so the screen may delete it.
+  added_here?: boolean;
 };
 
 // Fetched and cached by GVAS (Open-Meteo); degrees F, rain = chance in percent.
@@ -102,6 +104,49 @@ export async function fetchDisplay(key: string, start: string, end: string): Pro
     return { ok: true, data: (await res.json()) as DisplayData };
   } catch {
     return { ok: false, status: "unavailable" };
+  }
+}
+
+export type TodoAddResult = { ok: true; data: DisplayChore } | { ok: false; status: "unauthorized" | "invalid" | "busy" | "unavailable" };
+
+// Adds a one-time to-do to a person's sticky from the paired screen.
+export async function addTodo(key: string, memberId: string, text: string): Promise<TodoAddResult> {
+  if (!gvasEnv.apiUrl) return { ok: false, status: "unavailable" };
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/chores`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ member_id: memberId, text }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (res.status === 401) return { ok: false, status: "unauthorized" };
+    if (res.status === 422) return { ok: false, status: "invalid" };
+    if (res.status === 429) return { ok: false, status: "busy" };
+    if (!res.ok) return { ok: false, status: "unavailable" };
+    const body = (await res.json()) as Partial<Record<keyof DisplayChore, unknown>>;
+    const str = (v: unknown) => (typeof v === "string" ? v : null);
+    return { ok: true, data: { id: str(body.id) ?? "", member_id: str(body.member_id), text: str(body.text) ?? text, done_at: null, added_here: true } };
+  } catch {
+    return { ok: false, status: "unavailable" };
+  }
+}
+
+// Deletes a to-do this screen added (GVAS refuses texted ones).
+export async function deleteTodo(key: string, id: string): Promise<"ok" | "unauthorized" | "not_found" | "unavailable"> {
+  if (!gvasEnv.apiUrl) return "unavailable";
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/chores/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${key}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (res.status === 401) return "unauthorized";
+    if (res.status === 404) return "not_found";
+    return res.ok ? "ok" : "unavailable";
+  } catch {
+    return "unavailable";
   }
 }
 
@@ -233,6 +278,7 @@ export function sampleDisplay(start: string, end: string, today: string): Displa
   chore(m.emily, "Water the plants");
   chore(m.emily, "Call Grandma");
   chore(m.emily, "Order the cake", "today");
+  chores.push({ id: "c-added", member_id: m.cam, text: "Return library books", done_at: null, added_here: true });
   return {
     time_zone: "America/Los_Angeles",
     members: [

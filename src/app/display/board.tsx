@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type RefObject } from "react";
 import type { DisplayChore, DisplayData, DisplayMember, DisplayPin } from "@/lib/household";
 import type { Theme } from "./counter";
 
@@ -122,10 +122,12 @@ function Card({ data, pin, tilt, today, tz, theme, big }: { data: DisplayData; p
 
 // A paper sticky: lifted corners (two angled shadows behind it), a folded-up
 // bottom-right corner, and handwritten lines that can be crossed off.
-function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, tilt, big, onClose }: {
+function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, tilt, big, onClose, onAdd, onDelete }: {
   person: DisplayMember; slot: number; lines: DisplayChore[]; leaving: Record<string, true>; ticks: Ticks;
   onTick: (id: string, done: boolean) => void; theme: Theme; label: string | null; tilt: number; big: boolean; onClose?: () => void;
+  onAdd?: () => void; onDelete?: (id: string) => void;
 }) {
+  const [confirming, setConfirming] = useState<string | null>(null);
   const [paper, ink] = theme.cards[slot];
   const night = theme.night;
   const penInk = night ? ink : "#26232b";
@@ -149,6 +151,17 @@ function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, til
         <h3 className="flex items-baseline justify-between gap-2 leading-none" style={{ color: ink }}>
           <span className="font-bold" style={{ fontSize: fs(56, 14) }}>{person.name}</span>
           {label && <span className="font-semibold opacity-80" style={{ fontSize: fs(30, 8) }}>{label}</span>}
+          {onAdd && (
+            <button
+              type="button"
+              onClick={onAdd}
+              aria-label={`Add a to-do for ${person.name}`}
+              className="pointer-events-auto relative z-20 flex shrink-0 items-center justify-center rounded-full border-2 font-bold leading-none"
+              style={{ borderColor: ink, color: ink, width: "min(44px, 13cqw)", height: "min(44px, 13cqw)", fontSize: "min(30px, 9cqw)", fontFamily: "system-ui, sans-serif" }}
+            >
+              +
+            </button>
+          )}
         </h3>
         {/* Enlarged, long wrapped lines may not all fit, so the list scrolls; its blank space still puts the sticky back. */}
         <ul
@@ -159,7 +172,7 @@ function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, til
             const on = !!(t.id in ticks ? ticks[t.id] : t.done_at);
             const going = !!leaving[t.id];
             return (
-              <li key={t.id} className={going ? "sticky-vanish" : undefined} style={going ? { animationDuration: `${VANISH_MS}ms` } : undefined}>
+              <li key={t.id} className={`flex items-start gap-2 ${going ? "sticky-vanish" : ""}`} style={going ? { animationDuration: `${VANISH_MS}ms` } : undefined}>
                 <button
                   type="button"
                   aria-pressed={on}
@@ -178,6 +191,24 @@ function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, til
                     {t.text}
                   </span>
                 </button>
+                {big && onDelete && t.added_here && !going &&
+                  (confirming === t.id ? (
+                    <span className="pointer-events-auto relative z-10 flex shrink-0 items-center gap-1.5 self-center text-[18px] font-semibold" style={{ fontFamily: "system-ui, sans-serif" }}>
+                      Delete?
+                      <button type="button" onClick={() => { setConfirming(null); onDelete(t.id); }} className="rounded-full px-3 py-1.5 text-white" style={{ background: "#9b2c2c" }}>Yes</button>
+                      <button type="button" onClick={() => setConfirming(null)} className="rounded-full border px-3 py-1.5" style={{ borderColor: penInk }}>No</button>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirming(t.id)}
+                      aria-label={`Delete ${t.text}`}
+                      className="pointer-events-auto relative z-10 flex h-11 w-11 shrink-0 items-center justify-center self-center rounded-full text-[26px] opacity-70"
+                      style={{ fontFamily: "system-ui, sans-serif" }}
+                    >
+                      ×
+                    </button>
+                  ))}
               </li>
             );
           })}
@@ -204,10 +235,13 @@ type Item = { key: string; name: string; sticky?: { person: DisplayMember; slot:
 // puts it back. Lines cross off by tap in either size. Crossed-off lines stay
 // until the household's midnight after done_at, then fade out and close up.
 // Without JS, enlarging works through :target links.
-export function Board({ data, pins, chores, ticks, onTick, saveFailed, today, tz, theme }: {
+export function Board({ data, pins, chores, ticks, onTick, onAdd, onDelete, saveFailed, today, tz, theme }: {
   data: DisplayData; pins: DisplayPin[]; chores: DisplayChore[]; ticks: Ticks; onTick: (id: string, done: boolean) => void;
+  onAdd: (memberId: string, text: string) => Promise<boolean>; onDelete: (id: string) => Promise<boolean>;
   saveFailed: boolean; today: string; tz: string; theme: Theme;
 }) {
+  const addRef = useRef<HTMLDetailsElement>(null);
+  const [addFor, setAddFor] = useState<string | null>(null);
   const cards = boardPins(pins, today);
   // Chores whose person is null or no longer a member match no one, so they don't show.
   const people = data.members.filter((m) => !m.is_group && chores.some((t) => t.member_id === m.id));
@@ -282,7 +316,14 @@ export function Board({ data, pins, chores, ticks, onTick, saveFailed, today, tz
   const face = (item: Item, i: number, enlarged: boolean) => {
     const tilt = enlarged ? 0 : i % 3 === 0 ? -1.1 : i % 3 === 1 ? 0.9 : -0.4;
     return item.sticky ? (
-      <Sticky {...item.sticky} leaving={leaving} ticks={ticks} onTick={onTick} theme={theme} tilt={tilt} big={enlarged} onClose={() => {
+      <Sticky {...item.sticky} leaving={leaving} ticks={ticks} onTick={onTick} theme={theme} tilt={tilt} big={enlarged}
+        onAdd={() => {
+          setBig(null);
+          setAddFor(item.sticky!.person.id);
+          addRef.current?.setAttribute("open", "");
+        }}
+        onDelete={(id) => void onDelete(id)}
+        onClose={() => {
         setBig(null);
         if (window.location.hash) window.location.hash = "cork";
       }} />
@@ -300,6 +341,7 @@ export function Board({ data, pins, chores, ticks, onTick, saveFailed, today, tz
     <>
       <div className="mb-2 flex items-center justify-between gap-3">
         <h2 className="text-[22px] font-bold min-[1100px]:text-[26px]" style={SERIF}>Cork board</h2>
+        <AddTodo data={data} onAdd={onAdd} theme={theme} detailsRef={addRef} who={addFor} setWho={setAddFor} />
         {saveFailed ? (
           <p role="status" className="rounded-full px-3 py-1 text-[14px] font-semibold min-[1100px]:text-[15px]" style={{ background: theme.night ? "#4a2a1c" : "#f6dcc8", color: theme.night ? "#f3b48c" : "#8a3b12" }}>
             Couldn&apos;t save, try again
@@ -358,5 +400,77 @@ export function Board({ data, pins, chores, ticks, onTick, saveFailed, today, tz
         ))}
       </div>
     </>
+  );
+}
+
+// "+ Add a to-do": pick whose sticky, type it, Save. A plain form, so it
+// also works without scripts (the server adds it and reloads the board).
+function AddTodo({ data, onAdd, theme, detailsRef, who, setWho }: {
+  data: DisplayData; onAdd: (memberId: string, text: string) => Promise<boolean>; theme: Theme;
+  detailsRef: RefObject<HTMLDetailsElement | null>; who: string | null; setWho: (id: string) => void;
+}) {
+  const people = data.members.filter((m) => !m.is_group);
+  const chosen = who ?? people[0]?.id ?? "";
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  if (!people.length) return null;
+  return (
+    <details ref={detailsRef} className="relative shrink-0">
+      <summary className="cursor-pointer list-none rounded-full border px-4 py-2 text-[16px] font-semibold min-[1100px]:text-[17px]" style={{ background: theme.panel, borderColor: theme.line }}>
+        + Add a to-do
+      </summary>
+      <form
+        method="post"
+        action="/display/chores"
+        className="absolute left-0 z-40 mt-2 w-[min(560px,88vw)] rounded-2xl border p-4 shadow-2xl"
+        style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }}
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const clean = text.split(/\s+/).join(" ").trim();
+          if (!clean || busy) return;
+          setBusy(true);
+          const ok = await onAdd(chosen, clean);
+          setBusy(false);
+          setFailed(!ok);
+          if (ok) {
+            setText("");
+            detailsRef.current?.removeAttribute("open");
+          }
+        }}
+      >
+        <fieldset className="flex flex-wrap gap-2">
+          <legend className="mb-2 text-[15px] font-semibold" style={{ color: theme.muted }}>Whose sticky?</legend>
+          {people.map((p) => (
+            <label key={p.id} className="cursor-pointer">
+              <input type="radio" name="member_id" value={p.id} checked={chosen === p.id} onChange={() => setWho(p.id)} className="peer sr-only" />
+              <span
+                className="block rounded-full border-2 px-5 py-2.5 text-[18px] font-semibold"
+                style={chosen === p.id ? { background: theme.ink, color: theme.panel, borderColor: theme.ink } : { borderColor: theme.line }}
+              >
+                {p.name}
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        <textarea
+          name="text"
+          required
+          maxLength={120}
+          rows={2}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="What needs doing?"
+          className="mt-3 w-full resize-none rounded-xl border p-3 text-[22px]"
+          style={{ background: theme.night ? "#00000033" : "#ffffff", borderColor: theme.line, color: theme.ink }}
+        />
+        <div className="mt-3 flex items-center justify-end gap-3">
+          {failed && <span className="mr-auto text-[15px] font-semibold" style={{ color: theme.night ? "#f3b48c" : "#8a3b12" }}>Couldn&apos;t save, try again</span>}
+          <button type="submit" disabled={busy} className="rounded-full px-6 py-3 text-[18px] font-semibold text-white" style={{ background: "#2f6b3a" }}>
+            {busy ? "Saving…" : "Save"}
+          </button>
+        </div>
+      </form>
+    </details>
   );
 }
