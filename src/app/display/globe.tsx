@@ -162,7 +162,7 @@ export function Globe({ route, live, size = 300 }: { route: FlightRoute; live: L
         }
       }
       const p = plane.current ? current(plane.current, d, Date.now()) : null;
-      const done = p ? Math.max(0, Math.min(1, 1 - distanceNm(p, B) / Math.max(1, distanceNm(A, B)))) : (route.percent ?? 0) / 100;
+      const done = route.landed ? 1 : p ? Math.max(0, Math.min(1, 1 - distanceNm(p, B) / Math.max(1, distanceNm(A, B)))) : (route.percent ?? 0) / 100;
       const arc = (t0: number, t1: number, dash: number[]) => {
         ctx.setLineDash(dash);
         ctx.beginPath();
