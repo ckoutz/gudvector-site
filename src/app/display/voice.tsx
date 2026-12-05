@@ -6,10 +6,25 @@ import type { Theme } from "./counter";
 
 const MAX_MS = 15_000;
 
-function play(audio: string) {
-  if (!audio) return;
-  const sound = new Audio(`data:audio/mpeg;base64,${audio}`);
-  void sound.play().catch(() => {});
+let speaker: AudioContext | null = null;
+
+// Safari plays sound only from a context first resumed inside a tap.
+function unlock() {
+  const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctx) return;
+  speaker ??= new Ctx();
+  if (speaker.state !== "running") void speaker.resume().catch(() => {});
+}
+
+async function play(audio: string) {
+  if (!audio || !speaker) return;
+  try {
+    const bytes = Uint8Array.from(atob(audio), (ch) => ch.charCodeAt(0));
+    const source = speaker.createBufferSource();
+    source.buffer = await speaker.decodeAudioData(bytes.buffer);
+    source.connect(speaker.destination);
+    source.start();
+  } catch {}
 }
 
 async function ask(path: string, init: RequestInit): Promise<VoiceReply | null> {
@@ -22,21 +37,28 @@ export function OmaVoice({ theme }: { theme: Theme }) {
   const [state, setState] = useState<"idle" | "listening" | "thinking">("idle");
   const [said, setSaid] = useState<VoiceReply | null>(null);
   const [problem, setProblem] = useState("");
+  const held = useRef(false);
   const rec = useRef<{ recorder: MediaRecorder; stream: MediaStream; chunks: Blob[]; timer: number } | null>(null);
 
   const answer = (reply: VoiceReply | null) => {
     setState("idle");
     if (!reply) return setProblem("Oma couldn't answer just now. Try again.");
     setSaid(reply);
-    play(reply.audio);
+    void play(reply.audio);
   };
 
   const start = async () => {
     if (rec.current || state !== "idle") return;
+    held.current = true;
+    unlock();
     setProblem("");
     setSaid(null);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!held.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       const recorder = new MediaRecorder(stream);
       const chunks: Blob[] = [];
       recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
@@ -57,6 +79,7 @@ export function OmaVoice({ theme }: { theme: Theme }) {
   };
 
   function stop() {
+    held.current = false;
     const r = rec.current;
     if (!r) return;
     rec.current = null;
@@ -66,6 +89,7 @@ export function OmaVoice({ theme }: { theme: Theme }) {
   }
 
   const reply = (text: "YES" | "No") => {
+    unlock();
     setState("thinking");
     void ask("/display/voice/text", { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) }).then(answer);
   };
@@ -128,9 +152,10 @@ export function HearIt() {
       disabled={busy}
       onClick={async () => {
         setBusy(true);
+        unlock();
         const sample = await ask("/display/voice/sample", { headers: { "Content-Type": "application/json" }, body: "{}" });
         setBusy(false);
-        if (sample) play(sample.audio);
+        if (sample) void play(sample.audio);
       }}
       className="mt-3 min-h-11 rounded-xl border border-[#d8d1c2] bg-white px-4 text-[16px] font-semibold disabled:opacity-50"
     >
