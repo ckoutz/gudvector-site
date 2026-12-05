@@ -2,7 +2,7 @@
 
 import { CloseX } from "./close-x";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
-import { type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayMember, type DisplayPin } from "@/lib/household";
+import { type BoardBox, type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayMember, type DisplayPin } from "@/lib/household";
 import { ResizeHandle, useBoardMove } from "./board-move";
 import { PictureCards } from "./picture-cards";
 import { isSample, SampleTag } from "./sample-tag";
@@ -303,12 +303,13 @@ type Item = { key: string; name: string; sticky?: { person: DisplayMember; slot:
 // Without JS, enlarging works through :target links.
 const noSubscribe = () => () => {};
 
-export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick, onAdd, onDelete, saveFailed, today, tz, theme, full = false, onFull }: {
+export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick, onAdd, onDelete, saveFailed, today, tz, theme, full = false, onFull, onLayout }: {
   data: DisplayData; pins: DisplayPin[]; chores: DisplayChore[]; ticks: Ticks; onTick: (id: string, done: boolean) => void;
   pictures?: DisplayCard[]; onCard?: (id: string, action: CardAction) => Promise<string | null>;
   onAdd: (memberId: string, text: string) => Promise<boolean>; onDelete: (id: string) => Promise<boolean>;
   saveFailed: boolean; today: string; tz: string; theme: Theme;
   full?: boolean; onFull?: () => void;
+  onLayout?: (layout: { boxes: Record<string, BoardBox>; order: string[] }) => void;
 }) {
   // Once there are pictures, the area stays so taking the last one down keeps its place.
   const [showPictures, setShowPictures] = useState(pictures.length > 0);
@@ -379,6 +380,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
   const samplesShown = [...(data.chores ?? []), ...(data.pins ?? []), ...(data.cards ?? [])].some((x) => isSample(x.id));
   const mover = useBoardMove(boardRef, data.layout, async (boxes, order) => {
     if (samplesShown) return true;
+    onLayout?.({ boxes, order });
     try {
       const res = await fetch("/display/board/layout", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ boxes, order }), cache: "no-store" });
       return res.ok;

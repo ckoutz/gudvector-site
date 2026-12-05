@@ -20,6 +20,27 @@ import { shade, statusFill, tagOf, tagsOf } from "./status";
 const SERIF: CSSProperties = { fontFamily: 'Georgia, "Times New Roman", serif' };
 // Changes made by text (after YES) show within this; changes made on this screen show at once.
 const REFRESH_MS = 30_000;
+
+// The household-wide parts (the same in every view's copy). The screen keeps
+// its own newest copy of them, so a view switch never shows an older one.
+const SHARED = ["pins", "chores", "cards", "layout", "timers", "groceries", "flight"] as const;
+type Shared = { at: number; part: Partial<DisplayData> };
+const SHARED_STORE = "oma-board-copy";
+// Kept across a reload too (cards stay out: their picture links expire).
+const STORED = ["pins", "chores", "layout", "groceries"] as const;
+const partOf = (d: DisplayData, keys: readonly (keyof DisplayData)[] = SHARED) => Object.fromEntries(keys.filter((k) => k in d).map((k) => [k, d[k]])) as Partial<DisplayData>;
+function remember(mine: { current: Shared | null }, d: DisplayData, at: number) {
+  mine.current = { at, part: partOf(d) };
+  try {
+    localStorage.setItem(SHARED_STORE, JSON.stringify({ at, part: partOf(d, STORED) }));
+  } catch {}
+}
+// A copy fetched at `at`: its household parts give way to a newer one of ours.
+function fresher(mine: { current: Shared | null }, d: DisplayData, at: number): DisplayData {
+  if (mine.current && mine.current.at > at) return { ...d, ...mine.current.part };
+  remember(mine, d, at);
+  return d;
+}
 const WHO_IDLE_MS = 2 * 60_000;
 const STALE_MS = 15 * 60_000;
 const BUILD = process.env.DISPLAY_BUILD ?? "dev";
@@ -238,6 +259,28 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   const [tapped, setTapped] = useState<Placed | null>(null);
   const closeCard = useCallback(() => setTapped(null), []);
   const [raw, setData] = useState<DisplayData | null>(initial?.data ?? null);
+  const mine = useRef<Shared | null>(null);
+  const fetchedAt = useRef(new WeakMap<DisplayData, number>());
+  // A change made here: the screen's copy takes it at once.
+  const setLocal = useCallback((f: (d: DisplayData) => DisplayData) => {
+    setData((d) => {
+      if (!d) return d;
+      const next = f(d);
+      remember(mine, next, Date.now());
+      return next;
+    });
+  }, []);
+  // A change still saving when the page reloaded.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try {
+        const kept = JSON.parse(localStorage.getItem(SHARED_STORE) ?? "null") as Shared | null;
+        if (!kept || kept.at <= (initial ? Date.parse(initial.now) : Date.now()) || (mine.current && mine.current.at >= kept.at)) return;
+        setLocal((d) => ({ ...d, ...kept.part }));
+      } catch {}
+    }, 0);
+    return () => clearTimeout(t);
+  }, [initial, setLocal]);
   // Settings shows this screen in a frame and sends its unsaved choices here, to preview them.
   const [preview, setPreview] = useState<Preview | null>(null);
   useEffect(() => {
@@ -406,8 +449,9 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     let live = true;
     const key = `${start}|${end}|${today}`;
     const hit = cache.current.get(key);
-    if (hit) setData(hit);
+    if (hit) setData(fresher(mine, hit, fetchedAt.current.get(hit) ?? 0));
     const load = async (from: string, to: string): Promise<DisplayData | null> => {
+      const at = Date.now();
       try {
         const res = await fetch(`/display/data?start=${from}&end=${to}&today=${today}`, { cache: "no-store" });
         if (res.status === 401) {
@@ -417,6 +461,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
         }
         if (!res.ok) return null;
         const body = (await res.json()) as DisplayData;
+        fetchedAt.current.set(body, at);
         setTz(body.time_zone);
         setOkAt(Date.now());
         return body;
@@ -438,7 +483,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
       const [main, next] = await Promise.all([load(start, end), load(...sideRange(today))]);
       if (!live) return;
       if (main) {
-        setData(main);
+        setData(fresher(mine, main, started));
         cache.current.set(key, main);
       }
       if (next) setUpcoming(next);
@@ -594,7 +639,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
         return false;
       }
     }
-    setData((d) => (d ? { ...d, chores: [...(d.chores ?? []), chore] } : d));
+    setLocal((d) => ({ ...d, chores: [...(d.chores ?? []), chore] }));
     return true;
   };
   const deleteTodo = async (id: string): Promise<boolean> => {
@@ -611,7 +656,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
         return false;
       }
     }
-    setData((d) => (d ? { ...d, chores: (d.chores ?? []).filter((c) => c.id !== id) } : d));
+    setLocal((d) => ({ ...d, chores: (d.chores ?? []).filter((c) => c.id !== id) }));
     return true;
   };
 
@@ -623,8 +668,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
       const res = await fetch(`/display/pictures/${encodeURIComponent(id)}/${action}`, { method: "POST", cache: "no-store" });
       const body = (await res.json().catch(() => ({}))) as Partial<DisplayCard> & { error?: string };
       if (!res.ok) return body.error ?? "Couldn't save, try again.";
-      setData((d) => {
-        if (!d) return d;
+      setLocal((d) => {
         const cards = d.cards ?? [];
         const old = cards.find((c) => c.id === id) ?? takenDown.current.get(id);
         if (action === "delete") {
@@ -768,6 +812,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     theme={theme}
     full={full}
     onFull={() => setFull(true)}
+    onLayout={(layout) => setLocal((x) => ({ ...x, layout }))}
   />
   );
   const wake = () => {
