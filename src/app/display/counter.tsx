@@ -3,12 +3,8 @@
 import { KitchenTimers } from "./timers";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Groceries } from "./groceries";
-<<<<<<< HEAD
 import { CloseX } from "./close-x";
-||||||| 11ac54b
-=======
 import { OmaVoice } from "./voice";
->>>>>>> origin/main
 import { type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayEvent, type DisplayMember, type DisplayRoutine, type DisplayWeather, type WeatherIcon } from "@/lib/household";
 import { AddEvent, type Ask, type Edited } from "./add-event";
 import type { ScreenValues } from "@/lib/screen";
