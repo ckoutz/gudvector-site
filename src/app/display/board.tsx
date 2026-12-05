@@ -158,10 +158,9 @@ export function Board({ data, pins, today, tz, theme }: { data: DisplayData; pin
   );
 }
 
-// Ticks live on this screen only (the display is read-only to GVAS) and
-// reset with the day.
-export function Chores({ data, chores, theme }: { data: DisplayData; chores: DisplayChore[]; theme: Theme }) {
-  const [ticked, setTicked] = useState<Record<string, boolean>>({});
+// Ticks live on this screen only (the display is read-only to GVAS); the
+// screen keeps them per day so they survive switching views.
+export function Chores({ data, chores, theme, ticked, onTick }: { data: DisplayData; chores: DisplayChore[]; theme: Theme; ticked: Record<string, boolean>; onTick: (id: string, on: boolean) => void }) {
   const done = chores.filter((c) => ticked[c.id] ?? c.done).length;
   return (
     <div className="rounded-2xl border p-4" style={{ background: theme.panel, borderColor: theme.line }}>
@@ -176,7 +175,7 @@ export function Chores({ data, chores, theme }: { data: DisplayData; chores: Dis
               key={c.id}
               type="button"
               aria-pressed={on}
-              onClick={() => setTicked((t) => ({ ...t, [c.id]: !on }))}
+              onClick={() => onTick(c.id, !on)}
               className="flex min-h-11 items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left"
               style={{ borderColor: theme.line }}
             >

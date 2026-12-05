@@ -162,6 +162,7 @@ export function Counter({ sample }: { sample: boolean }) {
   const [override, setOverride] = useState<{ night: boolean; period: string } | null>(null);
   const [touchedAt, setTouchedAt] = useState(0);
   const [nudge, setNudge] = useState(0);
+  const [ticks, setTicks] = useState<{ day: string; on: Record<string, boolean> }>({ day: "", on: {} });
 
   const pairing = usePairFromLink();
   const own = useOwnScreen();
@@ -364,7 +365,13 @@ export function Counter({ sample }: { sample: boolean }) {
 
         <aside className="flex min-h-0 flex-col gap-4">
           {board && source?.chores ? (
-            <Chores key={today} data={source} chores={source.chores} theme={theme} />
+            <Chores
+              data={source}
+              chores={source.chores}
+              theme={theme}
+              ticked={ticks.day === today ? ticks.on : {}}
+              onTick={(id, on) => setTicks((t) => ({ day: today, on: { ...(t.day === today ? t.on : {}), [id]: on } }))}
+            />
           ) : (
             <Upcoming data={upcoming} tz={tz} now={now} theme={theme} />
           )}
