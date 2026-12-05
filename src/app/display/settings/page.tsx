@@ -153,6 +153,13 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
               </div>
             </section>
 
+            <form method="post" action="/display/settings/save" className={box}>
+              <input type="hidden" name="do" value="board_reset" />
+              <h2 className={h2}>Cork board</h2>
+              <p className="text-[16px] text-[#6b665c]">Moves every card and sticky back to its automatic spot and size, on every screen. Nothing is taken down.</p>
+              <button className={`${button} mt-4`}>Put everything back</button>
+            </form>
+
             <section className={box}>
               <h2 className={h2}>Oma voice</h2>
               <p className="text-[16px] text-[#6b665c]">Voices, samples and volume arrive with the voice unit. The default is your ElevenLabs Flash voice.</p>

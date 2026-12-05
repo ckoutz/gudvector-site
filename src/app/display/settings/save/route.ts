@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { gvasEnv } from "@/lib/gvas";
-import { DISPLAY_COOKIE } from "@/lib/household";
+import { DISPLAY_COOKIE, saveBoardLayout } from "@/lib/household";
 import { addTag, editTag, fetchSettings, saveValues, SCREEN_DEFAULTS, setColor, type ScreenValues, type TagInput } from "@/lib/screen";
 
 const NO_STORE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
@@ -9,7 +9,7 @@ const one = <T extends string>(v: FormDataEntryValue | null, allowed: readonly T
 const text = (v: FormDataEntryValue | null) => (typeof v === "string" ? v.slice(0, 60) : "");
 
 // Saves one Settings form (plain POST, so it works without scripts) and goes
-// back to Settings. `do` says which form: values, color, tag, new_tag.
+// back to Settings. `do` says which form: values, color, tag, new_tag, board_reset.
 export async function POST(request: Request) {
   const origin = request.headers.get("origin");
   const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
@@ -54,6 +54,10 @@ export async function POST(request: Request) {
   if (action === "color") {
     const result = await setColor(key, text(form.get("member_id")), text(form.get("color")));
     return back(result.ok ? "Colour saved." : result.error);
+  }
+  if (action === "board_reset") {
+    // Only clears saved spots; cards and stickies themselves are untouched.
+    return back((await saveBoardLayout(key, {})) ? "Cork board put back. Nothing was taken down." : "That didn't save.");
   }
   if (action === "tag" || action === "new_tag") {
     const member = text(form.get("member_id"));
