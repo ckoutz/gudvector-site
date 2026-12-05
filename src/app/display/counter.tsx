@@ -2,7 +2,8 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayEvent, type DisplayMember, type DisplayRoutine, type DisplayWeather, type WeatherIcon } from "@/lib/household";
-import { AddEvent } from "./add-event";
+import { AddEvent, type Ask, type Edited } from "./add-event";
+import { EventCard } from "./event-card";
 import { Board, liveChores, type Ticks } from "./board";
 import { displayHref, dom, dow, FALLBACK_TZ, local, markScriptRuns, range, shift, SIDE_DAYS, sideRange, type InitialDisplay, type View } from "./shared";
 import { restore, useOwnScreen, usePairFromLink } from "./link-screen";
@@ -71,6 +72,20 @@ function inUnits(w: DisplayWeather | null, celsius: boolean): DisplayWeather | n
 // ---- events ----------------------------------------------------------------
 
 type Placed = DisplayEvent & { startDay: string; endDay: string; startMin: number; endMin: number };
+
+// "Sat, Dec 5, 12:00 PM to 1:00 PM" or "Sat, Dec 5, all day" for an event's card.
+function whenOf(e: Placed, tz: string) {
+  const date = (d: Date) => d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: e.all_day ? "UTC" : tz });
+  if (e.all_day) {
+    const last = shift(e.end, -1);
+    const from = new Date(`${e.start}T12:00:00Z`);
+    return last > e.start ? `${date(from)} to ${date(new Date(`${last}T12:00:00Z`))}, all day` : `${date(from)}, all day`;
+  }
+  const time = (d: Date) => d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: tz });
+  const a = new Date(e.start);
+  const b = new Date(e.end);
+  return `${date(a)}, ${time(a)} to ${time(b)}`;
+}
 
 function place(events: DisplayEvent[], tz: string): Placed[] {
   return events.map((e) => {
@@ -181,7 +196,10 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   const [anchor, setAnchor] = useState<string | null>(null);
   // The Week or Month a day was opened from, for the way back.
   const [cameFrom, setCameFrom] = useState<{ view: View; anchor: string | null } | null>(null);
-  const [ask, setAsk] = useState<{ day: string; who: string | null; time?: string; n: number } | null>(null);
+  const [ask, setAsk] = useState<Ask | null>(null);
+  // The event tapped in Day view, shown in a card.
+  const [tapped, setTapped] = useState<Placed | null>(null);
+  const closeCard = useCallback(() => setTapped(null), []);
   const [data, setData] = useState<DisplayData | null>(initial?.data ?? null);
   // This screen's Settings (absent from older GVAS: the defaults).
   const prefs = data?.screen;
@@ -559,6 +577,52 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   // Tapping a day in Week or Month opens it in Day view (without JS: today's Day view).
   // The Add form, on the day shown (never a past one), for a person (null: Family)
   // and, from a tap in Day view, at that time.
+  const pickEvent = (e: Placed) => {
+    touch();
+    setTapped(e);
+  };
+  const hhmm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  // Edit opens the Add form on the event's own calendar (it can't move calendars).
+  const editEvent = (e: Placed) => {
+    touch();
+    setTapped(null);
+    if (!e.ref) return;
+    const group = data?.members.find((m) => m.id === e.member_id)?.is_group;
+    setAsk((a) => ({
+      day: e.startDay,
+      who: group ? null : e.member_id,
+      time: e.all_day ? undefined : hhmm(e.startMin),
+      n: (a?.n ?? 0) + 1,
+      edit: { id: e.id, ref: e.ref!, member_id: e.member_id, title: e.title, allDay: e.all_day, end: e.all_day ? "10:00" : hhmm(e.endMin), location: e.location ?? "", notes: e.notes ?? "" },
+    }));
+  };
+  // The screen shows the change at once; the next refresh brings Google's copy.
+  const mapEvents = (f: (events: DisplayEvent[]) => DisplayEvent[]) => {
+    const fix = (d: DisplayData | null) => (d ? { ...d, events: f(d.events) } : d);
+    setData(fix);
+    setUpcoming(fix);
+    for (const [k, v] of cache.current) cache.current.set(k, fix(v)!);
+  };
+  const dropEvent = (id: string) => {
+    setTapped(null);
+    mapEvents((events) => events.filter((e) => e.id !== id));
+  };
+  const patchEvent = (c: Edited) =>
+    mapEvents((events) =>
+      events.map((e) => {
+        if (e.id !== c.id) return e;
+        const start = c.time ? new Date(`${c.day}T${c.time}:00`) : null;
+        return {
+          ...e,
+          title: c.title,
+          location: c.location,
+          notes: c.notes,
+          all_day: !start,
+          start: start ? start.toISOString() : c.day,
+          end: start ? new Date(start.getTime() + c.minutes * 60_000).toISOString() : shift(c.day, 1),
+        };
+      }),
+    );
   const addFor = (id: string | null, minute?: number) => {
     touch();
     const time = minute === undefined ? undefined : `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
@@ -717,7 +781,18 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
           >
             {/* The add-event form opens over the calendar's top right. */}
             <div className="relative z-40 h-0">
-              <AddEvent data={upcoming ?? data} today={today} theme={theme} onUse={touch} ask={ask} onTodo={addTodo} />
+              <AddEvent data={upcoming ?? data} today={today} theme={theme} onUse={touch} ask={ask} onTodo={addTodo} onEdited={patchEvent} />
+              {tapped && data && (
+                <EventCard
+                  data={data}
+                  e={tapped}
+                  when={whenOf(tapped, tz)}
+                  theme={theme}
+                  onClose={closeCard}
+                  onEdit={(tapped.all_day ? shift(tapped.start, 1) === tapped.end : Date.parse(tapped.end) - Date.parse(tapped.start) <= 86_400_000) ? () => editEvent(tapped) : undefined}
+                  onDeleted={() => dropEvent(tapped.id)}
+                />
+              )}
             </div>
             {!data ? (
               <div className="flex flex-1 items-center justify-center text-xl" style={{ color: theme.muted }}>
@@ -752,7 +827,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                   </div>
                 )}
                 {shown === today && weather && <WeatherStrip weather={weather} tz={tz} now={now} theme={theme} />}
-                <DayView data={data} placed={placed} day={shown} theme={theme} nowMin={shown === today ? here.minutes : null} focus={focus} pick={pick} onAdd={shown >= today ? addFor : undefined} />
+                <DayView data={data} placed={placed} day={shown} theme={theme} nowMin={shown === today ? here.minutes : null} focus={focus} pick={pick} onAdd={shown >= today ? addFor : undefined} onPick={pickEvent} />
               </>
             ) : (
               <>
@@ -898,7 +973,7 @@ function TodayPill({ theme, onClick }: { theme: Theme; onClick: () => void }) {
   );
 }
 
-function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd }: { data: DisplayData; placed: Placed[]; day: string; theme: Theme; nowMin: number | null; focus: string | null; pick: Pick; onAdd?: (id: string, minute: number) => void }) {
+function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd, onPick }: { data: DisplayData; placed: Placed[]; day: string; theme: Theme; nowMin: number | null; focus: string | null; pick: Pick; onAdd?: (id: string, minute: number) => void; onPick?: (e: Placed) => void }) {
   const everyone = data.members.filter((m) => !m.is_group);
   const people = focus ? everyone.filter((m) => m.id === focus) : everyone;
   const groups = new Set(data.members.filter((m) => m.is_group).map((m) => m.id));
@@ -940,7 +1015,7 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd }: { dat
                 {strip.map((e) => {
                   const r = ringIndex(data, e);
                   return (
-                    <div key={e.id} className="truncate rounded-md px-2 py-0.5 text-[13px] font-medium" style={r >= 0 ? { border: `2.5px solid ${theme.rings[r]}`, color: theme.rings[r] } : { background: theme.night ? "#2a2924" : "#ebe6da" }}>
+                    <div key={e.id} role="button" onClick={() => onPick?.(e)} className="truncate rounded-md px-2 py-0.5 text-[13px] font-medium" style={r >= 0 ? { border: `2.5px solid ${theme.rings[r]}`, color: theme.rings[r] } : { background: theme.night ? "#2a2924" : "#ebe6da" }}>
                       {r >= 0 ? ringLabel(data, e) : e.title}
                     </div>
                   );
@@ -958,7 +1033,7 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd }: { dat
           {shared.map((e) => {
             const [bg, fg] = theme.cards[Math.min(memberIndex(data.members, e.member_id), theme.cards.length - 1)];
             return (
-              <div key={e.id} className="min-w-0 shrink truncate rounded-md px-2 py-0.5 text-[13px] font-semibold" style={{ background: bg, borderLeft: `4px solid ${fg}`, color: theme.night ? fg : theme.ink }}>
+              <div key={e.id} role="button" onClick={() => onPick?.(e)} className="min-w-0 shrink truncate rounded-md px-2 py-0.5 text-[13px] font-semibold" style={{ background: bg, borderLeft: `4px solid ${fg}`, color: theme.night ? fg : theme.ink }}>
                 {e.title}
                 {!e.all_day && (
                   <span className="ml-1.5 font-normal" style={{ color: fg }}>
@@ -1007,7 +1082,7 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd }: { dat
                   const { lane, of } = placedLanes.get(e.id) ?? { lane: 0, of: 1 };
                   const [bg, fg] = theme.cards[Math.min(memberIndex(data.members, e.member_id), theme.cards.length - 1)];
                   return (
-                    <div key={e.id} className="absolute overflow-hidden rounded-md px-2 py-1" style={{ left: `calc(${(lane / of) * 100}% + ${lane ? 2 : 0}px)`, width: `calc(${100 / of}% - ${of > 1 ? 2 : 0}px)`, top: pct(s), height: `max(26px, calc(${pct(f)} - ${pct(s)} - 2px))`, background: bg, borderLeft: `4px solid ${fg}` }}>
+                    <div key={e.id} role="button" onClick={() => onPick?.(e)} className="absolute overflow-hidden rounded-md px-2 py-1" style={{ left: `calc(${(lane / of) * 100}% + ${lane ? 2 : 0}px)`, width: `calc(${100 / of}% - ${of > 1 ? 2 : 0}px)`, top: pct(s), height: `max(26px, calc(${pct(f)} - ${pct(s)} - 2px))`, background: bg, borderLeft: `4px solid ${fg}` }}>
                       <div className={of > 1 ? "line-clamp-2 text-[12px] font-semibold leading-[1.15]" : "truncate text-[14px] font-semibold"} style={{ color: theme.night ? fg : theme.ink }}>
                         {e.title}
                         <span className={`ml-2 text-[12px] font-normal ${of > 1 ? "hidden" : ""}`} style={{ color: fg }}>
