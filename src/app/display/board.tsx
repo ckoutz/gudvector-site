@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayMember, type DisplayPin } from "@/lib/household";
 import { ResizeHandle, useBoardMove } from "./board-move";
 import { PictureCards } from "./picture-cards";
@@ -300,15 +300,20 @@ type Item = { key: string; name: string; sticky?: { person: DisplayMember; slot:
 // puts it back. Lines cross off by tap in either size. Crossed-off lines stay
 // until the household's midnight after done_at, then fade out and close up.
 // Without JS, enlarging works through :target links.
-export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick, onAdd, onDelete, saveFailed, today, tz, theme }: {
+const noSubscribe = () => () => {};
+
+export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick, onAdd, onDelete, saveFailed, today, tz, theme, full = false, onFull }: {
   data: DisplayData; pins: DisplayPin[]; chores: DisplayChore[]; ticks: Ticks; onTick: (id: string, done: boolean) => void;
   pictures?: DisplayCard[]; onCard?: (id: string, action: CardAction) => Promise<string | null>;
   onAdd: (memberId: string, text: string) => Promise<boolean>; onDelete: (id: string) => Promise<boolean>;
   saveFailed: boolean; today: string; tz: string; theme: Theme;
+  full?: boolean; onFull?: () => void;
 }) {
   // Once there are pictures, the area stays so taking the last one down keeps its Undo.
   const [showPictures, setShowPictures] = useState(pictures.length > 0);
   if (pictures.length > 0 && !showPictures) setShowPictures(true);
+  // Full screen needs the page's script; without it the button would do nothing.
+  const scripted = useSyncExternalStore(noSubscribe, () => true, () => false);
   const addRef = useRef<HTMLDetailsElement>(null);
   const [addFor, setAddFor] = useState<string | null>(null);
   const cards = boardPins(pins, today);
@@ -418,13 +423,23 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
     : { background: "url(/display/cork.webp) 0 0 / 320px 320px, #c99a64", borderColor: "#c4a77b" };
   return (
     <>
-      <div className="mb-2 flex items-center justify-between gap-3">
+      {/* Full screen leaves room on the right for the clock and the way back. */}
+      <div className="mb-2 flex items-center justify-between gap-3" style={full ? { paddingRight: 200 } : undefined}>
         <h2 className="text-[22px] font-bold min-[1100px]:text-[26px]" style={SERIF}>Cork board</h2>
         <AddTodo data={data} onAdd={onAdd} theme={theme} detailsRef={addRef} who={addFor} setWho={setAddFor} />
+        {onFull && scripted && !full && (
+          <button type="button" onClick={onFull} className="flex min-h-11 shrink-0 items-center" aria-label="Full screen">
+            <span className="rounded-full border px-3 py-1 text-[14px] font-semibold min-[1100px]:text-[15px]" style={{ background: theme.panel, borderColor: theme.line }}>
+              <span className="mr-1" aria-hidden>⤢</span>Full screen
+            </span>
+          </button>
+        )}
         {saveFailed ? (
           <p role="status" className="rounded-full px-3 py-1 text-[14px] font-semibold min-[1100px]:text-[15px]" style={{ background: theme.night ? "#4a2a1c" : "#f6dcc8", color: theme.night ? "#f3b48c" : "#8a3b12" }}>
             Couldn&apos;t save, try again
           </p>
+        ) : full ? (
+          <span className="flex-1" />
         ) : (
           <p className="flex-1 text-right text-[13px] min-[1100px]:text-[14px]" style={{ color: theme.muted }}>Tap a line to cross it off. Tap a sticky to make it big.</p>
         )}
