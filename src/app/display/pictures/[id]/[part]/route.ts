@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { gvasEnv } from "@/lib/gvas";
 import { cardAction, type CardAction, DISPLAY_COOKIE, fetchPicture } from "@/lib/household";
+import { invitationSvg, SAMPLE_INVITATION } from "@/lib/samples";
 
 const NO_STORE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
 const ACTIONS: CardAction[] = ["pin", "unpin", "delete", "undelete"];
@@ -8,12 +9,17 @@ const ACTIONS: CardAction[] = ["pin", "unpin", "delete", "undelete"];
 const SAMPLE_COLORS: Record<string, string> = { photo: "#7aa6c2", invite: "#e9b44c", mail: "#efe9dc", doc: "#d8e2dc" };
 
 function sampleSvg(id: string, big: boolean) {
+  if (id === SAMPLE_INVITATION) return svgResponse(invitationSvg(big));
   const kind = /^sample-(photo|invite|mail|doc)-\d$/.exec(id)?.[1];
   if (!kind) return new Response(null, { status: 404, headers: NO_STORE });
   const tall = id === "sample-invite-1" || id === "sample-invite-2" || id === "sample-photo-2" || id === "sample-doc-1";
   const [w, h] = tall ? [900, 1200] : [1200, 900];
   const color = SAMPLE_COLORS[kind] ?? "#ccc";
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${big ? w : w / 2.5}" height="${big ? h : h / 2.5}" viewBox="0 0 ${w} ${h}"><rect width="100%" height="100%" fill="${color}"/><circle cx="${w * 0.7}" cy="${h * 0.3}" r="${w * 0.12}" fill="#fff8"/><path d="M0 ${h * 0.8} L${w * 0.35} ${h * 0.45} L${w * 0.6} ${h * 0.7} L${w * 0.8} ${h * 0.55} L${w} ${h * 0.8} V${h} H0Z" fill="#0003"/><text x="50%" y="92%" font-family="sans-serif" font-size="${w / 18}" text-anchor="middle" fill="#0007">Sample ${kind}${id === "sample-invite-2" ? " (back)" : ""}</text></svg>`;
+  return svgResponse(svg);
+}
+
+function svgResponse(svg: string) {
   return new Response(svg, {
     headers: { "Content-Type": "image/svg+xml", "Cache-Control": "private, max-age=3600", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'" },
   });
@@ -23,7 +29,7 @@ function sampleSvg(id: string, big: boolean) {
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string; part: string }> }) {
   const { id, part } = await params;
   if (!id || id.length > 128 || (part !== "small" && part !== "large")) return new Response(null, { status: 404, headers: NO_STORE });
-  if (gvasEnv.mock) return sampleSvg(id, part === "large");
+  if (gvasEnv.mock || id === SAMPLE_INVITATION) return sampleSvg(id, part === "large");
   const key = (await cookies()).get(DISPLAY_COOKIE)?.value;
   if (!key) return new Response(null, { status: 401, headers: NO_STORE });
   const res = await fetchPicture(key, id, part);

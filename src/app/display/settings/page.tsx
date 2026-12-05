@@ -7,6 +7,7 @@ import { fetchSettings, SCREEN_DEFAULTS, type ScreenSettings } from "@/lib/scree
 import { local, shift } from "../shared";
 import { tagsOf } from "../status";
 import { DraftGuard } from "./draft";
+import { SAMPLES_COOKIE, samplesState } from "@/lib/samples";
 
 const built = () =>
   new Date(process.env.DISPLAY_BUILT_AT ?? 0).toLocaleString("en-US", { timeZone: "America/Los_Angeles", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -63,6 +64,7 @@ function Colors({ palette, value }: { palette: Record<string, string>; value: st
 // scripts). Settings change only how this screen looks and sounds.
 export default async function SettingsPage({ searchParams }: PageProps<"/display/settings">) {
   const key = gvasEnv.mock ? null : ((await cookies()).get(DISPLAY_COOKIE)?.value ?? null);
+  const samples = samplesState((await cookies()).get(SAMPLES_COOKIE)?.value);
   if (!gvasEnv.mock && !key) redirect("/display");
   const loaded = key ? await fetchSettings(key) : { ok: true as const, data: sample() };
   if (!loaded.ok && loaded.status === 401) redirect("/display");
@@ -172,6 +174,24 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
               <p className="text-[16px] text-[#6b665c]">Moves every card and sticky back to its automatic spot and size, on every screen. Nothing is taken down.</p>
               <button className={`${button} mt-4`}>Put everything back</button>
             </form>
+
+            {samples !== "cleared" ? (
+              <form method="post" action="/display/settings/save" className={box}>
+                <input type="hidden" name="do" value="samples" />
+                <h2 className={h2}>Samples</h2>
+                {samples === "off" ? (
+                  <>
+                    <p className="text-[16px] text-[#6b665c]">Adds made-up events, chores, notes and an invitation, each marked Sample, so every feature shows. They are only on this screen: nothing goes to Google, phones or Oma.</p>
+                    <button name="samples" value="load" className={`${button} mt-4`}>Load samples</button>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-[16px] text-[#6b665c]">Samples are showing on this screen. Clear samples takes off only the made-up items; real events, to-dos, pictures and chores stay. This button then goes away for good.</p>
+                    <button name="samples" value="clear" className={`${button} mt-4`}>Clear samples</button>
+                  </>
+                )}
+              </form>
+            ) : null}
 
             <section className={box}>
               <h2 className={h2}>Oma voice</h2>

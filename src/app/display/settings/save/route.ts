@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { gvasEnv } from "@/lib/gvas";
 import { DISPLAY_COOKIE, saveBoardLayout } from "@/lib/household";
+import { SAMPLES_COOKIE, samplesState } from "@/lib/samples";
 import { addTag, editTag, fetchSettings, saveValues, SCREEN_DEFAULTS, setColor, type ScreenValues, type TagInput } from "@/lib/screen";
 
 const NO_STORE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
@@ -24,8 +25,19 @@ export async function POST(request: Request) {
   } catch {
     return back("That didn't save.");
   }
+  const store = await cookies();
+  if (form.get("do") === "samples") {
+    // Only this screen's cookie changes; GVAS and Google never hold samples.
+    // Once cleared they can't be loaded again on this screen.
+    const was = samplesState(store.get(SAMPLES_COOKIE)?.value);
+    const want = form.get("samples");
+    const next = want === "load" && was === "off" ? "on" : want === "clear" && was === "on" ? "cleared" : null;
+    if (!next) return back(null);
+    store.set(SAMPLES_COOKIE, next, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/display", maxAge: 400 * 24 * 3600 });
+    return back(next === "on" ? "Samples loaded." : "Samples cleared. Your real items are untouched.");
+  }
   if (gvasEnv.mock) return back("Saved (sample screen).");
-  const key = (await cookies()).get(DISPLAY_COOKIE)?.value;
+  const key = store.get(DISPLAY_COOKIE)?.value;
   if (!key) return new Response(null, { status: 303, headers: { ...NO_STORE, Location: "/display" } });
   const action = form.get("do");
   if (action === "values") {

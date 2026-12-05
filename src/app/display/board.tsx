@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Mous
 import { type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayMember, type DisplayPin } from "@/lib/household";
 import { ResizeHandle, useBoardMove } from "./board-move";
 import { PictureCards } from "./picture-cards";
+import { isSample, SampleTag } from "./sample-tag";
 import type { Theme } from "./counter";
 
 const SERIF: CSSProperties = { fontFamily: 'Georgia, "Times New Roman", serif' };
@@ -111,7 +112,7 @@ function Card({ data, pin, tilt, today, tz, theme, big }: { data: DisplayData; p
         )}
         <div className="flex min-h-0 flex-1 flex-col" style={{ padding: fs(20, 6) }}>
           <span className="self-end rounded-full px-2 py-0.5 font-semibold" style={{ background: bg, color: fg, fontSize: fs(18, 6.5) }}>{name}</span>
-          <h3 className={`mt-1 font-bold leading-tight ${big ? "line-clamp-3" : "line-clamp-2"}`} style={{ ...SERIF, fontSize: fs(34, 10) }}>{pin.title}</h3>
+          <h3 className={`mt-1 font-bold leading-tight ${big ? "line-clamp-3" : "line-clamp-2"}`} style={{ ...SERIF, fontSize: fs(34, 10) }}>{pin.title}{isSample(pin.id) && <SampleTag />}</h3>
           {pin.text && (
             <p className={`mt-1 leading-snug ${big ? "line-clamp-6" : "line-clamp-3"}`} style={{ opacity: 0.85, fontSize: fs(26, 7.5) }}>{pin.text}</p>
           )}
@@ -199,6 +200,7 @@ function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, til
                       style={on ? { textDecorationLine: "line-through", textDecorationThickness: "0.1em", textDecorationColor: ink, opacity: 0.6 } : undefined}
                     >
                       {t.text}
+                      {isSample(t.id) && <SampleTag />}
                     </span>
                   </span>
                 </button>
@@ -368,7 +370,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
   const boardRef = useRef<HTMLDivElement>(null);
   const mover = useBoardMove(boardRef, data.layout?.boxes, async (boxes) => {
     try {
-      const res = await fetch("/display/board/layout", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ boxes }), cache: "no-store" });
+      const res = await fetch("/display/board/layout", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ boxes: Object.fromEntries(Object.entries(boxes).filter(([k]) => !k.includes("sample-"))) }), cache: "no-store" });
       return res.ok;
     } catch {
       return false;
