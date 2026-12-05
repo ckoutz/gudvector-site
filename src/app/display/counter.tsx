@@ -757,12 +757,6 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
       {night && screen?.dim !== false && <div aria-hidden className="pointer-events-none fixed inset-0 z-[70] bg-black/25" />}
       {data && !preview && screen?.voice !== "off" && <OmaVoice theme={theme} />}
       {data && !preview && <KitchenTimers server={data.timers ?? []} theme={theme} picking={timerPick} onClose={() => setTimerPick(false)} />}
-      {full && board && (
-        <div className="fixed right-4 top-4 z-[65] flex items-center gap-3 min-[1100px]:right-5 min-[1100px]:top-5" style={SERIF}>
-          <span><span className="text-[26px] font-bold leading-none">{c.time.includes(":") ? c.time : `${c.time}:00`}</span><span className="ml-1 text-[14px] font-bold">{c.ampm}</span></span>
-          <CloseX onClose={() => setFull(false)} label="Exit full screen" className="" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }} />
-        </div>
-      )}
       {asleep && idleBoard && data ? (
         <div className="fixed inset-0 z-[80] flex flex-col p-5" style={{ background: theme.bg }}>
           <div inert className="pointer-events-none flex min-h-0 flex-1 flex-col">{boardView(data)}</div>
@@ -772,6 +766,13 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
         asleep && <Saver cards={photos} onWake={wake} />
       )}
       <div className={`grid h-full gap-4 ${fullBoard ? "p-1.5" : "p-4 min-[1100px]:gap-5 min-[1100px]:p-5"} ${fullBoard ? "grid-cols-1" : "grid-cols-[minmax(0,1fr)_232px] min-[1100px]:grid-cols-[minmax(0,1fr)_280px]"}`} style={{ transform: `translate(${dx}px, ${dy}px)`, transition: "transform 20s linear" }}>
+        {/* Inside the grid so enlarged cards and their ✕ cover it. */}
+        {full && board && (
+          <div className="fixed right-4 top-4 z-[49] flex items-center gap-3 min-[1100px]:right-5 min-[1100px]:top-5" style={SERIF}>
+            <span><span className="text-[26px] font-bold leading-none">{c.time.includes(":") ? c.time : `${c.time}:00`}</span><span className="ml-1 text-[14px] font-bold">{c.ampm}</span></span>
+            <CloseX onClose={() => setFull(false)} label="Exit full screen" className="" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }} />
+          </div>
+        )}
         <main className="flex min-h-0 min-w-0 flex-col">
           <header className={`${fullBoard ? "hidden" : "flex"} items-start justify-between`}>
             <div>
