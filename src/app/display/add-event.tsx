@@ -2,6 +2,12 @@
 
 import { useEffect, useState, type CSSProperties } from "react";
 import type { AddedEvent, DisplayData } from "@/lib/household";
+
+// What opens the form: the Add button or a tap in a Day column (day, person,
+// time), or Edit on an event's card (the event, on its own calendar).
+export type Ask = { day: string; who: string | null; time?: string; n: number; edit?: EditOf };
+export type EditOf = { id: string; ref: string; member_id: string; title: string; allDay: boolean; end: string; location: string; notes: string };
+export type Edited = { id: string; title: string; day: string; time: string | null; minutes: number; location: string; notes: string };
 import type { Theme } from "./counter";
 
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -32,11 +38,14 @@ function later(hhmm: string, minutes: number) {
 // person and time.
 const IDLE_CLOSE_MS = 60_000;
 
-export function AddEvent({ data, today, theme, onUse, ask, onTodo }: { data: DisplayData | null; today: string; theme: Theme; onUse: () => void; ask: { day: string; who: string | null; time?: string; n: number } | null; onTodo: (memberId: string, text: string, dueOn?: string | null) => Promise<boolean> }) {
+export function AddEvent({ data, today, theme, onUse, ask, onTodo, onEdited }: { data: DisplayData | null; today: string; theme: Theme; onUse: () => void; ask: Ask | null; onTodo: (memberId: string, text: string, dueOn?: string | null) => Promise<boolean>; onEdited?: (e: Edited) => void }) {
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<"event" | "todo">("event");
   const [poke, setPoke] = useState(0);
   const [dated, setDated] = useState(false);
+  const [location, setLocation] = useState("");
+  const [notes, setNotes] = useState("");
+  const [editing, setEditing] = useState<EditOf | null>(null);
   const [title, setTitle] = useState("");
   const [day, setDay] = useState(today);
   const [allDay, setAllDay] = useState(false);
@@ -74,11 +83,14 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo }: { data: Dis
     setSeen(ask.n);
     setKind("event");
     setDated(false);
-    setTitle("");
+    setTitle(ask.edit?.title ?? "");
     setDay(ask.day);
-    setAllDay(false);
+    setAllDay(ask.edit?.allDay ?? false);
     setTime(ask.time ?? "09:00");
-    setEnd(later(ask.time ?? "09:00", 60));
+    setEnd(ask.edit?.end ?? later(ask.time ?? "09:00", 60));
+    setLocation(ask.edit?.location ?? "");
+    setNotes(ask.edit?.notes ?? "");
+    setEditing(ask.edit ?? null);
     setWho(ask.who);
     setStep("form");
     setError(null);
@@ -88,7 +100,7 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo }: { data: Dis
   const todo = kind === "todo";
   const family = data.members.find((m) => m.is_group);
   const people = data.members.filter((m) => !m.is_group && (!todo || m.does_chores !== false));
-  const person = who ? people.find((p) => p.id === who) : null;
+  const person = who ? data.members.find((p) => p.id === who && !p.is_group) ?? null : null;
   const calendar = !person
     ? "the Family calendar"
     : person.own_calendar === false
@@ -100,6 +112,9 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo }: { data: Dis
   const reset = () => {
     setKind("event");
     setDated(false);
+    setLocation("");
+    setNotes("");
+    setEditing(null);
     setTitle("");
     setDay(today);
     setAllDay(false);
@@ -124,11 +139,36 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo }: { data: Dis
       }
       return;
     }
+    const fields = { title: title.trim(), day, time: allDay ? null : time, minutes: allDay ? 60 : minutes, location: location.trim(), notes: notes.trim() };
+    if (editing) {
+      try {
+        const res = await fetch("/display/events/edit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...fields, member_id: editing.member_id, ref: editing.ref }),
+          cache: "no-store",
+        });
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        if (!res.ok) {
+          setError(body.error ?? "Couldn't save it, try again.");
+          setStep("confirm");
+          return;
+        }
+        onEdited?.({ id: editing.id, ...fields });
+        setAdded({ id: "", title: fields.title, calendar: "", undo_until: "", when: "" } as AddedEvent);
+        setOpen(false);
+        reset();
+      } catch {
+        setError("Couldn't reach the calendar, try again.");
+        setStep("confirm");
+      }
+      return;
+    }
     try {
       const res = await fetch("/display/events", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: title.trim(), day, time: allDay ? null : time, minutes: allDay ? 60 : minutes, member_id: who }),
+        body: JSON.stringify({ ...fields, member_id: who }),
         cache: "no-store",
       });
       const body = (await res.json().catch(() => ({}))) as AddedEvent & { error?: string };
@@ -152,7 +192,7 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo }: { data: Dis
     <div className="relative">
       {added && (
         <div role="status" className="fixed bottom-4 right-4 z-40 flex w-[min(232px,40vw)] flex-col items-stretch gap-2 rounded-2xl border p-3 shadow-xl" style={box}>
-          <span className="text-[15px]">Added &quot;{added.title}&quot; to {added.calendar}.</span>
+          <span className="text-[15px]">{added.calendar ? <>Added &quot;{added.title}&quot; to {added.calendar}.</> : <>Saved &quot;{added.title}&quot;.</>}</span>
         </div>
       )}
       {!added && error && !open && (
@@ -161,7 +201,7 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo }: { data: Dis
       {open && (
         <div
           data-noswipe
-          className="absolute right-0 top-full z-40 mt-2 w-[min(600px,90vw)] rounded-2xl border p-4 shadow-2xl"
+          className="absolute right-0 top-full z-40 mt-2 max-h-[calc(100dvh-160px)] w-[min(600px,90vw)] overflow-y-auto rounded-2xl border p-4 shadow-2xl"
           style={box}
           onPointerDown={() => (onUse(), setPoke((n) => n + 1))}
           onKeyDown={() => setPoke((n) => n + 1)}
@@ -175,10 +215,14 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo }: { data: Dis
                 if (title.trim() && ((todo && !dated) || day)) setStep("confirm");
               }}
             >
+              {editing ? (
+                <p className="mb-3 text-[17px] font-semibold">Edit on {calendar}</p>
+              ) : (
               <div className="mb-3 flex gap-2">
                 <button type="button" onClick={() => setKind("event")} className="rounded-full border-2 px-4 py-2 text-[17px] font-semibold" style={pill(!todo)}>Event</button>
                 <button type="button" onClick={() => { setKind("todo"); if (who && data.members.find((m) => m.id === who)?.does_chores === false) setWho(null); }} className="rounded-full border-2 px-4 py-2 text-[17px] font-semibold" style={pill(todo)}>To-do</button>
               </div>
+              )}
               <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} required placeholder={todo ? "What needs doing?" : "What is it?"} className="w-full rounded-xl border p-3 text-[22px]" style={field} />
               {todo && (
               <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -189,7 +233,7 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo }: { data: Dis
               )}
               {!todo && (
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <input type="date" value={day} min={today} onChange={(e) => setDay(e.target.value)} required className="rounded-xl border p-3 text-[18px]" style={field} />
+                <input type="date" value={day} min={editing ? undefined : today} onChange={(e) => setDay(e.target.value)} required className="rounded-xl border p-3 text-[18px]" style={field} />
                 <button type="button" onClick={() => setAllDay(false)} className="rounded-full border-2 px-4 py-2.5 text-[17px] font-semibold" style={pill(!allDay)}>At a time</button>
                 <button type="button" onClick={() => setAllDay(true)} className="rounded-full border-2 px-4 py-2.5 text-[17px] font-semibold" style={pill(allDay)}>All day</button>
                 {!allDay && (
@@ -215,12 +259,20 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo }: { data: Dis
                 )}
               </div>
               )}
+              {!todo && (
+                <div className="mt-3 flex flex-col gap-2">
+                  <input value={location} onChange={(e) => setLocation(e.target.value)} maxLength={1024} placeholder="Location (address)" aria-label="Location" className="w-full rounded-xl border p-3 text-[18px]" style={field} />
+                  <textarea value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={8000} rows={2} placeholder="Notes" aria-label="Notes" className="w-full rounded-xl border p-3 text-[18px]" style={field} />
+                </div>
+              )}
+              {!editing && (
               <div className="mt-3 flex flex-wrap gap-2">
                 <button type="button" onClick={() => setWho(null)} className="rounded-full border-2 px-5 py-2.5 text-[17px] font-semibold" style={pill(who === null)}>Family</button>
                 {people.map((p) => (
                   <button key={p.id} type="button" onClick={() => setWho(p.id)} className="rounded-full border-2 px-5 py-2.5 text-[17px] font-semibold" style={pill(who === p.id)}>{p.name}</button>
                 ))}
               </div>
+              )}
               {error && <p className="mt-3 text-[15px] font-semibold" style={{ color: theme.night ? "#f3b48c" : "#8a3b12" }}>{error}</p>}
               <div className="mt-4 flex justify-end gap-2">
                 <button type="button" onClick={() => setOpen(false)} className="rounded-full border px-5 py-3 text-[17px]" style={{ borderColor: theme.line }}>Cancel</button>
@@ -232,7 +284,7 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo }: { data: Dis
               <p className="text-[20px] leading-snug">
                 {todo
                   ? <>Add the to-do &quot;{title.trim()}&quot; for {person ? person.name : "Family"}{dated && day ? `, due ${sayDay(day)}` : ""}?</>
-                  : <>Add &quot;{title.trim()}&quot; to {calendar}, {sayDay(day)}{allDay ? ", all day" : `, ${sayTime(time)} to ${sayTime(end)}${overnight ? " the next day" : ""}`}?</>}
+                  : <>{editing ? "Save changes to" : "Add"} &quot;{title.trim()}&quot; {editing ? "on" : "to"} {calendar}, {sayDay(day)}{allDay ? ", all day" : `, ${sayTime(time)} to ${sayTime(end)}${overnight ? " the next day" : ""}`}?</>}
               </p>
               {error && <p className="mt-2 text-[15px] font-semibold" style={{ color: theme.night ? "#f3b48c" : "#8a3b12" }}>{error}</p>}
               <div className="mt-4 flex justify-end gap-2">
