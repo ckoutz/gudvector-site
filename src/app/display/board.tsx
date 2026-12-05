@@ -368,9 +368,12 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
   for (const pin of cards) items.push({ key: `p-${pin.id}`, name: `the ${pin.title} card`, pin });
   const { cols, rows } = fit(items.length);
   const boardRef = useRef<HTMLDivElement>(null);
+  // With samples on the board every spot is shaped by them, so moves stay on this screen.
+  const samplesShown = [...(data.chores ?? []), ...(data.pins ?? []), ...(data.cards ?? [])].some((x) => isSample(x.id));
   const mover = useBoardMove(boardRef, data.layout?.boxes, async (boxes) => {
+    if (samplesShown) return true;
     try {
-      const res = await fetch("/display/board/layout", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ boxes: Object.fromEntries(Object.entries(boxes).filter(([k]) => !k.includes("sample-"))) }), cache: "no-store" });
+      const res = await fetch("/display/board/layout", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ boxes }), cache: "no-store" });
       return res.ok;
     } catch {
       return false;
