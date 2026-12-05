@@ -653,14 +653,26 @@ function MonthView({ data, placed, start, end, month, today, theme }: { data: Di
 function soon(data: DisplayData | null, tz: string, now: Date) {
   if (!data) return [];
   return place(data.events, tz)
-    .filter((e) => (e.all_day ? ringIndex(data, e) < 0 && e.endDay > local(now, tz).day : new Date(e.end) > now))
+    .filter((e) => (e.all_day ? e.endDay > local(now, tz).day : new Date(e.end) > now))
     .sort((a, b) => (a.startDay + String(a.startMin).padStart(4, "0")).localeCompare(b.startDay + String(b.startMin).padStart(4, "0")));
 }
 
+function dateLabel(day: string) {
+  const d = new Date(`${day}T12:00:00Z`);
+  return `${DOW[d.getUTCDay()]} ${MONTHS[d.getUTCMonth()].slice(0, 3)} ${d.getUTCDate()}`;
+}
+
+function dayLabel(day: string, today: string) {
+  return day <= today ? "Today" : day === shift(today, 1) ? "Tomorrow" : dateLabel(day);
+}
+
+// All-day ends are exclusive, so a Dec 6 to 13 copy reads "Sun Dec 6 to Sat Dec 12".
 function whenLabel(e: Placed, today: string) {
-  const d = new Date(`${e.startDay}T12:00:00Z`);
-  const day = e.startDay <= today ? "Today" : e.startDay === shift(today, 1) ? "Tomorrow" : `${DOW[d.getUTCDay()]} ${MONTHS[d.getUTCMonth()].slice(0, 3)} ${d.getUTCDate()}`;
-  return e.all_day ? day : `${day}, ${timeLabel(e.startMin)}`;
+  const day = dayLabel(e.startDay, today);
+  if (!e.all_day) return `${day}, ${timeLabel(e.startMin)}`;
+  const last = shift(e.endDay, -1);
+  if (last <= e.startDay) return day;
+  return e.startDay <= today ? `Until ${dateLabel(last)}` : `${day} to ${dateLabel(last)}`;
 }
 
 function Upcoming({ data, tz, now, theme }: { data: DisplayData | null; tz: string; now: Date; theme: Theme }) {
@@ -707,6 +719,8 @@ function MomBot({ data, tz, now, theme }: { data: DisplayData | null; tz: string
     .filter((e) => !e.all_day && e.startDay === here.day && e.startMin >= here.minutes)
     .sort((a, b) => a.startMin - b.startMin)[0];
   lines.push(next ? `Next: ${next.title} at ${timeLabel(next.startMin)}.` : "Nothing else on the calendar today.");
+  const ahead = placed.filter((e) => e.all_day && e.startDay > here.day).sort((a, b) => a.startDay.localeCompare(b.startDay))[0];
+  if (ahead) lines.push(`Coming up: ${name(ahead)}, ${ahead.title}, ${whenLabel(ahead, here.day)}.`);
   const tomorrow = placed.filter((e) => !e.all_day && e.startDay === shift(here.day, 1)).sort((a, b) => a.startMin - b.startMin)[0];
   if (tomorrow) lines.push(`Tomorrow: ${name(tomorrow)}'s ${tomorrow.title.toLowerCase()} at ${timeLabel(tomorrow.startMin)}.`);
   return (
