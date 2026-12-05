@@ -1,6 +1,6 @@
 "use client";
 
-import { type CSSProperties, type MouseEvent, type PointerEvent, type RefObject, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type DragEvent, type MouseEvent, type PointerEvent, type RefObject, useEffect, useRef, useState } from "react";
 import type { BoardBox } from "@/lib/household";
 
 // Hold this long without moving to pick an item up; a plain tap still enlarges it.
@@ -25,6 +25,8 @@ export type Mover = {
     onPointerCancel: () => void;
     onClickCapture: (e: MouseEvent) => void;
     onContextMenu: (e: MouseEvent) => void;
+    onDragStart: (e: DragEvent) => void;
+    draggable: false;
   };
   handle: (key: string, square: boolean) => {
     onPointerDown: (e: PointerEvent<HTMLElement>) => void;
@@ -181,6 +183,9 @@ export function useBoardMove(boardRef: RefObject<HTMLElement | null>, saved: Box
         }
       },
       onContextMenu: (e) => e.preventDefault(),
+      // A link or picture dragged by the browser would cancel the move.
+      onDragStart: (e) => e.preventDefault(),
+      draggable: false,
     }),
     handle: (key, square) => ({
       onPointerDown: (e) => down(key, square, "size", e),
