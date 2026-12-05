@@ -164,7 +164,7 @@ function Saver({ cards, onWake }: { cards: DisplayCard[]; onWake: () => void }) 
   const card = cards[i % cards.length];
   if (!card) return null;
   return (
-    <button type="button" aria-label="Wake the screen" onPointerDown={onWake} className="fixed inset-0 z-[80] flex items-center justify-center bg-black">
+    <button type="button" aria-label="Wake the screen" onClick={onWake} className="fixed inset-0 z-[80] flex items-center justify-center bg-black">
       {/* eslint-disable-next-line @next/next/no-img-element -- private display picture, not optimisable */}
       <img key={card.id} src={`/display/pictures/${encodeURIComponent(card.id)}/large`} alt="" className="max-h-full max-w-full object-contain" />
     </button>
