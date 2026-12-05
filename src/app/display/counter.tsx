@@ -6,6 +6,7 @@ import { Groceries } from "./groceries";
 import { CloseX } from "./close-x";
 import { OmaVoice } from "./voice";
 import { FlightButton, FlightPanel, useFlight } from "./flight";
+import { MonthPicker } from "./month-picker";
 import { type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayEvent, type DisplayMember, type DisplayRoutine, type DisplayWeather, type WeatherIcon } from "@/lib/household";
 import { AddEvent, type Ask, type Edited } from "./add-event";
 import type { ScreenValues } from "@/lib/screen";
@@ -229,6 +230,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   if (full && view !== "board") setFull(false);
   const [who, setWho] = useState<string | null>(initial?.who ?? null);
   const [anchor, setAnchor] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
   // The Week or Month a day was opened from, for the way back.
   const [cameFrom, setCameFrom] = useState<{ view: View; anchor: string | null } | null>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -778,6 +780,19 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
       <meta name="theme-color" content={theme.bg} />
       {night && screen?.dim !== false && <div aria-hidden className="pointer-events-none fixed inset-0 z-[70] bg-black/25" />}
       {data && !preview && screen?.voice !== "off" && <OmaVoice theme={theme} onChanged={refreshNow} />}
+      {picking && view === "month" && (
+        <MonthPicker
+          shown={shown}
+          today={today}
+          theme={theme}
+          onClose={() => setPicking(false)}
+          onPick={(month) => {
+            touch();
+            setPicking(false);
+            setAnchor(month === today.slice(0, 7) ? null : `${month}-01`);
+          }}
+        />
+      )}
       {flightOpen && planeShown && (
         <FlightPanel
           theme={theme}
@@ -966,7 +981,11 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
               <>
                 <div className="mb-2 flex items-center justify-between gap-3">
                   <h2 className="min-w-[9.8em] shrink-0 whitespace-nowrap text-[22px] font-bold min-[1100px]:text-[26px]" style={SERIF}>
-                    {view === "month" ? `${MONTHS[Number(shown.slice(5, 7)) - 1]} ${shown.slice(0, 4)}` : `Week of ${MONTHS[Number(start.slice(5, 7)) - 1]} ${dom(start)}`}
+                    {view === "month" ? (
+                      <button type="button" onClick={() => (touch(), setPicking(true))} aria-label={`${MONTHS[Number(shown.slice(5, 7)) - 1]} ${shown.slice(0, 4)}, pick a month`} className="min-h-11">
+                        {`${MONTHS[Number(shown.slice(5, 7)) - 1]} ${shown.slice(0, 4)}`}
+                      </button>
+                    ) : `Week of ${MONTHS[Number(start.slice(5, 7)) - 1]} ${dom(start)}`}
                   </h2>
                   <Legend data={data} theme={theme} focus={focus} />
                   <div className="flex gap-2">
