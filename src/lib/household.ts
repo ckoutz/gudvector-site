@@ -612,3 +612,24 @@ export async function groceryCall(key: string, path: "" | "clear" | string, body
     return { ok: false, status: 503 };
   }
 }
+
+export type VoiceReply = { heard: string; reply: string; audio: string };
+
+// Oma's tap to talk: "" = a recorded clip, "text" = the YES/No buttons, "sample" = Hear it.
+export async function voiceCall(key: string, path: "" | "text" | "sample", body: BodyInit, contentType: string): Promise<{ ok: true; data: VoiceReply } | { ok: false; status: number }> {
+  if (!gvasEnv.apiUrl) return { ok: false, status: 503 };
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/voice${path ? `/${path}` : ""}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": contentType },
+      body,
+      cache: "no-store",
+      signal: AbortSignal.timeout(45_000),
+    });
+    if (!res.ok) return { ok: false, status: [401, 404, 413, 422, 429].includes(res.status) ? res.status : 503 };
+    const data = (await res.json()) as Partial<VoiceReply>;
+    return { ok: true, data: { heard: String(data.heard ?? ""), reply: String(data.reply ?? ""), audio: String(data.audio ?? "") } };
+  } catch {
+    return { ok: false, status: 503 };
+  }
+}
