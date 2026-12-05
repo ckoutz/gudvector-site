@@ -216,7 +216,8 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   const shown = anchor ?? today;
   const [start, end] = range(view, shown, mon);
   // The server already fetched today's Day view; skip refetching it on load.
-  const seeded = useRef(initial?.data ? `${start}|${end}|${today}` : null);
+  const seedKey = initial?.data ? `${start}|${end}|${today}` : null;
+  const seeded = useRef(seedKey);
 
   useEffect(() => {
     const first = setTimeout(() => setNow(new Date()), 0);
@@ -292,7 +293,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
 
   // Each range's last data, so Week and Month open with their rings at once
   // (then refresh) instead of waiting on a fetch.
-  const cache = useRef(new Map<string, DisplayData>());
+  const cache = useRef(new Map<string, DisplayData>(seedKey && initial?.data ? [[seedKey, initial.data]] : []));
   useEffect(() => {
     let live = true;
     const key = `${start}|${end}|${today}`;
@@ -316,6 +317,13 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
       }
     };
 
+    const prefetch = () => {
+      for (const v of ["week", "month"] as const) {
+        const [a, b] = range(v, today, mon);
+        const k = `${a}|${b}|${today}`;
+        if (!cache.current.has(k)) void load(a, b).then((d) => live && d && cache.current.set(k, d));
+      }
+    };
     const run = async () => {
       const started = Date.now();
       markScriptRuns();
@@ -326,11 +334,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
         cache.current.set(key, main);
       }
       if (next) setUpcoming(next);
-      for (const v of ["week", "month"] as const) {
-        const [a, b] = range(v, today, mon);
-        const k = `${a}|${b}|${today}`;
-        if (!cache.current.has(k)) void load(a, b).then((d) => live && d && cache.current.set(k, d));
-      }
+      prefetch();
       if (main || next) {
         setOverrides((o) => {
           const keep = Object.entries(o).filter(([, v]) => !v.savedAt || v.savedAt > started);
@@ -338,9 +342,10 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
         });
       }
     };
-    if (seeded.current === `${start}|${end}|${today}`) {
+    if (seeded.current === key) {
       seeded.current = null;
       markScriptRuns();
+      prefetch();
     } else run();
     const t = setInterval(run, REFRESH_MS);
     return () => {
