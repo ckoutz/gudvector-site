@@ -1,7 +1,7 @@
 {
   "id": "/display",
-  "name": "Mom Bot",
-  "short_name": "Mom Bot",
+  "name": "Oma",
+  "short_name": "Oma",
   "description": "The family counter calendar.",
   "start_url": "/display",
   "scope": "/display",

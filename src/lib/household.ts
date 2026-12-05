@@ -72,7 +72,7 @@ export type DisplayData = {
   // Absent until GVAS sends them; the screen hides the board and chores then.
   pins?: DisplayPin[];
   chores?: DisplayChore[];
-  // Pictures texted to Mom Bot; board cards first, then the shelf.
+  // Pictures texted to Oma; board cards first, then the shelf.
   cards?: DisplayCard[];
   weather?: DisplayWeather | null;
   sample?: boolean;
