@@ -61,7 +61,8 @@ async function saveAll(start: Map<HTMLFormElement, string>, also?: HTMLFormEleme
 export function DraftGuard() {
   const start = useRef(new Map<HTMLFormElement, string>());
   const frame = useRef<HTMLIFrameElement>(null);
-  const [leaving, setLeaving] = useState<string | null>(null);
+  // Where Done (or a form that reloads Settings) goes once saved or discarded.
+  const [leaving, setLeaving] = useState<(() => void) | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -76,10 +77,17 @@ export function DraftGuard() {
       if (!a || !changed(start.current).length) return;
       e.preventDefault();
       setError(null);
-      setLeaving(a.href);
+      const href = a.href;
+      setLeaving(() => () => void (window.location.href = href));
     };
     const onSubmit = (e: SubmitEvent) => {
       const f = e.target as HTMLFormElement;
+      if (f.matches("form[data-leave]") && changed(start.current).length) {
+        e.preventDefault();
+        setError(null);
+        setLeaving(() => () => f.submit());
+        return;
+      }
       if (!f.matches("form[data-setting]")) return;
       e.preventDefault();
       setError(null);
@@ -102,7 +110,7 @@ export function DraftGuard() {
   const save = async () => {
     setBusy(true);
     const r = await saveAll(start.current);
-    if (typeof r === "string") return void (window.location.href = leaving ?? "/display");
+    if (typeof r === "string") return leaving?.();
     setError(r.error);
     setBusy(false);
   };
@@ -126,7 +134,7 @@ export function DraftGuard() {
             {error && <p role="alert" className="mt-3 rounded-xl bg-[#f6dcc8] px-3 py-2 text-[16px]">{error}</p>}
             <div className="mt-4 flex flex-wrap gap-2">
               <button type="button" onClick={save} disabled={busy} className={`${btn} bg-[#2f6b3a] text-white disabled:opacity-60`}>{busy ? "Saving…" : "Save"}</button>
-              <button type="button" onClick={() => (window.location.href = leaving)} disabled={busy} className={`${btn} border border-[#e7e1d4]`}>Discard</button>
+              <button type="button" onClick={() => leaving()} disabled={busy} className={`${btn} border border-[#e7e1d4]`}>Discard</button>
               <button type="button" onClick={() => setLeaving(null)} disabled={busy} autoFocus className={`${btn} border border-[#e7e1d4]`}>Keep editing</button>
             </div>
           </div>

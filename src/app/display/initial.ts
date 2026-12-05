@@ -1,4 +1,6 @@
+import { cookies } from "next/headers";
 import { fetchDisplay, sampleDisplay, type DisplayData } from "@/lib/household";
+import { SAMPLES_COOKIE, samplesState, withSamples } from "@/lib/samples";
 import { FALLBACK_TZ, local, range, sideRange, type InitialDisplay, type View } from "./shared";
 
 type Loaded = { today: string; data: DisplayData | null; upcoming: DisplayData | null };
@@ -10,14 +12,16 @@ export async function loadInitial(key: string | null, asked: View | null, who: s
   const now = new Date();
   let view: View = asked ?? "day";
   let mon = false;
+  const samples = samplesState((await cookies()).get(SAMPLES_COOKIE)?.value) === "on";
+  const over = (d: DisplayData | null, from: string, to: string, today: string) => (d && samples ? withSamples(d, from, to, today) : d);
   const load = async (tz: string): Promise<Loaded | "unauthorized"> => {
     const today = local(now, tz).day;
     const [start, end] = range(view, today, mon);
     const [from, until] = sideRange(today);
-    if (!key) return { today, data: sampleDisplay(start, end, today), upcoming: sampleDisplay(from, until, today) };
+    if (!key) return { today, data: over(sampleDisplay(start, end, today), start, end, today), upcoming: over(sampleDisplay(from, until, today), from, until, today) };
     const [main, next] = await Promise.all([fetchDisplay(key, start, end), fetchDisplay(key, from, until)]);
     if (!main.ok && main.status === "unauthorized") return "unauthorized";
-    return { today, data: main.ok ? main.data : null, upcoming: next.ok ? next.data : null };
+    return { today, data: over(main.ok ? main.data : null, start, end, today), upcoming: over(next.ok ? next.data : null, from, until, today) };
   };
   let got = await load(FALLBACK_TZ);
   if (got === "unauthorized") return got;

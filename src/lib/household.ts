@@ -370,13 +370,13 @@ export async function saveChore(key: string, id: string, done: boolean, kind: "c
 // ---------------------------------------------------------------------------
 // Made-up household for previews (GVAS_MOCK=1). Dates follow today.
 
-function shift(day: string, days: number): string {
+export function shift(day: string, days: number): string {
   const d = new Date(`${day}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 }
 
-function at(day: string, hours: number): string {
+export function at(day: string, hours: number): string {
   const hour = Math.floor(hours);
   const minute = Math.round((hours - hour) * 60);
   // Sample times are Pacific; -08:00 is close enough for made-up data.
