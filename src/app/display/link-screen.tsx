@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { markScriptRuns } from "./shared";
 
 // The display sits on top of the site's header, footer and chat; this makes
 // everything outside it inert so it can't be reached by keyboard or screen
@@ -28,6 +29,7 @@ export type PairState = "none" | "linking" | "refused" | "offline";
 export function usePairFromLink(): PairState {
   const [state, setState] = useState<PairState>("none");
   useEffect(() => {
+    markScriptRuns();
     const pair = () => {
       const key = new URLSearchParams(window.location.hash.slice(1)).get("key");
       if (!key) return;

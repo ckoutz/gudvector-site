@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { DisplayData, DisplayEvent, DisplayMember } from "@/lib/household";
 import { Board, type Ticks } from "./board";
-import { DISPLAY_JS_COOKIE, dom, dow, FALLBACK_TZ, local, range, shift, type InitialDisplay, type View } from "./shared";
+import { dom, dow, FALLBACK_TZ, local, markScriptRuns, range, shift, type InitialDisplay, type View } from "./shared";
 import { useOwnScreen, usePairFromLink } from "./link-screen";
 
 const SERIF: CSSProperties = { fontFamily: 'Georgia, "Times New Roman", serif' };
@@ -115,11 +115,6 @@ function Dots({ data, e, theme }: { data: DisplayData; e: Placed; theme: Theme }
       ))}
     </div>
   );
-}
-
-// Tells the server this browser runs the client JS, so it leaves out the meta refresh.
-function markScriptRuns() {
-  document.cookie = `${DISPLAY_JS_COOKIE}=1; path=/display; max-age=86400; samesite=strict`;
 }
 
 // ---- the screen ------------------------------------------------------------

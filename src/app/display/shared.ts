@@ -10,6 +10,10 @@ export const FALLBACK_TZ = "America/Los_Angeles";
 // Set while client JS runs; without it the page carries a meta refresh.
 export const DISPLAY_JS_COOKIE = "gv_display_js";
 
+export function markScriptRuns() {
+  document.cookie = `${DISPLAY_JS_COOKIE}=1; path=/display; max-age=86400; samesite=strict`;
+}
+
 // Today's Day view as fetched for the first HTML.
 export type InitialDisplay = { now: string; tz: string; data: DisplayData | null; upcoming: DisplayData | null };
 
