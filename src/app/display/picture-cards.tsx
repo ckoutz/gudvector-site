@@ -152,9 +152,9 @@ export function PictureCards({ data, cards, theme, onAction }: {
           className={`fixed inset-0 z-50 items-center justify-center ${open === card.id ? "flex" : "hidden target:flex"}`}
           style={{ background: theme.night ? "#000000c0" : "#2a1d1088" }}
         >
-          <a href="#cork" aria-label="Put it back" className="absolute inset-0" onClick={(e) => { e.preventDefault(); setOpen(null); }} />
+          <a href="#cork" aria-label="Put it back" className="absolute inset-0" onClick={(e) => { if (!window.location.hash) e.preventDefault(); setOpen(null); }} />
           <div className="relative flex h-[86%] max-w-[92%] flex-col items-center gap-3" style={{ aspectRatio: card.has_image && card.width ? `${card.width} / ${card.height + card.width * 0.18}` : "0.8" }}>
-            <a href="#cork" aria-label="Put it back" className="relative block min-h-0 w-full flex-1" onClick={(e) => { e.preventDefault(); setOpen(null); }}>
+            <a href="#cork" aria-label="Put it back" className="relative block min-h-0 w-full flex-1" onClick={(e) => { if (!window.location.hash) e.preventDefault(); setOpen(null); }}>
               <Fastener card={card} />
               <Face card={card} data={data} big />
             </a>
