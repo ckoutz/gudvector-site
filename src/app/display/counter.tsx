@@ -158,7 +158,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   const [upcoming, setUpcoming] = useState<DisplayData | null>(initial?.upcoming ?? null);
   const [okAt, setOkAt] = useState<number | null>(initial?.data ? Date.parse(initial.now) : null);
   const [unlinked, setUnlinked] = useState(false);
-  const [override, setOverride] = useState<{ night: boolean; period: string } | null>(null);
+  const [override] = useState<{ night: boolean; period: string } | null>(null);
   // A reload into Week, Month or the board still goes back to Day when idle.
   const takenDown = useRef(new Map<string, DisplayCard>());
   const [touchedAt, setTouchedAt] = useState(initial?.view && initial.view !== "day" ? 1 : 0);
@@ -523,17 +523,14 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                 </a>
               ))}
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                touch();
-                setOverride({ night: !night, period });
-              }}
-              className="rounded-xl border px-4 py-2 text-[16px] min-[1100px]:py-2.5"
-              style={{ borderColor: theme.line, background: night ? "#ece8df" : theme.panel, color: night ? "#15181a" : theme.ink }}
+            <a
+              href="/display/settings"
+              aria-label="Settings"
+              className="flex h-11 w-11 items-center justify-center rounded-xl border text-[22px] leading-none"
+              style={{ borderColor: theme.line, background: theme.panel, color: theme.muted, fontFamily: "system-ui, sans-serif" }}
             >
-              {night ? "Day mode" : "Night mode"}
-            </button>
+              <span aria-hidden>⚙</span>
+            </a>
           </div>
           <p className="mt-2 text-[12px] min-[1100px]:text-[13px]" style={{ color: theme.muted }}>
             {notes.join(" ")}
