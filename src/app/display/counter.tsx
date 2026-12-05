@@ -16,9 +16,10 @@ const WHO_IDLE_MS = 2 * 60_000;
 const STALE_MS = 15 * 60_000;
 const BUILD = process.env.DISPLAY_BUILD ?? "dev";
 const BUILT_AT = process.env.DISPLAY_BUILT_AT ?? "";
-// Any open form (Add, Edit, a sticky's to-do) shows a field; reloading then would lose a draft.
+// An open Add/Edit panel (even at its confirm step) or any shown field (a sticky's to-do) means a draft a reload would lose.
 const formOpen = () =>
-  [...document.querySelectorAll("input:not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea, select")].some((el) => el.checkVisibility());
+  !!document.querySelector("[data-draft]") ||
+  [...document.querySelectorAll("input:not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea, select")].some((el) => el.getClientRects().length > 0);
 const SAVE_NOTE_MS = 10_000;
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
