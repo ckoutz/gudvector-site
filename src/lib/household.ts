@@ -103,17 +103,15 @@ export type DisplayData = {
   screen?: ScreenValues;
   // Where cork-board items were moved to, shared by every screen of the household.
   layout?: { boxes: Record<string, BoardBox> };
-  // The shared grocery list: open lines, then today's checked ones.
-  groceries?: DisplayGrocery[];
-||||||| a15d3b4
   // Kitchen timers counting down or ringing, soonest first.
   timers?: DisplayTimer[];
+  // The shared grocery list: open lines, then today's checked ones.
+  groceries?: DisplayGrocery[];
   sample?: boolean;
 };
 
 export type DisplayGrocery = { id: string; text: string; done_at: string | null };
 
-||||||| a15d3b4
 export type DisplayTimer = { id: string; label: string; seconds: number; ends_at: string };
 
 // Left, top, width, height as fractions of the cork board.
@@ -560,25 +558,6 @@ function sampleWeather(today: string): DisplayWeather {
   return { place: "Concord, California", temp: 52, condition: "Partly cloudy", icon: "partly", is_day: true, hours, days };
 }
 
-// The shared grocery list: add ("milk, eggs" is two lines), check off, clear checked.
-export async function groceryCall(key: string, path: "" | "clear" | string, body: unknown): Promise<{ ok: true; data: unknown } | { ok: false; status: number }> {
-  if (!gvasEnv.apiUrl) return { ok: false, status: 503 };
-  try {
-    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/groceries${path ? `/${encodeURIComponent(path)}` : ""}`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify(body ?? {}),
-      cache: "no-store",
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!res.ok) return { ok: false, status: [401, 404, 422, 429].includes(res.status) ? res.status : 503 };
-    return { ok: true, data: res.status === 204 ? null : await res.json() };
-  } catch {
-    return { ok: false, status: 503 };
-  }
-}
-||||||| a15d3b4
-
 // Starts a kitchen timer from the paired screen; GVAS keeps its end time.
 export async function startTimer(key: string, label: string, seconds: number): Promise<{ ok: true; data: DisplayTimer } | { ok: false; status: number }> {
   if (!gvasEnv.apiUrl) return { ok: false, status: 503 };
@@ -613,5 +592,23 @@ export async function stopTimer(key: string, id: string): Promise<"ok" | "unauth
     return res.ok ? "ok" : "unavailable";
   } catch {
     return "unavailable";
+  }
+}
+
+// The shared grocery list: add ("milk, eggs" is two lines), check off, clear checked.
+export async function groceryCall(key: string, path: "" | "clear" | string, body: unknown): Promise<{ ok: true; data: unknown } | { ok: false; status: number }> {
+  if (!gvasEnv.apiUrl) return { ok: false, status: 503 };
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/groceries${path ? `/${encodeURIComponent(path)}` : ""}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body ?? {}),
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return { ok: false, status: [401, 404, 422, 429].includes(res.status) ? res.status : 503 };
+    return { ok: true, data: res.status === 204 ? null : await res.json() };
+  } catch {
+    return { ok: false, status: 503 };
   }
 }
