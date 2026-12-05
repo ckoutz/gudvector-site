@@ -5,6 +5,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProper
 import { Groceries } from "./groceries";
 import { CloseX } from "./close-x";
 import { OmaVoice } from "./voice";
+import { FlightButton, FlightPanel } from "./flight";
 import { type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayEvent, type DisplayMember, type DisplayRoutine, type DisplayWeather, type WeatherIcon } from "@/lib/household";
 import { AddEvent, type Ask, type Edited } from "./add-event";
 import type { ScreenValues } from "@/lib/screen";
@@ -221,6 +222,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   const [tz, setTz] = useState(initial?.tz ?? FALLBACK_TZ);
   const [view, setView] = useState<View>(initial?.view ?? "day");
   const [timerPick, setTimerPick] = useState(false);
+  const [flightOpen, setFlightOpen] = useState(false);
   // Cork board full screen: header, controls and side column hidden until ✕ or another view.
   const [full, setFull] = useState(false);
   if (full && view !== "board") setFull(false);
@@ -470,6 +472,16 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   const focus = who && data?.members.some((m) => m.id === who && !m.is_group) ? who : null;
   const shownData = useMemo(() => (data && focus ? only(data, focus) : data), [data, focus]);
   const placed = useMemo(() => (shownData ? place(shownData.events, tz) : []), [shownData, tz]);
+  // Cam's Working status covers today. The side column's data always includes
+  // today, so the plane stays put while Week or Month shows another period.
+  const camWorking = useMemo(() => {
+    const d = upcoming ?? data;
+    if (!d) return false;
+    const cam = d.members.find((m) => !m.is_group && m.name.trim().toLowerCase() === "cam");
+    return !!cam && place(d.events, tz).some(
+      (e) => e.all_day && e.member_id === cam.id && onDay(e, today) && (e.block === "working" || tagOf(d, e)?.trigger === "Working"),
+    );
+  }, [upcoming, data, tz, today]);
   const weather = useMemo(() => inUnits(data?.weather ?? upcoming?.weather ?? null, celsius), [data, upcoming, celsius]);
   // Stable across clock ticks, so Week and Month don't redraw every 15 seconds.
   const onOpen = useCallback((day: string, e: MouseEvent) => {
@@ -756,6 +768,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
       <meta name="theme-color" content={theme.bg} />
       {night && screen?.dim !== false && <div aria-hidden className="pointer-events-none fixed inset-0 z-[70] bg-black/25" />}
       {data && !preview && screen?.voice !== "off" && <OmaVoice theme={theme} />}
+      {flightOpen && camWorking && <FlightPanel theme={theme} onClose={() => setFlightOpen(false)} />}
       {data && !preview && <KitchenTimers server={data.timers ?? []} theme={theme} picking={timerPick} onClose={() => setTimerPick(false)} />}
       {asleep && idleBoard && data ? (
         <div className="fixed inset-0 z-[80] flex flex-col p-5" style={{ background: theme.bg }}>
@@ -781,6 +794,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
               </h1>
             </div>
             <div className="flex items-center gap-2">
+            {camWorking && !preview && <FlightButton theme={theme} onOpen={() => setFlightOpen(true)} />}
             {data && !preview && (
               <button
                 type="button"
