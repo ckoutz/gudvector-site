@@ -43,13 +43,15 @@ export async function POST(request: Request) {
   if (action === "values") {
     const current = await fetchSettings(key);
     const was: ScreenValues = current.ok ? current.data.values : SCREEN_DEFAULTS;
-    const on = (name: string) => form.get(name) === "on";
+    // Checkboxes only send when ticked, so read them only from the form that has them.
+    const screen = form.has("night");
+    const on = (name: string, now: boolean) => (screen ? form.get(name) === "on" : now);
     const values: ScreenValues = {
       ...was,
       night: one(form.get("night"), ["auto", "on", "off"], was.night),
-      dim: on("dim"),
+      dim: on("dim", was.dim),
       text: one(form.get("text"), ["s", "m", "l"], was.text),
-      boxes: { chores: on("box_chores"), due: on("box_due"), coming: on("box_coming"), oma: on("box_oma") },
+      boxes: { chores: on("box_chores", was.boxes.chores), due: on("box_due", was.boxes.due), coming: on("box_coming", was.boxes.coming), oma: on("box_oma", was.boxes.oma) },
       view: one(form.get("view"), ["day", "week", "month", "board"], was.view),
       week_start: one(form.get("week_start"), ["sun", "mon"], was.week_start),
       clock: one(form.get("clock"), ["12", "24"], was.clock),
