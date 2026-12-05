@@ -13,6 +13,13 @@ export function Groceries({ server, theme, onTouch }: { server: DisplayGrocery[]
   const [cleared, setCleared] = useState(false);
   const [text, setText] = useState("");
   const [failed, setFailed] = useState(false);
+  // Each poll from GVAS is the truth again, including ticks and clears from other screens.
+  const [base, setBase] = useState(server);
+  if (server !== base) {
+    setBase(server);
+    setTicks({});
+    setCleared(false);
+  }
   const seen = new Set(server.map((g) => g.id));
   // Once GVAS lists a line added here, it alone says what the line looks like.
   if (added.some((g) => seen.has(g.id))) setAdded(added.filter((g) => !seen.has(g.id)));
