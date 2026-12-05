@@ -20,6 +20,30 @@ export type DisplayEvent = {
   block: Block | null;
 };
 
+// A card pinned to the cork board (later a cleaned-up photo of a real card,
+// flyer or notice sent in by text).
+export type DisplayPin = {
+  id: string;
+  title: string;
+  text: string | null;
+  // Who it's for; null means everyone.
+  member_id: string | null;
+  image_url: string | null;
+  pinned_at: string;
+  // Last day it shows (YYYY-MM-DD, household zone); null keeps it up.
+  show_until: string | null;
+};
+
+// One line on a person's sticky pile (a chore, or later a note added by text).
+export type DisplayChore = {
+  id: string;
+  // Null once that person has left the household; such chores aren't shown.
+  member_id: string | null;
+  text: string;
+  // ISO instant it was crossed off; it vanishes at the household's midnight after.
+  done_at: string | null;
+};
+
 export type DisplayData = {
   time_zone: string;
   members: DisplayMember[];
@@ -29,8 +53,15 @@ export type DisplayData = {
   synced_at: string | null;
   stale: boolean;
   needs_reconnect: boolean;
+  // Absent until GVAS sends them; the screen hides the board and chores then.
+  pins?: DisplayPin[];
+  chores?: DisplayChore[];
   sample?: boolean;
 };
+
+export type ChoreSaveResult =
+  | { ok: true; data: DisplayChore }
+  | { ok: false; status: "unauthorized" | "unavailable" };
 
 export type DisplayResult =
   | { ok: true; data: DisplayData }
@@ -55,6 +86,30 @@ export async function fetchDisplay(key: string, start: string, end: string): Pro
     if (res.status === 422) return { ok: false, status: "bad_range" };
     if (!res.ok) return { ok: false, status: "unavailable" };
     return { ok: true, data: (await res.json()) as DisplayData };
+  } catch {
+    return { ok: false, status: "unavailable" };
+  }
+}
+
+export async function saveChore(key: string, id: string, done: boolean): Promise<ChoreSaveResult> {
+  if (!gvasEnv.apiUrl) return { ok: false, status: "unavailable" };
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/chores/${encodeURIComponent(id)}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ done }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (res.status === 401) return { ok: false, status: "unauthorized" };
+    if (!res.ok) return { ok: false, status: "unavailable" };
+    // GVAS replies with the whole chore.
+    const body = (await res.json()) as Partial<Record<keyof DisplayChore, unknown>>;
+    const text = (v: unknown) => (typeof v === "string" ? v : null);
+    return {
+      ok: true,
+      data: { id: text(body.id) ?? id, member_id: text(body.member_id), text: text(body.text) ?? "", done_at: text(body.done_at) },
+    };
   } catch {
     return { ok: false, status: "unavailable" };
   }
@@ -110,6 +165,37 @@ export function sampleDisplay(start: string, end: string, today: string): Displa
       ? e.start < end && e.end > start
       : new Date(e.start) < new Date(endAt) && new Date(e.end) > new Date(startAt),
   );
+  const pins: DisplayPin[] = [];
+  const pin = (member: string | null, title: string, text: string | null, daysAgo: number, until: number | null) =>
+    pins.push({
+      id: `p${pins.length}`, title, text, member_id: member, image_url: null,
+      pinned_at: at(shift(today, -daysAgo), 9), show_until: until === null ? null : shift(today, until),
+    });
+  pin(m.family, "Maple Street block party", "Saturday, 4 PM at the corner of Maple and 3rd. Bring a dish to share.", 1, 8);
+  pin(m.murphy, "Valley Vet reminder", "Rabies booster due next month. Book a visit before the 15th.", 2, 30);
+  pin(m.emily, "Book club", "Wednesday at 7 PM at Dana's. Bring the last two chapters.", 3, 6);
+  pin(m.family, "Thank-you card from the Riveras", "Thanks so much for feeding our cat while we were away!", 4, null);
+  pin(m.cam, "Old flyer", "This one has expired and should not show.", 9, -2);
+  const chores: DisplayChore[] = [];
+  const chore = (member: string, text: string, done: "today" | "yesterday" | null = null) =>
+    chores.push({
+      id: `c${chores.length}`, member_id: member, text,
+      done_at: done === null ? null : at(done === "today" ? today : shift(today, -1), 10),
+    });
+  chore(m.cam, "Call the plumber");
+  chore(m.cam, "Empty the dishwasher");
+  chore(m.cam, "Pick up dry cleaning", "today");
+  chore(m.cam, "Take out the trash");
+  chore(m.cam, "Old chore, done yesterday", "yesterday");
+  chore(m.cam, "Buy Murphy's food");
+  chore(m.emily, "Set the table");
+  chore(m.emily, "Feed Murphy");
+  chore(m.emily, "Fold the laundry");
+  chore(m.emily, "Library books back");
+  chore(m.emily, "RSVP to Dana");
+  chore(m.emily, "Water the plants");
+  chore(m.emily, "Call Grandma");
+  chore(m.emily, "Order the cake", "today");
   return {
     time_zone: "America/Los_Angeles",
     members: [
@@ -128,6 +214,8 @@ export function sampleDisplay(start: string, end: string, today: string): Displa
     synced_at: new Date().toISOString(),
     stale: false,
     needs_reconnect: false,
+    pins,
+    chores,
     sample: true,
   };
 }

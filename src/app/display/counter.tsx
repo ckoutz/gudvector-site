@@ -1,15 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { DisplayData, DisplayEvent, DisplayMember } from "@/lib/household";
+import { Board, type Ticks } from "./board";
 import { useOwnScreen, usePairFromLink } from "./link-screen";
 
-type View = "day" | "week" | "month";
+type View = "day" | "week" | "month" | "board";
 
 const SERIF: CSSProperties = { fontFamily: 'Georgia, "Times New Roman", serif' };
 const REFRESH_MS = 5 * 60_000;
 const IDLE_MS = 5 * 60_000;
 const STALE_MS = 15 * 60_000;
+const SAVE_NOTE_MS = 6_000;
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -21,7 +23,7 @@ const RING_NIGHT = ["#f0a06a", "#e58aa8", "#a58cf0", "#6cc4dc", "#9ca3af"];
 const CARD_DAY = [["#d6e8f0", "#1d4f6b"], ["#f5dbe4", "#7a2445"], ["#f5e3c3", "#7a4d10"], ["#ebe6da", "#3d3a33"]];
 const CARD_NIGHT = [["#17323d", "#9fd3e6"], ["#3a1b27", "#f0a9c2"], ["#3a2c14", "#f0c98a"], ["#2a2924", "#ddd7c8"]];
 
-type Theme = {
+export type Theme = {
   night: boolean;
   bg: string;
   panel: string;
@@ -71,7 +73,7 @@ const timeLabel = (minutes: number) => {
 };
 
 function range(view: View, anchor: string): [string, string] {
-  if (view === "day") return [anchor, shift(anchor, 1)];
+  if (view === "day" || view === "board") return [anchor, shift(anchor, 1)];
   if (view === "week") {
     const start = shift(anchor, -dow(anchor));
     return [start, shift(start, 7)];
@@ -161,6 +163,14 @@ export function Counter({ sample }: { sample: boolean }) {
   const [override, setOverride] = useState<{ night: boolean; period: string } | null>(null);
   const [touchedAt, setTouchedAt] = useState(0);
   const [nudge, setNudge] = useState(0);
+  // Cross-offs shown before the data has them: pending saves, saved ones until
+  // a refresh started after the save lands, and every tick in sample mode.
+  const [overrides, setOverrides] = useState<Record<string, { done_at: string | null; seq: number; savedAt?: number }>>({});
+  // Set to the failed tap's number; cleared a few seconds later.
+  const [saveFailed, setSaveFailed] = useState(0);
+  const seq = useRef(0);
+  // Saves for the same chore go one after another, so the last tap is the last write.
+  const saving = useRef(new Map<string, Promise<unknown>>());
 
   const pairing = usePairFromLink();
   const own = useOwnScreen();
@@ -177,6 +187,12 @@ export function Counter({ sample }: { sample: boolean }) {
       clearInterval(p);
     };
   }, []);
+
+  useEffect(() => {
+    if (!saveFailed) return;
+    const t = setTimeout(() => setSaveFailed(0), SAVE_NOTE_MS);
+    return () => clearTimeout(t);
+  }, [saveFailed]);
 
   // Back to today's Day view after a few idle minutes.
   useEffect(() => {
@@ -208,10 +224,17 @@ export function Counter({ sample }: { sample: boolean }) {
     };
 
     const run = async () => {
+      const started = Date.now();
       const [main, next] = await Promise.all([load(start, end), load(today, shift(today, 8))]);
       if (!live) return;
       if (main) setData(main);
       if (next) setUpcoming(next);
+      if (main || next) {
+        setOverrides((o) => {
+          const keep = Object.entries(o).filter(([, v]) => !v.savedAt || v.savedAt > started);
+          return keep.length === Object.keys(o).length ? o : Object.fromEntries(keep);
+        });
+      }
     };
     run();
     const t = setInterval(run, REFRESH_MS);
@@ -239,16 +262,63 @@ export function Counter({ sample }: { sample: boolean }) {
     );
   }
 
+  const source = data ?? upcoming;
+  const board = view === "board";
+  const views: View[] = source?.pins || source?.chores ? ["day", "week", "month", "board"] : ["day", "week", "month"];
   const offline = !okAt || now.getTime() - okAt > STALE_MS;
   const notes: string[] = [];
-  if (sample) notes.push("Sample events. Nothing here is connected to a real calendar.");
+  if (sample) notes.push(board ? "Sample notes, cards and chores. Nothing here came from a real text or photo." : "Sample events. Nothing here is connected to a real calendar.");
   if (pairing === "linking") notes.push("Linking this screen to the new link…");
   if (pairing === "refused") notes.push("That new link was turned off or mistyped; still showing the old one.");
   if (pairing === "offline") notes.push("Couldn't check the new link; still showing the old one.");
   if (data?.needs_reconnect) notes.push("Google sign-in needs redoing in setup.");
   else if (offline && data) notes.push("Can't reach the calendar right now; showing the last copy.");
   else if (data?.stale) notes.push("Calendar copy is behind; it will catch up shortly.");
-  notes.push('Titles that make rings: "Vacation: Tahoe", "Working".');
+  if (!board) notes.push('Titles that make rings: "Vacation: Tahoe", "Working".');
+
+  const ticks: Ticks = Object.fromEntries(Object.entries(overrides).map(([id, v]) => [id, v.done_at]));
+  const tick = async (id: string, done: boolean) => {
+    const n = ++seq.current;
+    setOverrides((o) => ({ ...o, [id]: { done_at: done ? new Date().toISOString() : null, seq: n } }));
+    if (sample) return;
+    const drop = (o: typeof overrides) => {
+      if (o[id]?.seq !== n) return o;
+      const rest = { ...o };
+      delete rest[id];
+      return rest;
+    };
+    const queue = saving.current;
+    const job = (queue.get(id) ?? Promise.resolve())
+      .catch(() => {})
+      .then(() =>
+        fetch(`/display/chores/${encodeURIComponent(id)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ done }),
+          cache: "no-store",
+        }),
+      );
+    queue.set(id, job);
+    job.finally(() => {
+      if (queue.get(id) === job) queue.delete(id);
+    }).catch(() => {});
+    try {
+      const res = await job;
+      if (res.ok) {
+        const body = (await res.json()) as { done_at: string | null };
+        setOverrides((o) => (o[id]?.seq === n ? { ...o, [id]: { done_at: body.done_at, seq: n, savedAt: Date.now() } } : o));
+        return;
+      }
+      setOverrides(drop);
+      // 401: the link was turned off; the next refresh shows the link screen.
+      if (res.status !== 401) {
+        setSaveFailed(n);
+      }
+    } catch {
+      setOverrides(drop);
+      setSaveFailed(n);
+    }
+  };
 
   const touch = () => setTouchedAt((n) => n + 1);
   const step = (n: number) => {
@@ -286,7 +356,7 @@ export function Counter({ sample }: { sample: boolean }) {
 
           <div className="mt-3 flex items-center gap-3">
             <div className="flex rounded-xl p-1" style={{ background: theme.night ? "#262b2e" : "#ebe6da" }}>
-              {(["day", "week", "month"] as View[]).map((v) => (
+              {views.map((v) => (
                 <button
                   key={v}
                   type="button"
@@ -298,7 +368,7 @@ export function Counter({ sample }: { sample: boolean }) {
                   className="rounded-lg px-4 py-2 text-[16px] font-medium min-[1100px]:px-5 min-[1100px]:py-2.5 min-[1100px]:text-[17px]"
                   style={view === v ? { background: theme.night ? "#ece8df" : "#2f6b3a", color: theme.night ? "#15181a" : "#fff" } : {}}
                 >
-                  {v === "day" ? "Day by person" : v === "week" ? "Week" : "Month"}
+                  {v === "day" ? "Day by person" : v === "week" ? "Week" : v === "month" ? "Month" : "Cork board"}
                 </button>
               ))}
             </div>
@@ -323,6 +393,18 @@ export function Counter({ sample }: { sample: boolean }) {
               <div className="flex flex-1 items-center justify-center text-xl" style={{ color: theme.muted }}>
                 Loading the calendar…
               </div>
+            ) : board ? (
+              <Board
+                data={data}
+                pins={data.pins ?? []}
+                chores={data.chores ?? []}
+                ticks={ticks}
+                onTick={tick}
+                saveFailed={saveFailed > 0}
+                today={today}
+                tz={tz}
+                theme={theme}
+              />
             ) : view === "day" ? (
               <DayView data={data} placed={placed} day={shown} theme={theme} nowMin={shown === today ? here.minutes : null} />
             ) : (

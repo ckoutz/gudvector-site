@@ -89,3 +89,14 @@ p {
     scroll-behavior: auto !important;
   }
 }
+
+/* Counter display: a ticked line on a cork-board sticky fades, then closes up. */
+@keyframes sticky-vanish {
+  0% { opacity: 1; transform: none; max-height: 90px; }
+  55% { opacity: 0; transform: translateX(14px) rotate(-2deg) scale(0.92); max-height: 90px; }
+  100% { opacity: 0; transform: translateX(14px) scale(0.92); max-height: 0; }
+}
+.sticky-vanish {
+  overflow: hidden;
+  animation: sticky-vanish ease-in forwards;
+}
