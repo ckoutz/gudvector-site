@@ -135,7 +135,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   const [who, setWho] = useState<string | null>(initial?.who ?? null);
   const [anchor, setAnchor] = useState<string | null>(null);
   // The Week or Month a day was opened from, for the way back.
-  const [cameFrom, setCameFrom] = useState<View | null>(null);
+  const [cameFrom, setCameFrom] = useState<{ view: View; anchor: string | null } | null>(null);
   const [ask, setAsk] = useState<{ day: string; who: string; n: number } | null>(null);
   const [data, setData] = useState<DisplayData | null>(initial?.data ?? null);
   const [upcoming, setUpcoming] = useState<DisplayData | null>(initial?.upcoming ?? null);
@@ -428,7 +428,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     onClick: (e: MouseEvent) => {
       e.preventDefault();
       touch();
-      setCameFrom(view === "week" || view === "month" ? view : null);
+      setCameFrom(view === "week" || view === "month" ? { view, anchor } : null);
       setView("day");
       setAnchor(day);
     },
@@ -546,13 +546,14 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                       type="button"
                       onClick={() => {
                         touch();
-                        setView(cameFrom);
+                        setView(cameFrom.view);
+                        setAnchor(cameFrom.anchor);
                         setCameFrom(null);
                       }}
                       className="flex min-h-11 items-center"
                     >
                       <span className="rounded-xl border px-3.5 py-1.5 text-[15px]" style={{ borderColor: theme.line, background: theme.panel }}>
-                        ← Back to {cameFrom === "week" ? "week" : "month"}
+                        ← Back to {cameFrom.view === "week" ? "week" : "month"}
                       </span>
                     </button>
                     <h2 className="text-[22px] font-bold min-[1100px]:text-[26px]" style={SERIF}>
