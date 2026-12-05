@@ -217,6 +217,9 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   const [now, setNow] = useState(() => (initial ? new Date(initial.now) : new Date()));
   const [tz, setTz] = useState(initial?.tz ?? FALLBACK_TZ);
   const [view, setView] = useState<View>(initial?.view ?? "day");
+  // Cork board full screen: header, controls and side column hidden until ✕ or another view.
+  const [full, setFull] = useState(false);
+  if (full && view !== "board") setFull(false);
   const [who, setWho] = useState<string | null>(initial?.who ?? null);
   const [anchor, setAnchor] = useState<string | null>(null);
   // The Week or Month a day was opened from, for the way back.
@@ -743,6 +746,8 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     today={today}
     tz={tz}
     theme={theme}
+    full={full}
+    onFull={() => setFull(true)}
   />
   );
   const wake = () => {
@@ -756,6 +761,15 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
       {/* The installed app's status bar follows the day or night background. */}
       <meta name="theme-color" content={theme.bg} />
       {night && screen?.dim !== false && <div aria-hidden className="pointer-events-none fixed inset-0 z-[70] bg-black/25" />}
+      {full && board && data && (
+        <div className="fixed inset-0 z-[65] flex flex-col p-4 min-[1100px]:p-5" style={{ background: theme.bg }}>
+          <div className="absolute right-4 top-4 z-10 flex items-center gap-3 min-[1100px]:right-5 min-[1100px]:top-5" style={SERIF}>
+            <span><span className="text-[26px] font-bold leading-none">{c.time.includes(":") ? c.time : `${c.time}:00`}</span><span className="ml-1 text-[14px] font-bold">{c.ampm}</span></span>
+            <button type="button" onClick={() => setFull(false)} aria-label="Exit full screen" className="flex h-11 w-11 items-center justify-center rounded-full border text-[20px]" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }}>✕</button>
+          </div>
+          {boardView(data)}
+        </div>
+      )}
       {asleep && idleBoard && data ? (
         <div className="fixed inset-0 z-[80] flex flex-col p-5" style={{ background: theme.bg }}>
           <div inert className="pointer-events-none flex min-h-0 flex-1 flex-col">{boardView(data)}</div>
@@ -875,7 +889,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                 Loading the calendar…
               </div>
             ) : board ? (
-              boardView(data)
+              full ? null : boardView(data)
             ) : view === "day" ? (
               <>
                 {(cameFrom || shown !== today) && (
