@@ -317,6 +317,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
   const scripted = useSyncExternalStore(noSubscribe, () => true, () => false);
   const addRef = useRef<HTMLDetailsElement>(null);
   const [addFor, setAddFor] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const cards = boardPins(pins, today);
   // Chores whose person is null or no longer a member match no one, so they don't show.
   const people = data.members.filter((m) => m.does_chores !== false && chores.some((t) => t.member_id === m.id));
@@ -407,6 +408,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
         onAdd={() => {
           setBig(null);
           setAddFor(item.sticky!.person.id);
+          setAdding(true);
           addRef.current?.setAttribute("open", "");
         }}
         onDelete={(id) => void onDelete(id)}
@@ -425,9 +427,9 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
   return (
     <>
       {/* Full screen leaves room on the right for the clock and the way back. */}
-      <div className={`mb-2 ${full ? "hidden" : "flex"} items-center justify-between gap-3`}>
+      <div className={`mb-2 ${full && !adding ? "hidden" : "flex"} items-center justify-between gap-3`}>
         <h2 className="text-[22px] font-bold min-[1100px]:text-[26px]" style={SERIF}>Pinboard</h2>
-        <AddTodo data={data} onAdd={onAdd} theme={theme} detailsRef={addRef} who={addFor} setWho={setAddFor} />
+        <AddTodo data={data} onAdd={onAdd} theme={theme} detailsRef={addRef} who={addFor} setWho={setAddFor} onToggle={setAdding} />
         {onFull && scripted && !full && (
           <button type="button" onClick={onFull} className="flex min-h-11 shrink-0 items-center" aria-label="Full screen">
             <span className="rounded-full border px-3 py-1 text-[14px] font-semibold min-[1100px]:text-[15px]" style={{ background: theme.panel, borderColor: theme.line }}>
@@ -513,9 +515,9 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
 
 // "+ Add a to-do": pick whose sticky, type it, Save. A plain form, so it
 // also works without scripts (the server adds it and reloads the board).
-function AddTodo({ data, onAdd, theme, detailsRef, who, setWho }: {
+function AddTodo({ data, onAdd, theme, detailsRef, who, setWho, onToggle }: {
   data: DisplayData; onAdd: (memberId: string, text: string) => Promise<boolean>; theme: Theme;
-  detailsRef: RefObject<HTMLDetailsElement | null>; who: string | null; setWho: (id: string) => void;
+  detailsRef: RefObject<HTMLDetailsElement | null>; who: string | null; setWho: (id: string) => void; onToggle: (open: boolean) => void;
 }) {
   const people = data.members.filter((m) => m.does_chores !== false);
   const chosen = who ?? people[0]?.id ?? "";
@@ -524,7 +526,7 @@ function AddTodo({ data, onAdd, theme, detailsRef, who, setWho }: {
   const [failed, setFailed] = useState(false);
   if (!people.length) return null;
   return (
-    <details ref={detailsRef} className="relative shrink-0">
+    <details ref={detailsRef} className="relative shrink-0" onToggle={(e) => onToggle(e.currentTarget.open)}>
       <summary className="flex min-h-11 cursor-pointer list-none items-center">
         <span className="rounded-full border px-3 py-1 text-[14px] font-semibold min-[1100px]:text-[15px]" style={{ background: theme.panel, borderColor: theme.line }}>
           <span className="mr-0.5 text-[12px]" aria-hidden>+</span> Add a to-do
