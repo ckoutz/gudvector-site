@@ -95,8 +95,30 @@ export type DisplayData = {
   // Status tags, outer to inner, and this screen's own settings.
   tags?: StatusTag[];
   screen?: ScreenValues;
+  // Where cork-board items were moved to, shared by every screen of the household.
+  layout?: { boxes: Record<string, BoardBox> };
   sample?: boolean;
 };
+
+// Left, top, width, height as fractions of the cork board.
+export type BoardBox = [number, number, number, number];
+
+// Save where everything on the cork board sits (replaces the whole arrangement).
+export async function saveBoardLayout(key: string, boxes: Record<string, BoardBox>): Promise<boolean> {
+  if (!gvasEnv.apiUrl) return false;
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/board/layout`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ boxes }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
 
 export type DisplayCard = {
   id: string;

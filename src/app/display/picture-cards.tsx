@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type CSSProperties } from "react";
 import type { CardAction, DisplayCard, DisplayData } from "@/lib/household";
+import { type Mover, ResizeHandle } from "./board-move";
 import type { Theme } from "./counter";
 
 const NOTE_MS = 10_000;
@@ -61,8 +62,14 @@ function Fastener({ card }: { card: DisplayCard }) {
 // Picture cards on the cork board: a little crooked, overlapping, with a pin
 // or tape; tap one to make it big, with Pin/Unpin and Take down. Plain links
 // and forms, so it works without scripts too.
-export function PictureCards({ cards, theme, onAction }: {
+// A moved card sits where it was put, upright apart from its tilt.
+function spotted(spot: CSSProperties | undefined, tilt: number, auto: CSSProperties): CSSProperties {
+  return spot?.position ? { ...spot, transform: `rotate(${tilt}deg)` } : { ...auto, ...spot };
+}
+
+export function PictureCards({ cards, theme, onAction, mover }: {
   data: DisplayData;
+  mover?: Mover;
   cards: DisplayCard[];
   theme: Theme;
   onAction: (id: string, action: CardAction) => Promise<string | null>;
@@ -100,8 +107,9 @@ export function PictureCards({ cards, theme, onAction }: {
   const button: CSSProperties = { borderColor: "#0003", background: "#fffdf8", color: "#222" };
   const all = [...board, ...shelf];
   return (
-    <div className="relative min-h-0 flex-1">
+    <div className={`${mover?.free ? "" : "relative "}min-h-0 flex-1`}>
       {board.map((card, i) => {
+        const key = `c-${card.id}`;
         const col = i % cols;
         const row = Math.floor(i / cols);
         const ratio = card.has_image && card.width && card.height ? card.width / card.height : 0.85;
@@ -121,7 +129,8 @@ export function PictureCards({ cards, theme, onAction }: {
               setMessage(null);
             }}
             className="absolute block"
-            style={{
+            {...mover?.item(key, false)}
+            style={spotted(mover?.place(key, card.pinned ? 40 : 10 + i), tilt, {
               left: `${left}%`,
               top: `${top}%`,
               height: `${(100 / rowsN) * 0.92}%`,
@@ -129,10 +138,11 @@ export function PictureCards({ cards, theme, onAction }: {
               maxWidth: `${(100 / cols) * 1.3}%`,
               transform: `translateX(-50%) rotate(${tilt}deg)`,
               zIndex: card.pinned ? 40 : 10 + i,
-            }}
+            })}
           >
             <Fastener card={card} />
             <Face card={card} big={false} />
+            {mover?.held === key && <ResizeHandle {...mover.handle(key, false)} />}
           </a>
         );
       })}
