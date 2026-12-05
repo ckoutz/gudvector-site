@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { FlightRoute, LiveFlight } from "@/lib/household";
 import type { Theme } from "./counter";
 import { CloseX } from "./close-x";
+import { Globe, offRouteNm, toLL } from "./globe";
 
 const GLOW = "#2f7de1";
 
@@ -83,6 +84,7 @@ export function FlightPanel({
   const [busy, setBusy] = useState(false);
   // FlightAware's route: asked for once each time the panel opens.
   const [route, setRoute] = useState<FlightRoute | null>(null);
+  const [asks, setAsks] = useState(0);
   useEffect(() => {
     if (!callsign) return;
     let live = true;
@@ -93,7 +95,18 @@ export function FlightPanel({
     return () => {
       live = false;
     };
-  }, [callsign]);
+  }, [callsign, asks]);
+  // A fresh position far off the stored route: ask once more while open (Oma
+  // decides whether that's worth a FlightAware lookup).
+  const [strayed, setStrayed] = useState(false);
+  const off =
+    route?.origin && route.destination && live?.airborne && live.latitude != null && live.longitude != null
+      ? offRouteNm(toLL(live.latitude, live.longitude), toLL(route.origin.latitude, route.origin.longitude), toLL(route.destination.latitude, route.destination.longitude))
+      : 0;
+  if (off > 30 && !strayed) {
+    setStrayed(true);
+    setAsks((n) => n + 1);
+  }
   const clock = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: tz }) : "");
   const [error, setError] = useState("");
   const pill = { background: theme.panel, borderColor: theme.line, color: theme.ink };
@@ -216,6 +229,7 @@ export function FlightPanel({
             )}
             {route?.origin && route.destination && (
               <div className="mt-3">
+                <Globe route={route} live={seen} />
                 <p className="text-[19px] font-bold">
                   {route.origin.code} → {route.destination.code}
                   <span className="ml-2 text-[15px] font-normal" style={{ color: theme.muted }}>{route.origin.city} to {route.destination.city}</span>
