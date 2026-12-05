@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import type { DisplayData, DisplayEvent, DisplayMember } from "@/lib/household";
+import { Board, Chores } from "./board";
 import { useOwnScreen, usePairFromLink } from "./link-screen";
 
-type View = "day" | "week" | "month";
+type View = "day" | "week" | "month" | "board";
 
 const SERIF: CSSProperties = { fontFamily: 'Georgia, "Times New Roman", serif' };
 const REFRESH_MS = 5 * 60_000;
@@ -21,7 +22,7 @@ const RING_NIGHT = ["#f0a06a", "#e58aa8", "#a58cf0", "#6cc4dc", "#9ca3af"];
 const CARD_DAY = [["#d6e8f0", "#1d4f6b"], ["#f5dbe4", "#7a2445"], ["#f5e3c3", "#7a4d10"], ["#ebe6da", "#3d3a33"]];
 const CARD_NIGHT = [["#17323d", "#9fd3e6"], ["#3a1b27", "#f0a9c2"], ["#3a2c14", "#f0c98a"], ["#2a2924", "#ddd7c8"]];
 
-type Theme = {
+export type Theme = {
   night: boolean;
   bg: string;
   panel: string;
@@ -71,7 +72,7 @@ const timeLabel = (minutes: number) => {
 };
 
 function range(view: View, anchor: string): [string, string] {
-  if (view === "day") return [anchor, shift(anchor, 1)];
+  if (view === "day" || view === "board") return [anchor, shift(anchor, 1)];
   if (view === "week") {
     const start = shift(anchor, -dow(anchor));
     return [start, shift(start, 7)];
@@ -239,16 +240,19 @@ export function Counter({ sample }: { sample: boolean }) {
     );
   }
 
+  const source = data ?? upcoming;
+  const board = view === "board";
+  const views: View[] = source?.pins ? ["day", "week", "month", "board"] : ["day", "week", "month"];
   const offline = !okAt || now.getTime() - okAt > STALE_MS;
   const notes: string[] = [];
-  if (sample) notes.push("Sample events. Nothing here is connected to a real calendar.");
+  if (sample) notes.push(board ? "Sample notes, cards and chores. Nothing here came from a real text or photo." : "Sample events. Nothing here is connected to a real calendar.");
   if (pairing === "linking") notes.push("Linking this screen to the new link…");
   if (pairing === "refused") notes.push("That new link was turned off or mistyped; still showing the old one.");
   if (pairing === "offline") notes.push("Couldn't check the new link; still showing the old one.");
   if (data?.needs_reconnect) notes.push("Google sign-in needs redoing in setup.");
   else if (offline && data) notes.push("Can't reach the calendar right now; showing the last copy.");
   else if (data?.stale) notes.push("Calendar copy is behind; it will catch up shortly.");
-  notes.push('Titles that make rings: "Vacation: Tahoe", "Working".');
+  if (!board) notes.push('Titles that make rings: "Vacation: Tahoe", "Working".');
 
   const touch = () => setTouchedAt((n) => n + 1);
   const step = (n: number) => {
@@ -286,7 +290,7 @@ export function Counter({ sample }: { sample: boolean }) {
 
           <div className="mt-3 flex items-center gap-3">
             <div className="flex rounded-xl p-1" style={{ background: theme.night ? "#262b2e" : "#ebe6da" }}>
-              {(["day", "week", "month"] as View[]).map((v) => (
+              {views.map((v) => (
                 <button
                   key={v}
                   type="button"
@@ -298,7 +302,7 @@ export function Counter({ sample }: { sample: boolean }) {
                   className="rounded-lg px-4 py-2 text-[16px] font-medium min-[1100px]:px-5 min-[1100px]:py-2.5 min-[1100px]:text-[17px]"
                   style={view === v ? { background: theme.night ? "#ece8df" : "#2f6b3a", color: theme.night ? "#15181a" : "#fff" } : {}}
                 >
-                  {v === "day" ? "Day by person" : v === "week" ? "Week" : "Month"}
+                  {v === "day" ? "Day by person" : v === "week" ? "Week" : v === "month" ? "Month" : "Cork board"}
                 </button>
               ))}
             </div>
@@ -323,6 +327,8 @@ export function Counter({ sample }: { sample: boolean }) {
               <div className="flex flex-1 items-center justify-center text-xl" style={{ color: theme.muted }}>
                 Loading the calendar…
               </div>
+            ) : board ? (
+              <Board data={data} pins={data.pins ?? []} today={today} tz={tz} theme={theme} />
             ) : view === "day" ? (
               <DayView data={data} placed={placed} day={shown} theme={theme} nowMin={shown === today ? here.minutes : null} />
             ) : (
@@ -357,7 +363,11 @@ export function Counter({ sample }: { sample: boolean }) {
         </main>
 
         <aside className="flex min-h-0 flex-col gap-4">
-          <Upcoming data={upcoming} tz={tz} now={now} theme={theme} />
+          {board && source?.chores ? (
+            <Chores key={today} data={source} chores={source.chores} theme={theme} />
+          ) : (
+            <Upcoming data={upcoming} tz={tz} now={now} theme={theme} />
+          )}
           <MomBot data={upcoming} tz={tz} now={now} theme={theme} />
         </aside>
       </div>
