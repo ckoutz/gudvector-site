@@ -48,6 +48,16 @@ export type DisplayChore = {
 };
 
 // Fetched and cached by GVAS (Open-Meteo); degrees F, rain = chance in percent.
+// A recurring chore due today, for the side column (who has it was decided
+// at the start of the day; `note` says why, e.g. "Cam is working").
+export type DisplayRoutine = {
+  id: string;
+  member_id: string | null;
+  text: string;
+  note: string;
+  done_at: string | null;
+};
+
 export type WeatherIcon = "clear" | "partly" | "cloudy" | "fog" | "rain" | "snow" | "storm";
 export type DisplayWeather = {
   place: string;
@@ -74,6 +84,7 @@ export type DisplayData = {
   chores?: DisplayChore[];
   // Pictures texted to Oma; board cards first, then the shelf.
   cards?: DisplayCard[];
+  routines?: DisplayRoutine[];
   weather?: DisplayWeather | null;
   sample?: boolean;
 };
@@ -249,10 +260,10 @@ export async function undoEvent(key: string, id: string): Promise<number> {
   }
 }
 
-export async function saveChore(key: string, id: string, done: boolean): Promise<ChoreSaveResult> {
+export async function saveChore(key: string, id: string, done: boolean, kind: "chores" | "routines" = "chores"): Promise<ChoreSaveResult> {
   if (!gvasEnv.apiUrl) return { ok: false, status: "unavailable" };
   try {
-    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/chores/${encodeURIComponent(id)}`, {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/${kind}/${encodeURIComponent(id)}`, {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({ done }),
@@ -378,6 +389,11 @@ export function sampleDisplay(start: string, end: string, today: string): Displa
   chore(m.emily, "Call Grandma");
   chore(m.emily, "Order the cake", "today");
   chores.push({ id: "c-added", member_id: m.cam, text: "Return library books", done_at: null, added_here: true });
+  const routines: DisplayRoutine[] = [
+    { id: "r0", member_id: m.emily, text: "Take out the trash", note: "Cam is working", done_at: null },
+    { id: "r1", member_id: m.cam, text: "Feed Murphy", note: "", done_at: at(today, 8) },
+    { id: "r2", member_id: m.emily, text: "Water the plants", note: "", done_at: null },
+  ];
   return {
     time_zone: "America/Los_Angeles",
     members: [
@@ -398,6 +414,7 @@ export function sampleDisplay(start: string, end: string, today: string): Displa
     needs_reconnect: false,
     pins,
     chores,
+    routines,
     weather: sampleWeather(today),
     cards: sampleCards(today, m),
     sample: true,
