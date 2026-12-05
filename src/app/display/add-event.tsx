@@ -26,7 +26,7 @@ function later(hhmm: string, minutes: number) {
 }
 
 // "+ Event": a big form (name, day, start and end or all day, whose calendar), a
-// confirm step, then Undo for 5 minutes. The screen can only add events.
+// confirm step, then a short "Added" note. The screen can only add events.
 // Opened by the + in a person's Day view column (ask), for that person and day.
 export function AddEvent({ data, today, theme, onUse, ask }: { data: DisplayData | null; today: string; theme: Theme; onUse: () => void; ask: { day: string; who: string; n: number } | null }) {
   const [open, setOpen] = useState(false);
@@ -39,18 +39,17 @@ export function AddEvent({ data, today, theme, onUse, ask }: { data: DisplayData
   const [step, setStep] = useState<"form" | "confirm" | "saving">("form");
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<AddedEvent | null>(null);
-  const [left, setLeft] = useState(0);
+  // Notes on the wall screen go away by themselves.
   useEffect(() => {
     if (!added) return;
-    const tickDown = () => {
-      const s = Math.max(0, Math.round((Date.parse(added.undo_until) - Date.now()) / 1000));
-      setLeft(s);
-      if (s === 0) setAdded(null);
-    };
-    tickDown();
-    const t = setInterval(tickDown, 1000);
-    return () => clearInterval(t);
+    const t = setTimeout(() => setAdded(null), 10_000);
+    return () => clearTimeout(t);
   }, [added]);
+  useEffect(() => {
+    if (!error || open) return;
+    const t = setTimeout(() => setError(null), 10_000);
+    return () => clearTimeout(t);
+  }, [error, open]);
   const [seen, setSeen] = useState(0);
   if (ask && ask.n !== seen && step !== "saving") {
     setSeen(ask.n);
@@ -106,12 +105,6 @@ export function AddEvent({ data, today, theme, onUse, ask }: { data: DisplayData
       setStep("confirm");
     }
   };
-  const undo = async () => {
-    if (!added) return;
-    const res = await fetch(`/display/events/${encodeURIComponent(added.id)}/undo`, { method: "POST", cache: "no-store" }).catch(() => null);
-    setAdded(null);
-    if (!res || res.status !== 204) setError("Too late to undo; remove it in Google Calendar.");
-  };
   const pill = (on: boolean): CSSProperties => (on ? { background: theme.ink, color: theme.panel, borderColor: theme.ink } : { borderColor: theme.line });
   const field: CSSProperties = { background: theme.night ? "#00000033" : "#ffffff", borderColor: theme.line, color: theme.ink };
   const box: CSSProperties = { background: theme.panel, borderColor: theme.line, color: theme.ink };
@@ -120,9 +113,6 @@ export function AddEvent({ data, today, theme, onUse, ask }: { data: DisplayData
       {added && (
         <div role="status" className="fixed bottom-4 right-4 z-40 flex w-[min(232px,40vw)] flex-col items-stretch gap-2 rounded-2xl border p-3 shadow-xl" style={box}>
           <span className="text-[15px]">Added &quot;{added.title}&quot; to {added.calendar}.</span>
-          <button type="button" onClick={undo} className="rounded-full px-4 py-2 text-[16px] font-semibold text-white" style={{ background: "#9b2c2c" }}>
-            Undo ({Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")})
-          </button>
         </div>
       )}
       {!added && error && !open && (

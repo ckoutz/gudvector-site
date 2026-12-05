@@ -356,6 +356,8 @@ export function sampleDisplay(start: string, end: string, today: string): Displa
   }
   timed(m.cam, "Lunch with Sam", today, 12, 13);
   timed(m.cam, "Work call", today, 12.5, 13.5);
+  timed(m.family, "Dinner", today, 21.5, 22.5);
+  timed(m.emily, "Early run", today, 5.5, 6.5);
   timed(m.emily, "Dentist", shift(today, 1), 16, 17);
   timed(m.murphy, "Vet visit", shift(today, 1), 10, 11);
   timed(m.cam, "Dinner with Sam", shift(week0, 14), 19, 21);
