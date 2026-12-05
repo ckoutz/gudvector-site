@@ -138,7 +138,8 @@ export function Counter({ sample, initial }: { sample: boolean; initial: Initial
   const [okAt, setOkAt] = useState<number | null>(initial?.data ? Date.parse(initial.now) : null);
   const [unlinked, setUnlinked] = useState(false);
   const [override, setOverride] = useState<{ night: boolean; period: string } | null>(null);
-  const [touchedAt, setTouchedAt] = useState(0);
+  // A reload into Week, Month or the board still goes back to Day when idle.
+  const [touchedAt, setTouchedAt] = useState(initial?.view && initial.view !== "day" ? 1 : 0);
   const [nudge, setNudge] = useState(0);
   // Cross-offs shown before the data has them: pending saves, saved ones until
   // a refresh started after the save lands, and every tick in sample mode.
