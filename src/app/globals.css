@@ -100,3 +100,12 @@ p {
   overflow: hidden;
   animation: sticky-vanish ease-in forwards;
 }
+
+/* An enlarged cork board sticky or card. */
+@keyframes board-zoom {
+  from { opacity: 0; transform: scale(0.6); }
+  to { opacity: 1; transform: none; }
+}
+.board-zoom {
+  animation: board-zoom 220ms ease-out;
+}
