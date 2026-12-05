@@ -8,6 +8,9 @@ const HOLD_MS = 500;
 const SLOP_PX = 10;
 const DROP_MS = 8_000;
 const MIN = 0.06;
+// Brought-to-front items stack above the rest of their group: unpinned stays
+// under the Shelf (30) and pins, pins stay under a picked-up item (45).
+const FRONT = { loose: [20, 9], pinned: [41, 4] } as const;
 
 type Boxes = Record<string, BoardBox>;
 type Gesture = { key: string; mode: "wait" | "move" | "size"; x: number; y: number; start: BoardBox; square: boolean; moved: boolean; timer?: ReturnType<typeof setTimeout> };
@@ -47,6 +50,7 @@ export function useBoardMove(boardRef: RefObject<HTMLElement | null>, saved: Box
   const g = useRef<Gesture | null>(null);
   const latest = useRef(boxes);
   const swallow = useRef(false);
+  const [front, setFront] = useState<{ key: string; pinned: boolean }[]>([]);
   if (savedKey !== prevKey && !held) {
     setPrevKey(savedKey);
     setBoxes(saved ?? {});
@@ -158,6 +162,31 @@ export function useBoardMove(boardRef: RefObject<HTMLElement | null>, saved: Box
     setBoxes(next);
   };
 
+  // Partly under another card or sticky: some spot of it has one on top.
+  const covered = (el: HTMLElement) => {
+    const root = boardRef.current;
+    if (!root) return false;
+    const r = el.getBoundingClientRect();
+    for (const fx of [0.15, 0.5, 0.85]) {
+      for (const fy of [0.15, 0.5, 0.85]) {
+        const stack = document.elementsFromPoint(r.left + r.width * fx, r.top + r.height * fy);
+        const mine = stack.findIndex((n) => el.contains(n));
+        if (mine < 0) continue;
+        if (stack.slice(0, mine).some((n) => { const m = n.closest("[data-move]"); return m && m !== el && root.contains(m); })) return true;
+      }
+    }
+    return false;
+  };
+  const raise = (key: string, el: HTMLElement) => {
+    const pinned = Number(getComputedStyle(el).zIndex) >= 40;
+    setFront((list) => {
+      const rest = list.filter((f) => f.key !== key);
+      const mine = rest.filter((f) => f.pinned === pinned);
+      const drop = new Set(mine.slice(0, Math.max(0, mine.length - (FRONT[pinned ? "pinned" : "loose"][1] - 1))).map((f) => f.key));
+      return [...rest.filter((f) => !drop.has(f.key)), { key, pinned }];
+    });
+  };
+
   const up = () => {
     const s = g.current;
     g.current = null;
@@ -180,6 +209,17 @@ export function useBoardMove(boardRef: RefObject<HTMLElement | null>, saved: Box
           swallow.current = false;
           e.preventDefault();
           e.stopPropagation();
+          return;
+        }
+        // A tap on a partly covered item brings it to the front; the next tap enlarges it.
+        // Pins stay on top, so once it is the front of its group a tap enlarges it.
+        const el = e.currentTarget as HTMLElement;
+        const pinned = Number(getComputedStyle(el).zIndex) >= 40;
+        const top = front.filter((f) => f.pinned === pinned).at(-1)?.key === key;
+        if (!top && covered(el)) {
+          e.preventDefault();
+          e.stopPropagation();
+          raise(key, el);
         }
       },
       onContextMenu: (e) => e.preventDefault(),
@@ -195,9 +235,12 @@ export function useBoardMove(boardRef: RefObject<HTMLElement | null>, saved: Box
     }),
     place: (key, z) => {
       const box = boxes[key];
-      const lift: CSSProperties = held === key ? { zIndex: 45, outline: "3px dashed #2f6b3a", outlineOffset: 4, touchAction: "none" } : { zIndex: z };
+      const at = front.find((f) => f.key === key);
+      const [base] = FRONT[at?.pinned ? "pinned" : "loose"];
+      const level = at ? base + front.filter((f) => f.pinned === at.pinned).indexOf(at) : z;
+      const lift: CSSProperties = held === key ? { zIndex: 45, outline: "3px dashed #2f6b3a", outlineOffset: 4, touchAction: "none" } : { zIndex: level };
       const still: CSSProperties = { WebkitTouchCallout: "none", WebkitUserSelect: "none", userSelect: "none" };
-      if (!box) return held === key ? { ...still, ...lift } : still;
+      if (!box) return held === key || at ? { ...still, ...lift } : still;
       return { ...still, position: "absolute", left: `${box[0] * 100}%`, top: `${box[1] * 100}%`, width: `${box[2] * 100}%`, height: `${box[3] * 100}%`, ...lift };
     },
   };
