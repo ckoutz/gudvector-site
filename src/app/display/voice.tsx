@@ -114,6 +114,7 @@ export function OmaVoice({ theme, onChanged }: { theme: Theme; onChanged: () => 
     let loud = 0;
     let peak = 0;
     let spoke = false;
+    let live = false;
     let last = began;
     const tick = window.setInterval(() => {
       meter.getFloatTimeDomainData(buf);
@@ -121,8 +122,10 @@ export function OmaVoice({ theme, onChanged }: { theme: Theme; onChanged: () => 
       for (const v of buf) sum += v * v;
       const rms = Math.sqrt(sum / buf.length);
       const now = performance.now();
-      // The mic can hand over pure zeros while it warms up.
-      if (rms > 1e-5) {
+      // The mic can hand over pure zeros while it warms up; zeros after that
+      // (a mic that gates silence) are the room's floor.
+      if (rms > 1e-5) live = true;
+      if (live) {
         recent.push(rms);
         if (recent.length > FLOOR_TICKS) recent.shift();
         peak = Math.max(peak, rms);
