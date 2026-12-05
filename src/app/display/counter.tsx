@@ -467,15 +467,15 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     }
   };
 
-  const addTodo = async (memberId: string, text: string): Promise<boolean> => {
+  const addTodo = async (memberId: string, text: string, dueOn: string | null = null): Promise<boolean> => {
     touch();
-    let chore: DisplayChore = { id: `local-${++seq.current}`, member_id: memberId, text, done_at: null, added_here: true };
+    let chore: DisplayChore = { id: `local-${++seq.current}`, member_id: memberId, text, done_at: null, added_here: true, due_on: dueOn };
     if (!sample) {
       try {
         const res = await fetch("/display/chores", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ member_id: memberId, text }),
+          body: JSON.stringify({ member_id: memberId, text, ...(dueOn ? { due_on: dueOn } : {}) }),
           cache: "no-store",
         });
         if (!res.ok) return false;
