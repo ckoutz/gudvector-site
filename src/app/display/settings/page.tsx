@@ -1,0 +1,171 @@
+import type { Metadata } from "next";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { gvasEnv } from "@/lib/gvas";
+import { DISPLAY_COOKIE, sampleDisplay } from "@/lib/household";
+import { fetchSettings, SCREEN_DEFAULTS, type ScreenSettings } from "@/lib/screen";
+import { local, shift } from "../shared";
+import { tagsOf } from "../status";
+
+export const metadata: Metadata = { title: "Oma · Settings", robots: { index: false, follow: false, nocache: true }, referrer: "same-origin" };
+
+const SAMPLE_PALETTE: Record<string, string> = {
+  "#d0612a": "orange", "#b8456b": "rose", "#6a4bc4": "purple", "#1d6b8f": "blue", "#4b5563": "slate",
+  "#2f7d4f": "green", "#a16207": "amber", "#0f766e": "teal", "#7a2445": "berry", "#7a4d10": "brown",
+};
+
+function sample(): ScreenSettings {
+  const today = local(new Date(), "America/Los_Angeles").day;
+  const data = sampleDisplay(shift(today, -7), shift(today, 7), today);
+  return { values: SCREEN_DEFAULTS, tags: tagsOf(data), members: data.members, palette: SAMPLE_PALETTE, changes: [] };
+}
+
+const box = "rounded-2xl border border-[#e7e1d4] bg-white p-5";
+const h2 = "mb-3 text-[20px] font-semibold";
+const field = "flex min-h-11 items-center gap-3 text-[16px]";
+const button = "min-h-11 rounded-xl bg-[#2f6b3a] px-5 text-[16px] font-semibold text-white";
+const select = "min-h-11 rounded-lg border border-[#d8d1c2] bg-white px-3 text-[16px]";
+
+function Choice({ name, value, options }: { name: string; value: string; options: [string, string][] }) {
+  return (
+    <span className="flex flex-wrap gap-2">
+      {options.map(([v, label]) => (
+        <label key={v} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#d8d1c2] px-3">
+          <input type="radio" name={name} value={v} defaultChecked={value === v} className="h-5 w-5" />
+          {label}
+        </label>
+      ))}
+    </span>
+  );
+}
+
+function Colors({ palette, value }: { palette: Record<string, string>; value: string }) {
+  return (
+    <span className="flex flex-wrap gap-1.5">
+      {Object.entries(palette).map(([hex, name]) => (
+        <label key={hex} className="flex h-11 w-11 items-center justify-center" title={name}>
+          <input type="radio" name="color" value={hex} defaultChecked={hex === value} aria-label={name} className="peer sr-only" />
+          <span className="h-8 w-8 rounded-full ring-offset-2 peer-checked:ring-[3px] peer-checked:ring-[#24211c] peer-focus-visible:outline" style={{ background: hex }} />
+        </label>
+      ))}
+    </span>
+  );
+}
+
+// One screen of plain forms (each saves on its own, so it works without
+// scripts). Settings change only how this screen looks and sounds.
+export default async function SettingsPage({ searchParams }: PageProps<"/display/settings">) {
+  const key = gvasEnv.mock ? null : ((await cookies()).get(DISPLAY_COOKIE)?.value ?? null);
+  if (!gvasEnv.mock && !key) redirect("/display");
+  const loaded = key ? await fetchSettings(key) : { ok: true as const, data: sample() };
+  if (!loaded.ok && loaded.status === 401) redirect("/display");
+  const { note } = await searchParams;
+  const s = loaded.ok ? loaded.data : null;
+  const v = s?.values ?? SCREEN_DEFAULTS;
+  const people = s?.members.filter((m) => m.does_chores !== false) ?? [];
+  const whose = (id: string | null) => (id ? (s?.members.find((m) => m.id === id)?.name ?? "") : "Everyone");
+  return (
+    <main className="min-h-screen bg-[#f8f5ee] p-5 text-[#24211c]" style={{ fontFamily: "system-ui, sans-serif" }}>
+      <div className="mx-auto flex max-w-[980px] flex-col gap-4">
+        <div className="flex items-center justify-between">
+          <h1 className="text-[28px] font-semibold">Settings</h1>
+          <a href="/display" className="flex min-h-11 items-center rounded-xl border border-[#e7e1d4] bg-white px-5 text-[16px] font-semibold">Done</a>
+        </div>
+        {typeof note === "string" && <p role="status" className="rounded-xl bg-[#e4efe6] px-4 py-3 text-[16px]">{note.slice(0, 120)}</p>}
+        {!s && <p className="rounded-xl bg-[#f6dcc8] px-4 py-3 text-[16px]">{loaded.ok ? "" : loaded.error}</p>}
+        {s && (
+          <>
+            <form method="post" action="/display/settings/save" className={box}>
+              <input type="hidden" name="do" value="values" />
+              <h2 className={h2}>This screen</h2>
+              <div className="grid gap-3 min-[900px]:grid-cols-2">
+                <div className={field}>Night mode <Choice name="night" value={v.night} options={[["auto", "Auto (sunset)"], ["on", "On"], ["off", "Off"]]} /></div>
+                <label className={field}><input type="checkbox" name="dim" defaultChecked={v.dim} className="h-5 w-5" /> Dim the screen at night</label>
+                <div className={field}>Text size <Choice name="text" value={v.text} options={[["s", "Small"], ["m", "Medium"], ["l", "Large"]]} /></div>
+                <div className={field}>
+                  Start on
+                  <select name="view" defaultValue={v.view} className={select}>
+                    <option value="day">Day by person</option><option value="week">Week</option><option value="month">Month</option><option value="board">Cork board</option>
+                  </select>
+                </div>
+                <div className={field}>Week starts <Choice name="week_start" value={v.week_start} options={[["sun", "Sunday"], ["mon", "Monday"]]} /></div>
+                <div className={field}>Clock <Choice name="clock" value={v.clock} options={[["12", "12 hour"], ["24", "24 hour"]]} /></div>
+                <div className={field}>Weather <Choice name="units" value={v.units} options={[["f", "°F"], ["c", "°C"]]} /></div>
+                <div className={field}>
+                  <label className="flex items-center gap-3"><input type="checkbox" name="saver" defaultChecked={v.saver} className="h-5 w-5" /> Board photos after</label>
+                  <select name="saver_minutes" defaultValue={String(v.saver_minutes)} className={select}>
+                    {[2, 5, 10, 15, 30, 60].map((m) => <option key={m} value={m}>{m} min</option>)}
+                  </select>
+                  idle
+                </div>
+              </div>
+              <div className="mt-3 flex flex-wrap items-center gap-2 text-[16px]">
+                Show:
+                {([["box_chores", "Today's chores", v.boxes.chores], ["box_due", "Due soon", v.boxes.due], ["box_coming", "Coming up", v.boxes.coming], ["box_oma", "Oma box", v.boxes.oma]] as const).map(([name, label, on]) => (
+                  <label key={name} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#d8d1c2] px-3"><input type="checkbox" name={name} defaultChecked={on} className="h-5 w-5" /> {label}</label>
+                ))}
+              </div>
+              <input type="hidden" name="voice" value={v.voice} />
+              <input type="hidden" name="volume" value={v.volume} />
+              <button className={`${button} mt-4`}>Save</button>
+            </form>
+
+            <section className={box}>
+              <h2 className={h2}>Person colours</h2>
+              <div className="flex flex-col gap-2">
+                {people.map((m) => (
+                  <form key={m.id} method="post" action="/display/settings/save" className="flex flex-wrap items-center gap-3">
+                    <input type="hidden" name="do" value="color" />
+                    <input type="hidden" name="member_id" value={m.id} />
+                    <span className="w-20 text-[17px] font-semibold">{m.name}</span>
+                    <Colors palette={s.palette} value={m.color ?? ""} />
+                    <button className={button}>Save</button>
+                  </form>
+                ))}
+              </div>
+            </section>
+
+            <section className={box}>
+              <h2 className={h2}>Status tags</h2>
+              <p className="mb-3 text-[15px] text-[#6b665c]">An all-day event whose title starts with the event title rings that person&apos;s day and fills it with the colour. Family-calendar tags go on everyone&apos;s day.</p>
+              <div className="flex flex-col gap-3">
+                {[...s.tags.map((t) => ({ t, add: false })), { t: { id: "", name: "", trigger: "", member_id: null, color: "#2f7d4f", enabled: true, away: false }, add: true }].map(({ t, add }) => (
+                  <form key={t.id || "new"} method="post" action="/display/settings/save" className="flex flex-wrap items-center gap-2 rounded-xl border border-[#ece6d8] p-3" style={{ background: add ? "#faf8f2" : `${t.color}14` }}>
+                    <input type="hidden" name="do" value={add ? "new_tag" : "tag"} />
+                    {!add && <input type="hidden" name="id" value={t.id} />}
+                    <span className="h-6 w-6 rounded-md" style={{ border: `3px solid ${t.color}`, background: `${t.color}2e` }} aria-hidden />
+                    <input name="name" defaultValue={t.name} placeholder={add ? "New tag (Trip)" : "Name"} aria-label="Name" maxLength={40} required className={`${select} w-36`} />
+                    <input name="trigger" defaultValue={t.trigger} placeholder="Event title" aria-label="Event title that turns it on" maxLength={40} required className={`${select} w-32`} />
+                    <select name="member_id" defaultValue={t.member_id ?? ""} aria-label="Whose calendar" className={select}>
+                      <option value="">Everyone</option>
+                      {s.members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                    </select>
+                    <Colors palette={s.palette} value={t.color} />
+                    {!add && <label className="flex min-h-11 items-center gap-2"><input type="checkbox" name="enabled" defaultChecked={t.enabled} className="h-5 w-5" /> On</label>}
+                    <label className="flex min-h-11 items-center gap-2"><input type="checkbox" name="away" defaultChecked={t.away} className="h-5 w-5" /> Not home for chores</label>
+                    <button className={button}>{add ? "Add" : "Save"}</button>
+                    {!add && <span className="sr-only">{whose(t.member_id)}</span>}
+                  </form>
+                ))}
+              </div>
+            </section>
+
+            <section className={box}>
+              <h2 className={h2}>Oma voice</h2>
+              <p className="text-[16px] text-[#6b665c]">Voices, samples and volume arrive with the voice unit. The default is your ElevenLabs Flash voice.</p>
+            </section>
+
+            {s.changes.length > 0 && (
+              <section className={box}>
+                <h2 className={h2}>Recent changes</h2>
+                <ul className="flex flex-col gap-1 text-[14px] text-[#6b665c]">
+                  {s.changes.slice(0, 8).map((c) => <li key={`${c.at}${c.what}`}>{new Date(c.at).toLocaleString("en-US", { timeZone: "America/Los_Angeles", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} · {c.by}: {c.what}</li>)}
+                </ul>
+              </section>
+            )}
+          </>
+        )}
+      </div>
+    </main>
+  );
+}
