@@ -3,9 +3,8 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { DisplayData, DisplayEvent, DisplayMember } from "@/lib/household";
 import { Board, type Ticks } from "./board";
+import { DISPLAY_JS_COOKIE, dom, dow, FALLBACK_TZ, local, range, shift, type InitialDisplay, type View } from "./shared";
 import { useOwnScreen, usePairFromLink } from "./link-screen";
-
-type View = "day" | "week" | "month" | "board";
 
 const SERIF: CSSProperties = { fontFamily: 'Georgia, "Times New Roman", serif' };
 const REFRESH_MS = 5 * 60_000;
@@ -44,24 +43,6 @@ const NIGHT_THEME: Theme = {
   today: "#4a4220", rings: RING_NIGHT, cards: CARD_NIGHT,
 };
 
-// ---- dates (all as YYYY-MM-DD in the household's time zone) ---------------
-
-function shift(day: string, days: number): string {
-  const d = new Date(`${day}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-const dow = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay();
-const dom = (day: string) => Number(day.slice(8, 10));
-
-function local(instant: Date, tz: string): { day: string; minutes: number } {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-  }).formatToParts(instant);
-  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "00";
-  return { day: `${get("year")}-${get("month")}-${get("day")}`, minutes: Number(get("hour")) * 60 + Number(get("minute")) };
-}
-
 function clock(minutes: number): { time: string; ampm: string } {
   const h = Math.floor(minutes / 60) % 24;
   const m = minutes % 60;
@@ -71,19 +52,6 @@ const timeLabel = (minutes: number) => {
   const c = clock(minutes);
   return `${c.time} ${c.ampm}`;
 };
-
-function range(view: View, anchor: string): [string, string] {
-  if (view === "day" || view === "board") return [anchor, shift(anchor, 1)];
-  if (view === "week") {
-    const start = shift(anchor, -dow(anchor));
-    return [start, shift(start, 7)];
-  }
-  const first = `${anchor.slice(0, 8)}01`;
-  const start = shift(first, -dow(first));
-  const nextMonth = shift(`${anchor.slice(0, 8)}28`, 7).slice(0, 8) + "01";
-  const rows = Math.ceil((dow(first) + (Date.parse(nextMonth) - Date.parse(first)) / 86_400_000) / 7);
-  return [start, shift(start, rows * 7)];
-}
 
 // ---- events ----------------------------------------------------------------
 
@@ -149,16 +117,21 @@ function Dots({ data, e, theme }: { data: DisplayData; e: Placed; theme: Theme }
   );
 }
 
+// Tells the server this browser runs the client JS, so it leaves out the meta refresh.
+function markScriptRuns() {
+  document.cookie = `${DISPLAY_JS_COOKIE}=1; path=/display; max-age=86400; samesite=strict`;
+}
+
 // ---- the screen ------------------------------------------------------------
 
-export function Counter({ sample }: { sample: boolean }) {
-  const [now, setNow] = useState(() => new Date());
-  const [tz, setTz] = useState("America/Los_Angeles");
+export function Counter({ sample, initial }: { sample: boolean; initial: InitialDisplay | null }) {
+  const [now, setNow] = useState(() => (initial ? new Date(initial.now) : new Date()));
+  const [tz, setTz] = useState(initial?.tz ?? FALLBACK_TZ);
   const [view, setView] = useState<View>("day");
   const [anchor, setAnchor] = useState<string | null>(null);
-  const [data, setData] = useState<DisplayData | null>(null);
-  const [upcoming, setUpcoming] = useState<DisplayData | null>(null);
-  const [okAt, setOkAt] = useState<number | null>(null);
+  const [data, setData] = useState<DisplayData | null>(initial?.data ?? null);
+  const [upcoming, setUpcoming] = useState<DisplayData | null>(initial?.upcoming ?? null);
+  const [okAt, setOkAt] = useState<number | null>(initial?.data ? Date.parse(initial.now) : null);
   const [unlinked, setUnlinked] = useState(false);
   const [override, setOverride] = useState<{ night: boolean; period: string } | null>(null);
   const [touchedAt, setTouchedAt] = useState(0);
@@ -178,11 +151,15 @@ export function Counter({ sample }: { sample: boolean }) {
   const today = here.day;
   const shown = anchor ?? today;
   const [start, end] = range(view, shown);
+  // The server already fetched today's Day view; skip refetching it on load.
+  const seeded = useRef(initial?.data ? `${start}|${end}|${today}` : null);
 
   useEffect(() => {
+    const first = setTimeout(() => setNow(new Date()), 0);
     const t = setInterval(() => setNow(new Date()), 15_000);
     const p = setInterval(() => setNudge((n) => (n + 1) % 8), 120_000);
     return () => {
+      clearTimeout(first);
       clearInterval(t);
       clearInterval(p);
     };
@@ -225,6 +202,7 @@ export function Counter({ sample }: { sample: boolean }) {
 
     const run = async () => {
       const started = Date.now();
+      markScriptRuns();
       const [main, next] = await Promise.all([load(start, end), load(today, shift(today, 8))]);
       if (!live) return;
       if (main) setData(main);
@@ -236,7 +214,10 @@ export function Counter({ sample }: { sample: boolean }) {
         });
       }
     };
-    run();
+    if (seeded.current === `${start}|${end}|${today}`) {
+      seeded.current = null;
+      markScriptRuns();
+    } else run();
     const t = setInterval(run, REFRESH_MS);
     return () => {
       live = false;

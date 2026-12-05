@@ -1,0 +1,28 @@
+import { fetchDisplay, sampleDisplay, type DisplayData } from "@/lib/household";
+import { FALLBACK_TZ, local, range, shift, type InitialDisplay } from "./shared";
+
+type Loaded = { today: string; data: DisplayData | null; upcoming: DisplayData | null };
+
+// Today's Day view for the first HTML, so a browser that can't run the client
+// JS still shows it. A null key means sample data.
+export async function loadInitial(key: string | null): Promise<InitialDisplay | "unauthorized"> {
+  const now = new Date();
+  const load = async (tz: string): Promise<Loaded | "unauthorized"> => {
+    const today = local(now, tz).day;
+    const [start, end] = range("day", today);
+    const until = shift(today, 8);
+    if (!key) return { today, data: sampleDisplay(start, end, today), upcoming: sampleDisplay(today, until, today) };
+    const [main, next] = await Promise.all([fetchDisplay(key, start, end), fetchDisplay(key, today, until)]);
+    if (!main.ok && main.status === "unauthorized") return "unauthorized";
+    return { today, data: main.ok ? main.data : null, upcoming: next.ok ? next.data : null };
+  };
+  let got = await load(FALLBACK_TZ);
+  if (got === "unauthorized") return got;
+  const tz = got.data?.time_zone ?? FALLBACK_TZ;
+  // The household's "today" can differ from the fallback zone's.
+  if (local(now, tz).day !== got.today) {
+    got = await load(tz);
+    if (got === "unauthorized") return got;
+  }
+  return { now: now.toISOString(), tz, data: got.data, upcoming: got.upcoming };
+}

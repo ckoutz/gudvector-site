@@ -49,20 +49,55 @@ export function usePairFromLink(): PairState {
   return state;
 }
 
-export function LinkScreen() {
+export type LinkNotice = "bad" | "offline" | "refused" | null;
+
+// Pairing works without client JS through the form; with JS a display link
+// opened here (#key=...) still pairs on its own.
+export function LinkScreen({ notice }: { notice: LinkNotice }) {
   const state = usePairFromLink();
   const own = useOwnScreen();
-  const text = {
-    none: "This screen isn't linked yet. Open the display link from setup once on this iPad.",
-    linking: "Linking this screen…",
-    refused: "That link was turned off or mistyped. Make a new one in setup.",
-    offline: "Couldn't reach the calendar. Check the Wi-Fi and open the link again.",
-  }[state];
+  const text =
+    state !== "none"
+      ? {
+          linking: "Linking this screen…",
+          refused: "That link was turned off or mistyped. Make a new one in setup.",
+          offline: "Couldn't reach the calendar. Check the Wi-Fi and open the link again.",
+        }[state]
+      : {
+          bad: "That code didn't work. Codes last 30 minutes and work once.",
+          offline: "Couldn't reach the calendar. Check the Wi-Fi and try again.",
+          refused: "This screen's link was turned off. Enter a new pairing code or display link.",
+          none: "This screen isn't linked yet. Enter the pairing code from setup, or open the display link once on this iPad.",
+        }[notice ?? "none"];
   return (
     <div ref={own} className="fixed inset-0 z-[60] flex items-center justify-center bg-[#f7f3ea] p-8 text-[#24211c]">
-      <div className="max-w-xl text-center">
+      <div className="w-full max-w-2xl text-center">
         <h1 className="font-serif text-4xl">Counter calendar</h1>
-        <p className="mt-4 text-xl">{text}</p>
+        <p className="mt-4 text-xl" role={notice || state !== "none" ? "status" : undefined}>
+          {text}
+        </p>
+        <form method="post" action="/display/session" className="mt-10 text-left">
+          <label htmlFor="link" className="block text-lg font-medium">
+            Pairing code or display link
+          </label>
+          <div className="mt-2 flex gap-3">
+            <input
+              id="link"
+              name="link"
+              type="text"
+              required
+              maxLength={600}
+              autoComplete="off"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              className="min-w-0 flex-1 rounded-2xl border-2 border-[#d8d0bf] bg-white px-5 py-4 text-2xl outline-none focus:border-[#2f7f7a]"
+            />
+            <button type="submit" className="rounded-2xl bg-[#2f7f7a] px-8 py-4 text-2xl font-semibold text-white">
+              Link
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );
