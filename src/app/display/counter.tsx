@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import type { DisplayData, DisplayEvent, DisplayMember } from "@/lib/household";
-import { Board, Chores } from "./board";
+import { Board, type Ticks } from "./board";
 import { useOwnScreen, usePairFromLink } from "./link-screen";
 
 type View = "day" | "week" | "month" | "board";
@@ -162,7 +162,8 @@ export function Counter({ sample }: { sample: boolean }) {
   const [override, setOverride] = useState<{ night: boolean; period: string } | null>(null);
   const [touchedAt, setTouchedAt] = useState(0);
   const [nudge, setNudge] = useState(0);
-  const [ticks, setTicks] = useState<{ day: string; on: Record<string, boolean> }>({ day: "", on: {} });
+  // Ticks stay on this screen only (the display key is read-only).
+  const [ticks, setTicks] = useState<Ticks>({});
 
   const pairing = usePairFromLink();
   const own = useOwnScreen();
@@ -243,7 +244,7 @@ export function Counter({ sample }: { sample: boolean }) {
 
   const source = data ?? upcoming;
   const board = view === "board";
-  const views: View[] = source?.pins ? ["day", "week", "month", "board"] : ["day", "week", "month"];
+  const views: View[] = source?.pins || source?.todos ? ["day", "week", "month", "board"] : ["day", "week", "month"];
   const offline = !okAt || now.getTime() - okAt > STALE_MS;
   const notes: string[] = [];
   if (sample) notes.push(board ? "Sample notes, cards and chores. Nothing here came from a real text or photo." : "Sample events. Nothing here is connected to a real calendar.");
@@ -329,7 +330,16 @@ export function Counter({ sample }: { sample: boolean }) {
                 Loading the calendar…
               </div>
             ) : board ? (
-              <Board data={data} pins={data.pins ?? []} today={today} tz={tz} theme={theme} />
+              <Board
+                data={data}
+                pins={data.pins ?? []}
+                todos={data.todos ?? []}
+                ticks={ticks}
+                onTick={(id, on) => setTicks((t) => ({ ...t, [id]: on ? new Date().toISOString() : null }))}
+                today={today}
+                tz={tz}
+                theme={theme}
+              />
             ) : view === "day" ? (
               <DayView data={data} placed={placed} day={shown} theme={theme} nowMin={shown === today ? here.minutes : null} />
             ) : (
@@ -364,17 +374,7 @@ export function Counter({ sample }: { sample: boolean }) {
         </main>
 
         <aside className="flex min-h-0 flex-col gap-4">
-          {board && source?.chores ? (
-            <Chores
-              data={source}
-              chores={source.chores}
-              theme={theme}
-              ticked={ticks.day === today ? ticks.on : {}}
-              onTick={(id, on) => setTicks((t) => ({ day: today, on: { ...(t.day === today ? t.on : {}), [id]: on } }))}
-            />
-          ) : (
-            <Upcoming data={upcoming} tz={tz} now={now} theme={theme} />
-          )}
+          <Upcoming data={upcoming} tz={tz} now={now} theme={theme} />
           <MomBot data={upcoming} tz={tz} now={now} theme={theme} />
         </aside>
       </div>

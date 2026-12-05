@@ -20,11 +20,10 @@ export type DisplayEvent = {
   block: Block | null;
 };
 
-// Something pinned to the cork board: a typed note, or a "card" (later a
-// cleaned-up photo of a real card, flyer or notice sent in by text).
+// A card pinned to the cork board (later a cleaned-up photo of a real card,
+// flyer or notice sent in by text).
 export type DisplayPin = {
   id: string;
-  kind: "note" | "card";
   title: string;
   text: string | null;
   // Who it's for; null means everyone.
@@ -35,7 +34,15 @@ export type DisplayPin = {
   show_until: string | null;
 };
 
-export type DisplayChore = { id: string; title: string; member_id: string; done: boolean };
+// One line on a person's sticky (a chore, or later a note added by text).
+export type DisplayTodo = {
+  id: string;
+  member_id: string;
+  text: string;
+  added_at: string;
+  // When it was ticked; it drops off the sticky after that day ends.
+  done_at: string | null;
+};
 
 export type DisplayData = {
   time_zone: string;
@@ -48,7 +55,7 @@ export type DisplayData = {
   needs_reconnect: boolean;
   // Absent until GVAS sends them; the screen hides the board and chores then.
   pins?: DisplayPin[];
-  chores?: DisplayChore[];
+  todos?: DisplayTodo[];
   sample?: boolean;
 };
 
@@ -131,27 +138,35 @@ export function sampleDisplay(start: string, end: string, today: string): Displa
       : new Date(e.start) < new Date(endAt) && new Date(e.end) > new Date(startAt),
   );
   const pins: DisplayPin[] = [];
-  const pin = (kind: DisplayPin["kind"], member: string | null, title: string, text: string | null, daysAgo: number, until: number | null) =>
+  const pin = (member: string | null, title: string, text: string | null, daysAgo: number, until: number | null) =>
     pins.push({
-      id: `p${pins.length}`, kind, title, text, member_id: member, image_url: null,
+      id: `p${pins.length}`, title, text, member_id: member, image_url: null,
       pinned_at: at(shift(today, -daysAgo), 9), show_until: until === null ? null : shift(today, until),
     });
-  pin("note", m.family, "Grocery list", "Eggs, oat milk, coffee, lemons, dog treats", 0, 3);
-  pin("card", m.family, "Maple Street block party", "Saturday, 4 PM at the corner of Maple and 3rd. Bring a dish to share.", 1, 8);
-  pin("note", m.cam, "Call the plumber", "Kitchen sink drains slowly. Ask about Tuesday morning.", 1, 5);
-  pin("card", m.murphy, "Valley Vet reminder", "Rabies booster due next month. Book a visit before the 15th.", 2, 30);
-  pin("note", m.emily, "Library books due Thursday", "Three books on the hall table.", 2, 4);
-  pin("card", m.family, "Thank-you card from the Riveras", "Thanks so much for feeding our cat while we were away!", 4, null);
-  pin("note", m.murphy, "Murphy ate early today", "No dinner scoop tonight.", 0, 0);
-  pin("card", m.emily, "Book club", "Wednesday at 7 PM at Dana's. Bring the last two chapters.", 3, 6);
-  pin("note", m.cam, "Old note", "This one has expired and should not show.", 9, -2);
-  const chores: DisplayChore[] = [
-    ["Empty the dishwasher", m.cam],
-    ["Take out the trash", m.cam],
-    ["Set the table", m.emily],
-    ["Feed Murphy", m.emily],
-    ["Fold the laundry", m.emily],
-  ].map(([title, member], i) => ({ id: `c${i}`, title, member_id: member, done: false }));
+  pin(m.family, "Maple Street block party", "Saturday, 4 PM at the corner of Maple and 3rd. Bring a dish to share.", 1, 8);
+  pin(m.murphy, "Valley Vet reminder", "Rabies booster due next month. Book a visit before the 15th.", 2, 30);
+  pin(m.emily, "Book club", "Wednesday at 7 PM at Dana's. Bring the last two chapters.", 3, 6);
+  pin(m.family, "Thank-you card from the Riveras", "Thanks so much for feeding our cat while we were away!", 4, null);
+  pin(m.cam, "Old flyer", "This one has expired and should not show.", 9, -2);
+  const todos: DisplayTodo[] = [];
+  const todo = (member: string, text: string, done: "today" | "yesterday" | null = null) =>
+    todos.push({
+      id: `t${todos.length}`, member_id: member, text, added_at: at(shift(today, -1), 8 + todos.length / 4),
+      done_at: done === null ? null : at(done === "today" ? today : shift(today, -1), 10),
+    });
+  todo(m.cam, "Call the plumber");
+  todo(m.cam, "Empty the dishwasher");
+  todo(m.cam, "Pick up dry cleaning", "today");
+  todo(m.cam, "Take out the trash");
+  todo(m.cam, "Old chore, done yesterday", "yesterday");
+  todo(m.cam, "Buy Murphy's food");
+  todo(m.emily, "Set the table");
+  todo(m.emily, "Feed Murphy");
+  todo(m.emily, "Fold the laundry");
+  todo(m.emily, "Library books back");
+  todo(m.emily, "RSVP to Dana");
+  todo(m.emily, "Water the plants");
+  todo(m.emily, "Call Grandma");
   return {
     time_zone: "America/Los_Angeles",
     members: [
@@ -171,7 +186,7 @@ export function sampleDisplay(start: string, end: string, today: string): Displa
     stale: false,
     needs_reconnect: false,
     pins,
-    chores,
+    todos,
     sample: true,
   };
 }
