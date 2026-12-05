@@ -115,6 +115,34 @@ export type DisplayData = {
 
 export type DisplayFlight = { callsign: string; day: string };
 
+export type FlightAirport = { code: string; name: string; city: string; latitude: number; longitude: number };
+// FlightAware's route for today's flight, asked for only when the plane panel opens.
+export type FlightRoute = {
+  status: "connected" | "key not accepted" | "not set up";
+  note: string | null;
+  origin: FlightAirport | null;
+  destination: FlightAirport | null;
+  departed_at: string | null;
+  flightaware_eta: string | null;
+  updated_at: string | null;
+  // Worked out from the free position when estimated, else FlightAware's.
+  eta: string | null;
+  percent: number | null;
+  estimated: boolean;
+  landed: boolean;
+};
+
+export async function flightRouteCall(key: string): Promise<{ ok: true; data: FlightRoute } | { ok: false; status: number }> {
+  if (!gvasEnv.apiUrl) return { ok: false, status: 503 };
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/flight/route`, { headers: { Authorization: `Bearer ${key}` }, cache: "no-store", signal: AbortSignal.timeout(40_000) });
+    if (!res.ok) return { ok: false, status: res.status === 401 ? 401 : 503 };
+    return { ok: true, data: (await res.json()) as FlightRoute };
+  } catch {
+    return { ok: false, status: 503 };
+  }
+}
+
 // Where the plane is, from free OpenSky data; found is false while it can't be seen.
 export type LiveFlight = {
   flight: DisplayFlight | null;
