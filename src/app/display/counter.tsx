@@ -17,7 +17,8 @@ import { restore, useOwnScreen, usePairFromLink } from "./link-screen";
 import { shade, statusFill, tagOf, tagsOf } from "./status";
 
 const SERIF: CSSProperties = { fontFamily: 'Georgia, "Times New Roman", serif' };
-const REFRESH_MS = 60_000;
+// Changes made by text (after YES) show within this; changes made on this screen show at once.
+const REFRESH_MS = 30_000;
 const WHO_IDLE_MS = 2 * 60_000;
 const STALE_MS = 15 * 60_000;
 const BUILD = process.env.DISPLAY_BUILD ?? "dev";
@@ -392,6 +393,12 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const swiped = useRef(false);
   const cache = useRef(new Map<string, DisplayData>(seedKey && initial?.data ? [[seedKey, initial.data]] : []));
+  // Bumped after any save on this screen: refetch what's shown and the side column now.
+  const [fresh, setFresh] = useState(0);
+  const refreshNow = useCallback(() => {
+    cache.current.clear();
+    setFresh((n) => n + 1);
+  }, []);
   useEffect(() => {
     let live = true;
     const key = `${start}|${end}|${today}`;
@@ -450,7 +457,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
       live = false;
       clearInterval(t);
     };
-  }, [start, end, today, mon, near]);
+  }, [start, end, today, mon, near, fresh]);
 
   const screen = data?.screen;
   const boxes = screen?.boxes ?? { chores: true, due: true, coming: true, oma: true };
@@ -767,7 +774,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
       {/* The installed app's status bar follows the day or night background. */}
       <meta name="theme-color" content={theme.bg} />
       {night && screen?.dim !== false && <div aria-hidden className="pointer-events-none fixed inset-0 z-[70] bg-black/25" />}
-      {data && !preview && screen?.voice !== "off" && <OmaVoice theme={theme} />}
+      {data && !preview && screen?.voice !== "off" && <OmaVoice theme={theme} onChanged={refreshNow} />}
       {flightOpen && camWorking && <FlightPanel theme={theme} onClose={() => setFlightOpen(false)} />}
       {data && !preview && <KitchenTimers server={data.timers ?? []} theme={theme} picking={timerPick} onClose={() => setTimerPick(false)} />}
       {asleep && idleBoard && data ? (
@@ -779,10 +786,11 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
         asleep && <Saver cards={photos} onWake={wake} />
       )}
       <div className={`grid h-full gap-4 ${fullBoard ? "p-1.5" : "p-4 min-[1100px]:gap-5 min-[1100px]:p-5"} ${fullBoard ? "grid-cols-1" : "grid-cols-[minmax(0,1fr)_232px] min-[1100px]:grid-cols-[minmax(0,1fr)_280px]"}`} style={{ transform: `translate(${dx}px, ${dy}px)`, transition: "transform 20s linear" }}>
-        {/* Inside the grid so enlarged cards and their ✕ cover it. */}
+        {/* Inside the grid so enlarged cards and their ✕ (z-50 and up) cover it. */}
         {full && board && (
-          <div className="fixed right-4 top-4 z-[49] flex items-center gap-3 min-[1100px]:right-5 min-[1100px]:top-5" style={SERIF}>
-            <span><span className="text-[26px] font-bold leading-none">{c.time.includes(":") ? c.time : `${c.time}:00`}</span><span className="ml-1 text-[14px] font-bold">{c.ampm}</span></span>
+          <div className="fixed right-4 top-4 z-[49] flex items-center gap-2 min-[1100px]:right-5 min-[1100px]:top-5" style={SERIF}>
+            {/* A solid pill above every card (they top out at z-45), so a card in the corner slides under it. */}
+            <span className="flex h-12 items-center whitespace-nowrap rounded-full border px-4 shadow-sm" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }}><span className="text-[26px] font-bold leading-none">{c.time.includes(":") ? c.time : `${c.time}:00`}</span><span className="ml-1 text-[14px] font-bold">{c.ampm}</span></span>
             <CloseX onClose={() => setFull(false)} label="Exit full screen" className="" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }} />
           </div>
         )}
@@ -889,7 +897,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
           >
             {/* The add-event form opens over the calendar's top right. */}
             <div className="relative z-40 h-0">
-              <AddEvent data={upcoming ?? data} today={today} theme={theme} onUse={touch} ask={ask} onTodo={addTodo} onEdited={patchEvent} />
+              <AddEvent data={upcoming ?? data} today={today} theme={theme} onUse={touch} ask={ask} onTodo={addTodo} onEdited={patchEvent} onChanged={refreshNow} />
               {tapped && data && (
                 <EventCard
                   data={data}
@@ -898,7 +906,10 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                   theme={theme}
                   onClose={closeCard}
                   onEdit={(tapped.all_day ? shift(tapped.start, 1) === tapped.end : Date.parse(tapped.end) - Date.parse(tapped.start) <= 86_400_000) ? () => editEvent(tapped) : undefined}
-                  onDeleted={() => dropEvent(tapped.id)}
+                  onDeleted={() => {
+                    dropEvent(tapped.id);
+                    refreshNow();
+                  }}
                 />
               )}
             </div>

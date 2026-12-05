@@ -191,7 +191,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
 
             <section className={box}>
               <h2 className={h2}>Oma voice</h2>
-              <p className="text-[16px] text-[#6b665c]">Hold the mic button at the bottom left and talk; let go when you&apos;re done. The mic is on only while you hold it, and the recording is thrown away once it&apos;s turned into text. Oma&apos;s voice is Marin. Turn voice on or off above, next to Show.</p>
+              <p className="text-[16px] text-[#6b665c]">Tap the mic at the bottom left and talk. It stops by itself after a moment of quiet (or tap it again), and never listens longer than 20 seconds. The mic is on only while it says Listening, and the recording is thrown away once it&apos;s turned into text. Oma&apos;s voice is Marin. Turn voice on or off above, next to Show.</p>
               <HearIt />
             </section>
 
