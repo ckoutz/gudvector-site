@@ -45,6 +45,8 @@ export type DisplayChore = {
   done_at: string | null;
   // Added on this screen, so the screen may delete it.
   added_here?: boolean;
+  // YYYY-MM-DD it is due; dated to-dos go in the side column's Due soon, not on a sticky.
+  due_on?: string | null;
 };
 
 // Fetched and cached by GVAS (Open-Meteo); degrees F, rain = chance in percent.
@@ -389,6 +391,13 @@ export function sampleDisplay(start: string, end: string, today: string): Displa
   chore(m.emily, "Call Grandma");
   chore(m.emily, "Order the cake", "today");
   chores.push({ id: "c-added", member_id: m.cam, text: "Return library books", done_at: null, added_here: true });
+  const due = (member: string, text: string, days: number) =>
+    chores.push({ id: `d${chores.length}`, member_id: member, text, done_at: null, due_on: shift(today, days) });
+  due(m.cam, "Renew the car registration", -2);
+  due(m.emily, "Return the permission slip", 1);
+  due(m.family, "RSVP for Maya's birthday party", 3);
+  due(m.cam, "Pay the water bill", 10);
+  due(m.cam, "Renew passports", 30);
   const routines: DisplayRoutine[] = [
     { id: "r0", member_id: m.emily, text: "Take out the trash", note: "Cam is working", done_at: null },
     { id: "r1", member_id: m.cam, text: "Feed Murphy", note: "", done_at: at(today, 8) },
