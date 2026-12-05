@@ -218,6 +218,9 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   const [tz, setTz] = useState(initial?.tz ?? FALLBACK_TZ);
   const [view, setView] = useState<View>(initial?.view ?? "day");
   const [timerPick, setTimerPick] = useState(false);
+  // Cork board full screen: header, controls and side column hidden until ✕ or another view.
+  const [full, setFull] = useState(false);
+  if (full && view !== "board") setFull(false);
   const [who, setWho] = useState<string | null>(initial?.who ?? null);
   const [anchor, setAnchor] = useState<string | null>(null);
   // The Week or Month a day was opened from, for the way back.
@@ -487,6 +490,8 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
 
   const source = data ?? upcoming;
   const board = view === "board";
+  // Full screen keeps the same Board mounted (its Undo survives); the rest is hidden, so focus cannot reach it.
+  const fullBoard = full && board;
   const views: View[] = source?.pins || source?.chores ? ["day", "week", "month", "board"] : ["day", "week", "month"];
   const offline = !okAt || now.getTime() - okAt > STALE_MS;
   const notes: string[] = [];
@@ -732,6 +737,8 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     today={today}
     tz={tz}
     theme={theme}
+    full={full}
+    onFull={() => setFull(true)}
   />
   );
   const wake = () => {
@@ -746,6 +753,12 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
       <meta name="theme-color" content={theme.bg} />
       {night && screen?.dim !== false && <div aria-hidden className="pointer-events-none fixed inset-0 z-[70] bg-black/25" />}
       {data && !preview && <KitchenTimers server={data.timers ?? []} theme={theme} picking={timerPick} onClose={() => setTimerPick(false)} />}
+      {full && board && (
+        <div className="fixed right-4 top-4 z-[65] flex items-center gap-3 min-[1100px]:right-5 min-[1100px]:top-5" style={SERIF}>
+          <span><span className="text-[26px] font-bold leading-none">{c.time.includes(":") ? c.time : `${c.time}:00`}</span><span className="ml-1 text-[14px] font-bold">{c.ampm}</span></span>
+          <button type="button" onClick={() => setFull(false)} aria-label="Exit full screen" className="flex h-11 w-11 items-center justify-center rounded-full border text-[20px]" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }}>✕</button>
+        </div>
+      )}
       {asleep && idleBoard && data ? (
         <div className="fixed inset-0 z-[80] flex flex-col p-5" style={{ background: theme.bg }}>
           <div inert className="pointer-events-none flex min-h-0 flex-1 flex-col">{boardView(data)}</div>
@@ -754,9 +767,9 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
       ) : (
         asleep && <Saver cards={photos} onWake={wake} />
       )}
-      <div className="grid h-full grid-cols-[minmax(0,1fr)_232px] gap-4 p-4 min-[1100px]:grid-cols-[minmax(0,1fr)_280px] min-[1100px]:gap-5 min-[1100px]:p-5" style={{ transform: `translate(${dx}px, ${dy}px)`, transition: "transform 20s linear" }}>
+      <div className={`grid h-full gap-4 p-4 min-[1100px]:gap-5 min-[1100px]:p-5 ${fullBoard ? "grid-cols-1" : "grid-cols-[minmax(0,1fr)_232px] min-[1100px]:grid-cols-[minmax(0,1fr)_280px]"}`} style={{ transform: `translate(${dx}px, ${dy}px)`, transition: "transform 20s linear" }}>
         <main className="flex min-h-0 min-w-0 flex-col">
-          <header className="flex items-start justify-between">
+          <header className={`${fullBoard ? "hidden" : "flex"} items-start justify-between`}>
             <div>
               <h1 className="text-[28px] font-bold leading-tight min-[1100px]:text-[34px]" style={SERIF}>
                 {DOW[heading.getUTCDay()] === "Sun" ? "Sunday" : heading.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" })}, {MONTHS[heading.getUTCMonth()]} {heading.getUTCDate()}
@@ -773,7 +786,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
             </div>
           </header>
 
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <div className={`mt-2 ${fullBoard ? "hidden" : "flex"} flex-wrap items-center gap-x-3 gap-y-2`}>
             <div className="flex rounded-xl p-1" style={{ background: theme.night ? "#262b2e" : "#ebe6da" }}>
               {views.map((v) => (
                 <a
@@ -941,7 +954,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
           </section>
         </main>
 
-        <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain">
+        <aside className={`${fullBoard ? "hidden" : "flex"} min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain`}>
           {boxes.coming && <Upcoming data={upcoming} tz={tz} now={now} theme={theme} rows={routines.length ? 2 : dueSoon.length ? 4 : 6} />}
           {boxes.chores && routines.length > 0 && (
             <ChoresColumn
