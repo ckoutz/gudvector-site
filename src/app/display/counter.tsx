@@ -779,10 +779,11 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
         asleep && <Saver cards={photos} onWake={wake} />
       )}
       <div className={`grid h-full gap-4 ${fullBoard ? "p-1.5" : "p-4 min-[1100px]:gap-5 min-[1100px]:p-5"} ${fullBoard ? "grid-cols-1" : "grid-cols-[minmax(0,1fr)_232px] min-[1100px]:grid-cols-[minmax(0,1fr)_280px]"}`} style={{ transform: `translate(${dx}px, ${dy}px)`, transition: "transform 20s linear" }}>
-        {/* Inside the grid so enlarged cards and their ✕ cover it. */}
+        {/* Inside the grid so enlarged cards and their ✕ (z-50 and up) cover it. */}
         {full && board && (
-          <div className="fixed right-4 top-4 z-[49] flex items-center gap-3 min-[1100px]:right-5 min-[1100px]:top-5" style={SERIF}>
-            <span><span className="text-[26px] font-bold leading-none">{c.time.includes(":") ? c.time : `${c.time}:00`}</span><span className="ml-1 text-[14px] font-bold">{c.ampm}</span></span>
+          <div className="fixed right-4 top-4 z-[49] flex items-center gap-2 min-[1100px]:right-5 min-[1100px]:top-5" style={SERIF}>
+            {/* A solid pill above every card (they top out at z-45), so a card in the corner slides under it. */}
+            <span className="flex h-12 items-center whitespace-nowrap rounded-full border px-4 shadow-sm" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }}><span className="text-[26px] font-bold leading-none">{c.time.includes(":") ? c.time : `${c.time}:00`}</span><span className="ml-1 text-[14px] font-bold">{c.ampm}</span></span>
             <CloseX onClose={() => setFull(false)} label="Exit full screen" className="" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }} />
           </div>
         )}
