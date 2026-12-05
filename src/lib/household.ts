@@ -119,6 +119,8 @@ export type DisplayFlight = { callsign: string; day: string };
 export type LiveFlight = {
   flight: DisplayFlight | null;
   found: boolean;
+  // False when no free flight tracker answered (older GVAS: absent).
+  reachable?: boolean;
   airborne: boolean;
   altitude_ft: number | null;
   speed_kt: number | null;
