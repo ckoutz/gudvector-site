@@ -15,9 +15,14 @@ export function forgetKey() {
   } catch {}
 }
 
-// Re-links from the stored key when the cookie is gone, at most once a minute
-// so a refused cookie can't cause a reload loop.
-function restore() {
+// Set once a display link opened here is pairing, so the old stored key can't race it.
+let pairingFromLink = false;
+
+// Re-links from the stored key when the cookie is gone (or expired while the
+// app stayed open), at most once a minute so a refused cookie can't cause a
+// reload loop. Only GVAS refusing the key itself forgets it.
+export function restore() {
+  if (pairingFromLink) return;
   let key: string | null = null;
   try {
     key = localStorage.getItem(DISPLAY_KEY_STORE);
@@ -65,6 +70,7 @@ export function usePairFromLink(): PairState {
     const pair = () => {
       const key = new URLSearchParams(window.location.hash.slice(1)).get("key");
       if (!key) return;
+      pairingFromLink = true;
       history.replaceState(null, "", window.location.pathname);
       setState("linking");
       fetch("/display/session", {
