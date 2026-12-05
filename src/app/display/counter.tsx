@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import type { DisplayData, DisplayEvent, DisplayMember } from "@/lib/household";
+import type { DisplayData, DisplayEvent, DisplayMember, DisplayWeather, WeatherIcon } from "@/lib/household";
 import { Board, type Ticks } from "./board";
 import { dom, dow, FALLBACK_TZ, local, markScriptRuns, range, shift, type InitialDisplay, type View } from "./shared";
 import { restore, useOwnScreen, usePairFromLink } from "./link-screen";
@@ -310,6 +310,7 @@ export function Counter({ sample, initial }: { sample: boolean; initial: Initial
   };
 
   const people = data ? data.members.filter((m) => !m.is_group) : [];
+  const weather = data?.weather ?? upcoming?.weather ?? null;
   const c = clock(here.minutes);
   const heading = new Date(`${today}T12:00:00Z`);
 
@@ -386,7 +387,10 @@ export function Counter({ sample, initial }: { sample: boolean; initial: Initial
                 theme={theme}
               />
             ) : view === "day" ? (
-              <DayView data={data} placed={placed} day={shown} theme={theme} nowMin={shown === today ? here.minutes : null} />
+              <>
+                {shown === today && weather && <WeatherStrip weather={weather} tz={tz} now={now} theme={theme} />}
+                <DayView data={data} placed={placed} day={shown} theme={theme} nowMin={shown === today ? here.minutes : null} />
+              </>
             ) : (
               <>
                 <div className="mb-2 flex items-center justify-between gap-3">
@@ -409,7 +413,7 @@ export function Counter({ sample, initial }: { sample: boolean; initial: Initial
                   </div>
                 </div>
                 {view === "week" ? (
-                  <WeekView data={data} placed={placed} start={start} today={today} theme={theme} />
+                  <WeekView data={data} placed={placed} start={start} today={today} theme={theme} weather={weather} />
                 ) : (
                   <MonthView data={data} placed={placed} start={start} end={end} month={shown.slice(0, 7)} today={today} theme={theme} />
                 )}
@@ -580,7 +584,7 @@ function DayView({ data, placed, day, theme, nowMin }: { data: DisplayData; plac
   );
 }
 
-function WeekView({ data, placed, start, today, theme }: { data: DisplayData; placed: Placed[]; start: string; today: string; theme: Theme }) {
+function WeekView({ data, placed, start, today, theme, weather }: { data: DisplayData; placed: Placed[]; start: string; today: string; theme: Theme; weather: DisplayWeather | null }) {
   const days = Array.from({ length: 7 }, (_, i) => shift(start, i));
   return (
     <div className="grid min-h-0 flex-1 grid-cols-7 gap-2">
@@ -595,6 +599,7 @@ function WeekView({ data, placed, start, today, theme }: { data: DisplayData; pl
               <div>
                 <div className="text-[14px]" style={{ color: theme.muted }}>{DOW[dow(day)]}</div>
                 <div className="text-[26px] font-bold leading-none" style={SERIF}>{dom(day)}</div>
+                <DayWeather weather={weather} day={day} theme={theme} />
               </div>
               {labels.map((l) => (
                 <div key={l.id} className="text-[12px] font-semibold leading-tight" style={{ color: theme.rings[l.i] }}>{l.text}</div>
@@ -731,6 +736,98 @@ function MomBot({ data, tz, now, theme }: { data: DisplayData | null; tz: string
     <div className="rounded-2xl p-4" style={{ background: theme.night ? "#1f2a27" : "#e4efe6" }}>
       <div className="text-[13px] font-semibold tracking-wide" style={{ color: theme.muted }}>MOM BOT</div>
       <p className="mt-2 text-[15px] leading-snug min-[1100px]:text-[17px]">{lines.join(" ")}</p>
+    </div>
+  );
+}
+
+// Drawn, not emoji, so they look the same on every screen and suit both themes.
+function Icon({ kind, day = true, size }: { kind: WeatherIcon; day?: boolean; size: number }) {
+  const sun = "#f2b632", cloud = "#9aa5ad", drop = "#4b8fe0";
+  const cloudPath = <path d="M7 18h10a4 4 0 0 0 .4-8A6 6 0 0 0 6 11.5 3.5 3.5 0 0 0 7 18z" fill={cloud} />;
+  const body =
+    kind === "clear" ? (
+      day ? (
+        <g stroke={sun} strokeWidth="2" strokeLinecap="round">
+          <circle cx="12" cy="12" r="4.5" fill={sun} />
+          {[0, 45, 90, 135, 180, 225, 270, 315].map((a) => (
+            <line key={a} x1="12" y1="2.5" x2="12" y2="4.5" transform={`rotate(${a} 12 12)`} />
+          ))}
+        </g>
+      ) : (
+        <path d="M15.5 3.5a8.5 8.5 0 1 0 5 13.6A7 7 0 0 1 15.5 3.5z" fill="#d9d3a0" />
+      )
+    ) : kind === "partly" ? (
+      <g>
+        <circle cx="8.5" cy="8.5" r="4" fill={day ? sun : "#d9d3a0"} />
+        {cloudPath}
+      </g>
+    ) : kind === "fog" ? (
+      <g stroke={cloud} strokeWidth="2" strokeLinecap="round">
+        <line x1="4" y1="9" x2="20" y2="9" /><line x1="6" y1="13" x2="18" y2="13" /><line x1="4" y1="17" x2="20" y2="17" />
+      </g>
+    ) : (
+      <g>
+        <g transform="translate(0 -3)">{cloudPath}</g>
+        {kind === "rain" && <g stroke={drop} strokeWidth="2" strokeLinecap="round"><line x1="8" y1="17" x2="7" y2="21" /><line x1="12" y1="17" x2="11" y2="21" /><line x1="16" y1="17" x2="15" y2="21" /></g>}
+        {kind === "snow" && <g fill="#cfe3f5"><circle cx="8" cy="19" r="1.4" /><circle cx="12" cy="21" r="1.4" /><circle cx="16" cy="19" r="1.4" /></g>}
+        {kind === "storm" && <path d="M12 15l-2.5 4h3l-1.5 4 4-5.5h-3l1.5-2.5z" fill={sun} />}
+      </g>
+    );
+  return <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden className="inline-block shrink-0">{body}</svg>;
+}
+
+function hourLabel(h: number) {
+  return h === 0 ? "12 AM" : h < 12 ? `${h} AM` : h === 12 ? "Noon" : `${h - 12} PM`;
+}
+
+// Now with today's high and low, then 7 readings 2 hours apart (14 hours ahead).
+function WeatherStrip({ weather, tz, now, theme }: { weather: DisplayWeather; tz: string; now: Date; theme: Theme }) {
+  const here = local(now, tz);
+  const today = weather.days.find((d) => d.day === here.day);
+  const hours = weather.hours
+    .map((h) => ({ ...h, l: local(new Date(h.at), tz) }))
+    .filter((h) => new Date(h.at).getTime() > now.getTime() - 3_600_000)
+    .filter((_, i) => i % 2 === 0)
+    .slice(0, 8);
+  const wet = theme.night ? "#8cc4ff" : "#1f64b5";
+  return (
+    <div className="mb-2 flex items-stretch gap-3 rounded-2xl border px-3 py-2" style={{ background: theme.panel, borderColor: theme.line }} aria-label="Weather">
+      <div className="flex shrink-0 items-center gap-2 pr-3" style={{ borderRight: `1px solid ${theme.line}` }}>
+        <Icon kind={weather.icon} day={weather.is_day} size={40} />
+        <div>
+          <div className="text-[28px] font-bold leading-none" style={SERIF}>{weather.temp}°</div>
+          <div className="text-[13px]" style={{ color: theme.muted }}>{weather.condition}</div>
+        </div>
+        {today && (
+          <div className="ml-1 text-[14px] leading-tight">
+            <div>High {today.high}°</div>
+            <div style={{ color: theme.muted }}>Low {today.low}°</div>
+          </div>
+        )}
+      </div>
+      <div className="flex min-w-0 flex-1 justify-between gap-1">
+        {hours.map((h, i) => (
+          <div key={h.at} className="flex min-w-0 flex-col items-center text-center leading-tight">
+            <div className="text-[12px]" style={{ color: theme.muted }}>{i === 0 ? "Now" : hourLabel(h.l.minutes / 60)}</div>
+            <Icon kind={h.icon} day={h.l.minutes >= 7 * 60 && h.l.minutes < 17 * 60} size={22} />
+            <div className="text-[15px] font-semibold">{h.temp}°</div>
+            <div className="text-[12px] font-semibold" style={{ color: h.rain >= 30 ? wet : theme.muted }}>{h.rain}% rain</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function DayWeather({ weather, day, theme }: { weather: DisplayWeather | null; day: string; theme: Theme }) {
+  const d = weather?.days.find((x) => x.day === day);
+  if (!d) return null;
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-x-1 gap-y-0.5 text-[13px] leading-none" title={d.condition}>
+      <Icon kind={d.icon} size={16} />
+      <span className="font-semibold">{d.high}°</span>
+      <span style={{ color: theme.muted }}>{d.low}°</span>
+      {d.rain >= 30 && <span style={{ color: theme.night ? "#8cc4ff" : "#1f64b5" }}>{d.rain}%</span>}
     </div>
   );
 }
