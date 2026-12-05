@@ -248,7 +248,7 @@ function SquareFit({ children }: { children: ReactNode }) {
       const ul = el.querySelector("ul");
       if (!ul) return;
       const tall = ul.scrollHeight > ul.clientHeight + 1;
-      const long = Array.from(ul.querySelectorAll<HTMLElement>("[data-line]")).some((line) => line.scrollHeight > line.clientHeight + 1);
+      const long = Array.from(ul.querySelectorAll<HTMLElement>("[data-line]")).some((line) => line.scrollHeight > line.clientHeight + 1 || line.scrollWidth > line.clientWidth + 1);
       setGrow((g) => {
         const next = { w: long ? Math.min(1, g.w + 0.2) : g.w, h: tall ? Math.min(1, g.h + 0.2) : g.h };
         return next.w === g.w && next.h === g.h ? g : next;
