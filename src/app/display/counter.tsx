@@ -13,7 +13,6 @@ import { shade, statusFill, tagOf, tagsOf } from "./status";
 
 const SERIF: CSSProperties = { fontFamily: 'Georgia, "Times New Roman", serif' };
 const REFRESH_MS = 60_000;
-const IDLE_MS = 5 * 60_000;
 const WHO_IDLE_MS = 2 * 60_000;
 const STALE_MS = 15 * 60_000;
 const BUILD = process.env.DISPLAY_BUILD ?? "dev";
@@ -241,7 +240,6 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   // This screen's Settings (absent from older GVAS: the defaults).
   const prefs = data?.screen;
   const mon = prefs?.week_start === "mon";
-  const homeView: View = prefs?.view ?? "day";
   const celsius = prefs?.units === "c";
   // eslint-disable-next-line react-hooks/globals -- one screen per page; read by timeLabel
   clock24 = prefs?.clock === "24";
@@ -324,17 +322,6 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     const href = displayHref(view, who);
     if (window.location.pathname + window.location.search !== href) history.replaceState(null, "", href);
   }, [view, who]);
-
-  // Back to today's Day view after a few idle minutes.
-  useEffect(() => {
-    if (!touchedAt) return;
-    const t = setTimeout(() => {
-      setView(homeView);
-      setAnchor(null);
-      setCameFrom(null);
-    }, IDLE_MS);
-    return () => clearTimeout(t);
-  }, [touchedAt, homeView]);
 
   // When idle (this screen's minutes): the board's photos or the cork board full
   // screen until a tap, or a calendar view.

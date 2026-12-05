@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { gvasEnv } from "@/lib/gvas";
 import { DISPLAY_COOKIE, saveBoardLayout } from "@/lib/household";
 import { SAMPLES_COOKIE, samplesState } from "@/lib/samples";
-import { addTag, editTag, fetchSettings, saveValues, SCREEN_DEFAULTS, setColor, type ScreenValues, type TagInput } from "@/lib/screen";
+import { addTag, editTag, fetchSettings, saveValues, setColor, type ScreenValues, type TagInput } from "@/lib/screen";
 
 const NO_STORE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
 const one = <T extends string>(v: FormDataEntryValue | null, allowed: readonly T[], fallback: T): T =>
@@ -42,14 +42,18 @@ export async function POST(request: Request) {
   const action = form.get("do");
   if (action === "values") {
     const current = await fetchSettings(key);
-    const was: ScreenValues = current.ok ? current.data.values : SCREEN_DEFAULTS;
-    const on = (name: string) => form.get(name) === "on";
+    // Each section only sends its own fields, so without the saved ones there is nothing safe to keep.
+    if (!current.ok) return back("That didn't save. Try again.");
+    const was: ScreenValues = current.data.values;
+    // Checkboxes only send when ticked, so read them only from the form that has them.
+    const screen = form.has("night");
+    const on = (name: string, now: boolean) => (screen ? form.get(name) === "on" : now);
     const values: ScreenValues = {
       ...was,
       night: one(form.get("night"), ["auto", "on", "off"], was.night),
-      dim: on("dim"),
+      dim: on("dim", was.dim),
       text: one(form.get("text"), ["s", "m", "l"], was.text),
-      boxes: { chores: on("box_chores"), due: on("box_due"), coming: on("box_coming"), oma: on("box_oma") },
+      boxes: { chores: on("box_chores", was.boxes.chores), due: on("box_due", was.boxes.due), coming: on("box_coming", was.boxes.coming), oma: on("box_oma", was.boxes.oma) },
       view: one(form.get("view"), ["day", "week", "month", "board"], was.view),
       week_start: one(form.get("week_start"), ["sun", "mon"], was.week_start),
       clock: one(form.get("clock"), ["12", "24"], was.clock),

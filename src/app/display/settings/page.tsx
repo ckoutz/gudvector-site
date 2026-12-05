@@ -106,16 +106,6 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
                 <div className={field}>Week starts <Choice name="week_start" value={v.week_start} options={[["sun", "Sunday"], ["mon", "Monday"]]} /></div>
                 <div className={field}>Clock <Choice name="clock" value={v.clock} options={[["12", "12 hour"], ["24", "24 hour"]]} /></div>
                 <div className={field}>Weather <Choice name="units" value={v.units} options={[["f", "°F"], ["c", "°C"]]} /></div>
-                <div className={field}>
-                  When idle
-                  <select name="idle_show" defaultValue={v.saver ? (v.idle ?? "photos") : "off"} className={select}>
-                    <option value="off">Just the start view</option><option value="photos">Board photos</option><option value="board">Cork board, full screen</option><option value="day">Day by person</option><option value="week">Week</option><option value="month">Month</option>
-                  </select>
-                  after
-                  <select name="saver_minutes" defaultValue={String(v.saver_minutes)} className={select}>
-                    {[2, 5, 10, 15, 30, 60].map((m) => <option key={m} value={m}>{m} min</option>)}
-                  </select>
-                </div>
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2 text-[16px]">
                 Show:
@@ -198,6 +188,22 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
               <h2 className={h2}>Oma voice</h2>
               <p className="text-[16px] text-[#6b665c]">Voices, samples and volume arrive with the voice unit. The default is your ElevenLabs Flash voice.</p>
             </section>
+
+            <form method="post" action="/display/settings/save" data-setting className={box}>
+              <input type="hidden" name="do" value="values" />
+              <h2 className={h2}>When idle</h2>
+              <div className={field}>
+                <select name="idle_show" defaultValue={v.saver ? (v.idle ?? "photos") : "off"} className={select}>
+                  <option value="off">Stay on this screen</option><option value="day">Go back to Day by person</option><option value="week">Go back to Week</option><option value="month">Go back to Month</option><option value="photos">Board photo screen saver</option><option value="board">Cork board, full screen</option>
+                </select>
+                after
+                <select name="saver_minutes" defaultValue={String(v.saver_minutes)} className={select}>
+                  {[2, 5, 10, 15, 30, 60].map((m) => <option key={m} value={m}>{m} min</option>)}
+                </select>
+              </div>
+              <p className="mt-2 text-[14px] text-[#6b665c]">A tap after the screen saver comes back to the screen you were on.</p>
+              <button className={`${button} mt-4`}>Save</button>
+            </form>
 
             {s.changes.length > 0 && (
               <section className={box}>
