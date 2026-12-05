@@ -158,6 +158,13 @@ function filled(base: string, rings: number[], theme: Theme): string {
 
 // ---- small pieces ----------------------------------------------------------
 
+// The first of the month ``n`` months from ``day``'s.
+function monthStep(day: string, n: number): string {
+  const d = new Date(`${day.slice(0, 8)}01T12:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + n);
+  return d.toISOString().slice(0, 10);
+}
+
 function Rings({ colors, theme, radius, children, style }: { colors: string[]; theme: Theme; radius: number; children: ReactNode; style?: CSSProperties }) {
   if (colors.length === 0) {
     return <div style={{ border: `1.5px solid ${theme.line}`, borderRadius: radius, height: "100%", minWidth: 0, ...style }}>{children}</div>;
@@ -264,6 +271,11 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   const today = here.day;
   const shown = anchor ?? today;
   const [start, end] = range(view, shown, mon);
+  // The weeks or months either side of the one shown, fetched ahead so Back,
+  // Next and swipes open with their rings already there.
+  const near = (view === "week" ? [-7, 7].map((n) => range("week", shift(shown, n), mon)) : view === "month" ? [-1, 1].map((n) => range("month", monthStep(shown, n), mon)) : [])
+    .map((r) => r.join("|"))
+    .join(",");
   // The server already fetched today's Day view; skip refetching it on load.
   const seedKey = initial?.data ? `${start}|${end}|${today}` : null;
   const seeded = useRef(seedKey);
@@ -407,8 +419,8 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     };
 
     const prefetch = () => {
-      for (const v of ["week", "month"] as const) {
-        const [a, b] = range(v, today, mon);
+      const ahead = [...(["week", "month"] as const).map((v) => range(v, today, mon)), ...(near ? near.split(",").map((r) => r.split("|") as [string, string]) : [])];
+      for (const [a, b] of ahead) {
         const k = `${a}|${b}|${today}`;
         if (!cache.current.has(k)) void load(a, b).then((d) => live && d && cache.current.set(k, d));
       }
@@ -441,7 +453,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
       live = false;
       clearInterval(t);
     };
-  }, [start, end, today, mon]);
+  }, [start, end, today, mon, near]);
 
   const screen = data?.screen;
   const boxes = screen?.boxes ?? { chores: true, due: true, coming: true, oma: true };
@@ -612,11 +624,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   const step = (n: number) => {
     touch();
     const unit = view === "day" ? n : view === "week" ? n * 7 : 0;
-    if (view === "month") {
-      const d = new Date(`${shown.slice(0, 8)}01T12:00:00Z`);
-      d.setUTCMonth(d.getUTCMonth() + n);
-      setAnchor(d.toISOString().slice(0, 10));
-    } else setAnchor(shift(shown, unit));
+    setAnchor(view === "month" ? monthStep(shown, n) : shift(shown, unit));
   };
 
   const people = data ? data.members.filter((m) => !m.is_group) : [];
