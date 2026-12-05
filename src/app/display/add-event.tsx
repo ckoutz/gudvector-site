@@ -104,7 +104,7 @@ export function AddEvent({ data, today, theme, onUse }: { data: DisplayData | nu
         + Event
       </button>
       {added && (
-        <div role="status" className="absolute left-0 top-full z-40 mt-2 flex w-[min(520px,85vw)] items-center gap-3 rounded-2xl border p-3 shadow-xl" style={box}>
+        <div role="status" className="absolute right-0 top-full z-40 mt-2 flex w-[min(520px,85vw)] items-center gap-3 rounded-2xl border p-3 shadow-xl" style={box}>
           <span className="flex-1 text-[16px]">Added &quot;{added.title}&quot; to {added.calendar}.</span>
           <button type="button" onClick={undo} className="rounded-full px-4 py-2 text-[16px] font-semibold text-white" style={{ background: "#9b2c2c" }}>
             Undo ({Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")})
@@ -112,10 +112,10 @@ export function AddEvent({ data, today, theme, onUse }: { data: DisplayData | nu
         </div>
       )}
       {!added && error && !open && (
-        <div role="status" className="absolute left-0 top-full z-40 mt-2 rounded-2xl border p-3 text-[15px]" style={box}>{error}</div>
+        <div role="status" className="absolute right-0 top-full z-40 mt-2 rounded-2xl border p-3 text-[15px]" style={box}>{error}</div>
       )}
       {open && (
-        <div className="absolute left-0 top-full z-40 mt-2 w-[min(600px,90vw)] rounded-2xl border p-4 shadow-2xl" style={box} onPointerDown={onUse}>
+        <div className="absolute right-0 top-full z-40 mt-2 w-[min(600px,90vw)] rounded-2xl border p-4 shadow-2xl" style={box} onPointerDown={onUse}>
           {step === "form" ? (
             <form
               onSubmit={(e) => {
