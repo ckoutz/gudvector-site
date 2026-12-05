@@ -86,12 +86,16 @@ export function Globe({ route, live, size = 300 }: { route: FlightRoute; live: L
   const seenAt = live?.seen_at ? Date.parse(live.seen_at) : 0;
 
   // A new real position: glide from wherever the plane is drawn now.
+  // On the ground it stays where it was seen, with no dead reckoning.
   useEffect(() => {
-    if (lat == null || lon == null || !airborne) return;
+    if (lat == null || lon == null) {
+      if (live && !airborne) plane.current = null;
+      return;
+    }
     const real: LL = [lat * RAD, lon * RAD];
     const prev = plane.current;
-    plane.current = { from: prev ? current(prev, d, Date.now()) : real, to: real, at: Date.now(), speed, seen: seenAt };
-  }, [lat, lon, airborne, speed, seenAt, d]);
+    plane.current = { from: prev ? current(prev, d, Date.now()) : real, to: real, at: Date.now(), speed: airborne ? speed : 0, seen: seenAt };
+  }, [lat, lon, airborne, speed, seenAt, d, live]);
 
   useEffect(() => {
     const el = canvas.current;
