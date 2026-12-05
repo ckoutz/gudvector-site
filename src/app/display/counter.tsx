@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEve
 import type { DisplayData, DisplayEvent, DisplayMember } from "@/lib/household";
 import { Board, type Ticks } from "./board";
 import { displayHref, dom, dow, FALLBACK_TZ, local, markScriptRuns, range, shift, type InitialDisplay, type View } from "./shared";
-import { useOwnScreen, usePairFromLink } from "./link-screen";
+import { restore, useOwnScreen, usePairFromLink } from "./link-screen";
 
 const SERIF: CSSProperties = { fontFamily: 'Georgia, "Times New Roman", serif' };
 const REFRESH_MS = 5 * 60_000;
@@ -205,6 +205,7 @@ export function Counter({ sample, initial }: { sample: boolean; initial: Initial
       try {
         const res = await fetch(`/display/data?start=${from}&end=${to}&today=${today}`, { cache: "no-store" });
         if (res.status === 401) {
+          restore();
           setUnlinked(true);
           return null;
         }
@@ -259,6 +260,7 @@ export function Counter({ sample, initial }: { sample: boolean; initial: Initial
   if (unlinked) {
     return (
       <div ref={own} className="fixed inset-0 z-[60] flex items-center justify-center p-8 text-center text-xl" style={{ background: theme.bg, color: theme.ink }}>
+        <meta name="theme-color" content={theme.bg} />
         This screen&apos;s link was turned off. Make a new display link in setup and open it here.
       </div>
     );
@@ -353,6 +355,8 @@ export function Counter({ sample, initial }: { sample: boolean; initial: Initial
 
   return (
     <div ref={own} className="fixed inset-0 z-[60] overflow-hidden" style={{ background: theme.bg, color: theme.ink }} onPointerDown={touch}>
+      {/* The installed app's status bar follows the day or night background. */}
+      <meta name="theme-color" content={theme.bg} />
       <div className="grid h-full grid-cols-[minmax(0,1fr)_232px] gap-4 p-4 min-[1100px]:grid-cols-[minmax(0,1fr)_280px] min-[1100px]:gap-5 min-[1100px]:p-5" style={{ transform: `translate(${dx}px, ${dy}px)`, transition: "transform 20s linear" }}>
         <main className="flex min-h-0 min-w-0 flex-col">
           <header className="flex items-start justify-between">

@@ -1,7 +1,44 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { markScriptRuns } from "./shared";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { DISPLAY_KEY_STORE, markScriptRuns } from "./shared";
+
+function keep(key: string) {
+  try {
+    localStorage.setItem(DISPLAY_KEY_STORE, key);
+  } catch {}
+}
+
+export function forgetKey() {
+  try {
+    localStorage.removeItem(DISPLAY_KEY_STORE);
+  } catch {}
+}
+
+// Set once a display link opened here is pairing, so the old stored key can't race it.
+let pairingFromLink = false;
+
+// Re-links from the stored key when the cookie is gone (or expired while the
+// app stayed open), at most once a minute so a refused cookie can't cause a
+// reload loop. Only GVAS refusing the key itself forgets it.
+export function restore() {
+  if (pairingFromLink) return;
+  let key: string | null = null;
+  try {
+    key = localStorage.getItem(DISPLAY_KEY_STORE);
+    const last = Number(sessionStorage.getItem("gv_display_restore") ?? 0);
+    if (!key || Date.now() - last < 60_000) return;
+    sessionStorage.setItem("gv_display_restore", String(Date.now()));
+  } catch {
+    return;
+  }
+  fetch("/display/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key }) })
+    .then((res) => {
+      if (res.ok) window.location.reload();
+      else if (res.status === 401) forgetKey();
+    })
+    .catch(() => {});
+}
 
 // The display sits on top of the site's header, footer and chat; this makes
 // everything outside it inert so it can't be reached by keyboard or screen
@@ -33,6 +70,7 @@ export function usePairFromLink(): PairState {
     const pair = () => {
       const key = new URLSearchParams(window.location.hash.slice(1)).get("key");
       if (!key) return;
+      pairingFromLink = true;
       history.replaceState(null, "", window.location.pathname);
       setState("linking");
       fetch("/display/session", {
@@ -40,7 +78,11 @@ export function usePairFromLink(): PairState {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ key }),
       })
-        .then((res) => (res.ok ? window.location.reload() : setState(res.status === 401 ? "refused" : "offline")))
+        .then((res) => {
+          if (!res.ok) return setState(res.status === 401 ? "refused" : "offline");
+          keep(key);
+          window.location.reload();
+        })
         .catch(() => setState("offline"));
     };
     pair();
@@ -58,6 +100,23 @@ export type LinkNotice = "bad" | "offline" | "refused" | null;
 export function LinkScreen({ notice }: { notice: LinkNotice }) {
   const state = usePairFromLink();
   const own = useOwnScreen();
+  useEffect(() => {
+    if (notice === "refused") forgetKey();
+    else if (!notice && !window.location.hash) restore();
+  }, [notice]);
+  // With JS the form posts by script, so the key comes back and is kept.
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const body = new URLSearchParams();
+    body.set("link", String(new FormData(e.currentTarget).get("link") ?? ""));
+    fetch("/display/session", { method: "POST", headers: { Accept: "application/json" }, body })
+      .then((res) => (res.ok ? (res.json() as Promise<{ ok: boolean; key?: string; error?: string }>) : { ok: false, error: "offline" }))
+      .then((r) => {
+        if (r.ok && r.key) keep(r.key);
+        window.location.replace(r.ok ? "/display" : `/display?link=${r.error === "bad" ? "bad" : "offline"}`);
+      })
+      .catch(() => window.location.replace("/display?link=offline"));
+  };
   const text =
     state !== "none"
       ? {
@@ -73,12 +132,13 @@ export function LinkScreen({ notice }: { notice: LinkNotice }) {
         }[notice ?? "none"];
   return (
     <div ref={own} className="fixed inset-0 z-[60] flex items-center justify-center bg-[#f7f3ea] p-8 text-[#24211c]">
+      <meta name="theme-color" content="#f7f3ea" />
       <div className="w-full max-w-2xl text-center">
         <h1 className="font-serif text-4xl">Counter calendar</h1>
         <p className="mt-4 text-xl" role={notice || state !== "none" ? "status" : undefined}>
           {text}
         </p>
-        <form method="post" action="/display/session" className="mt-10 text-left">
+        <form method="post" action="/display/session" onSubmit={submit} className="mt-10 text-left">
           <label htmlFor="link" className="block text-lg font-medium">
             Pairing code or display link
           </label>
