@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type RefObject } from "react";
-import type { DisplayChore, DisplayData, DisplayMember, DisplayPin } from "@/lib/household";
+import type { CardAction, DisplayCard, DisplayChore, DisplayData, DisplayMember, DisplayPin } from "@/lib/household";
+import { PictureCards } from "./picture-cards";
 import type { Theme } from "./counter";
 
 const SERIF: CSSProperties = { fontFamily: 'Georgia, "Times New Roman", serif' };
@@ -235,11 +236,15 @@ type Item = { key: string; name: string; sticky?: { person: DisplayMember; slot:
 // puts it back. Lines cross off by tap in either size. Crossed-off lines stay
 // until the household's midnight after done_at, then fade out and close up.
 // Without JS, enlarging works through :target links.
-export function Board({ data, pins, chores, ticks, onTick, onAdd, onDelete, saveFailed, today, tz, theme }: {
+export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick, onAdd, onDelete, saveFailed, today, tz, theme }: {
   data: DisplayData; pins: DisplayPin[]; chores: DisplayChore[]; ticks: Ticks; onTick: (id: string, done: boolean) => void;
+  pictures?: DisplayCard[]; onCard?: (id: string, action: CardAction) => Promise<string | null>;
   onAdd: (memberId: string, text: string) => Promise<boolean>; onDelete: (id: string) => Promise<boolean>;
   saveFailed: boolean; today: string; tz: string; theme: Theme;
 }) {
+  // Once there are pictures, the area stays so taking the last one down keeps its Undo.
+  const [showPictures, setShowPictures] = useState(pictures.length > 0);
+  if (pictures.length > 0 && !showPictures) setShowPictures(true);
   const addRef = useRef<HTMLDetailsElement>(null);
   const [addFor, setAddFor] = useState<string | null>(null);
   const cards = boardPins(pins, today);
@@ -350,11 +355,12 @@ export function Board({ data, pins, chores, ticks, onTick, onAdd, onDelete, save
           <p className="flex-1 text-right text-[13px] min-[1100px]:text-[14px]" style={{ color: theme.muted }}>Tap a line to cross it off. Tap a sticky to make it big.</p>
         )}
       </div>
+      <div className="relative flex min-h-0 flex-1 flex-col rounded-2xl border-[6px]" style={cork}>
       <div
         id="cork"
         ref={corkRef}
-        className="relative grid min-h-0 flex-1 gap-x-4 gap-y-3 rounded-2xl border-[6px] p-3 min-[1100px]:gap-x-5 min-[1100px]:p-4"
-        style={{ ...cork, gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}
+        className="relative grid min-h-0 flex-1 gap-x-4 gap-y-3 p-3 min-[1100px]:gap-x-5 min-[1100px]:p-4"
+        style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}
       >
         {items.map((item, i) => (
           <div key={item.key} inert={open !== null} className="relative min-h-0 min-w-0" style={{ containerType: "size", opacity: open === item.key ? 0.35 : 1 }}>
@@ -398,6 +404,12 @@ export function Board({ data, pins, chores, ticks, onTick, onAdd, onDelete, save
             </div>
           </div>
         ))}
+      </div>
+      {showPictures && onCard && (
+        <div className="flex min-h-0 flex-[1.3] px-4 pb-4 pt-2">
+          <PictureCards data={data} cards={pictures} theme={theme} onAction={onCard} />
+        </div>
+      )}
       </div>
     </>
   );

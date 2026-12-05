@@ -72,9 +72,65 @@ export type DisplayData = {
   // Absent until GVAS sends them; the screen hides the board and chores then.
   pins?: DisplayPin[];
   chores?: DisplayChore[];
+  // Pictures texted to Mom Bot; board cards first, then the shelf.
+  cards?: DisplayCard[];
   weather?: DisplayWeather | null;
   sample?: boolean;
 };
+
+export type DisplayCard = {
+  id: string;
+  member_id: string | null;
+  kind: "photo" | "invite" | "mail" | "doc";
+  title: string;
+  note: string;
+  has_image: boolean;
+  width: number;
+  height: number;
+  event_day: string | null;
+  pinned: boolean;
+  on_shelf: boolean;
+  created_at: string;
+};
+
+export type CardAction = "pin" | "unpin" | "delete" | "undelete";
+
+// Pin, unpin, take down or bring back a picture card for the paired screen.
+export async function cardAction(key: string, id: string, action: CardAction): Promise<{ ok: true; data: DisplayCard } | { ok: false; status: number; error: string }> {
+  if (!gvasEnv.apiUrl) return { ok: false, status: 503, error: "Not set up." };
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/pictures/${encodeURIComponent(id)}/${action}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (res.ok) return { ok: true, data: (await res.json()) as DisplayCard };
+    let error = "Couldn't save, try again.";
+    if (res.status === 422) {
+      const detail = ((await res.json().catch(() => ({}))) as { detail?: unknown }).detail;
+      if (typeof detail === "string") error = detail;
+    }
+    return { ok: false, status: res.status === 401 ? 401 : res.status === 422 ? 422 : 503, error };
+  } catch {
+    return { ok: false, status: 503, error: "Couldn't save, try again." };
+  }
+}
+
+// The cleaned picture for a card; only the paired screen's key can get it.
+export async function fetchPicture(key: string, id: string, size: "small" | "large"): Promise<Response | null> {
+  if (!gvasEnv.apiUrl) return null;
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/pictures/${encodeURIComponent(id)}/${size}`, {
+      headers: { Authorization: `Bearer ${key}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
+    });
+    return res.ok ? res : null;
+  } catch {
+    return null;
+  }
+}
 
 export type ChoreSaveResult =
   | { ok: true; data: DisplayChore }
@@ -343,8 +399,24 @@ export function sampleDisplay(start: string, end: string, today: string): Displa
     pins,
     chores,
     weather: sampleWeather(today),
+    cards: sampleCards(today, m),
     sample: true,
   };
+}
+
+function sampleCards(today: string, m: Record<string, string>): DisplayCard[] {
+  const card = (id: string, kind: DisplayCard["kind"], title: string, member: string | null, w: number, h: number, extra: Partial<DisplayCard> = {}): DisplayCard => ({
+    id, kind, title, member_id: member, note: "", has_image: true, width: w, height: h,
+    event_day: null, pinned: false, on_shelf: false, created_at: `${today}T09:00:00-08:00`, ...extra,
+  });
+  return [
+    card("sample-photo-1", "photo", "Murphy at the beach", m.murphy, 1200, 900),
+    card("sample-invite-1", "invite", "Maya's birthday party", m.emily, 900, 1200, { event_day: shift(today, 14) }),
+    card("sample-photo-2", "photo", "Lake Tahoe trip", m.family, 900, 1200, { pinned: true }),
+    card("sample-mail-1", "mail", "Dentist letter", m.cam, 0, 0, { has_image: false, note: "Dentist: cleaning Tue Jan 6, 9 AM" }),
+    card("sample-doc-1", "doc", "School calendar", m.family, 900, 1200),
+    card("sample-photo-3", "photo", "Pumpkin patch", m.family, 1200, 900, { on_shelf: true }),
+  ];
 }
 
 function sampleWeather(today: string): DisplayWeather {

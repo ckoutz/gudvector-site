@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
-import type { DisplayChore, DisplayData, DisplayEvent, DisplayMember, DisplayWeather, WeatherIcon } from "@/lib/household";
+import type { CardAction, DisplayCard, DisplayChore, DisplayData, DisplayEvent, DisplayMember, DisplayWeather, WeatherIcon } from "@/lib/household";
 import { AddEvent } from "./add-event";
 import { Board, type Ticks } from "./board";
 import { displayHref, dom, dow, FALLBACK_TZ, local, markScriptRuns, range, shift, SIDE_DAYS, sideRange, type InitialDisplay, type View } from "./shared";
@@ -140,6 +140,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   const [unlinked, setUnlinked] = useState(false);
   const [override, setOverride] = useState<{ night: boolean; period: string } | null>(null);
   // A reload into Week, Month or the board still goes back to Day when idle.
+  const takenDown = useRef(new Map<string, DisplayCard>());
   const [touchedAt, setTouchedAt] = useState(initial?.view && initial.view !== "day" ? 1 : 0);
   // A no-script add that failed comes back with ?note=add_failed; shown until the next touch.
   const [addNoteUntil] = useState(() => (addFailed ? touchedAt : -1));
@@ -365,6 +366,30 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     return true;
   };
 
+  // Pin, unpin, take down or bring back a picture card; null means it worked.
+  const cardAction = async (id: string, action: CardAction): Promise<string | null> => {
+    setTouchedAt(Date.now());
+    try {
+      const res = await fetch(`/display/pictures/${encodeURIComponent(id)}/${action}`, { method: "POST", cache: "no-store" });
+      const body = (await res.json().catch(() => ({}))) as Partial<DisplayCard> & { error?: string };
+      if (!res.ok) return body.error ?? "Couldn't save, try again.";
+      setData((d) => {
+        if (!d) return d;
+        const cards = d.cards ?? [];
+        const old = cards.find((c) => c.id === id) ?? takenDown.current.get(id);
+        if (action === "delete") {
+          if (old) takenDown.current.set(id, old);
+          return { ...d, cards: cards.filter((c) => c.id !== id) };
+        }
+        const next = { ...old, ...body } as DisplayCard;
+        return { ...d, cards: old && cards.some((c) => c.id === id) ? cards.map((c) => (c.id === id ? next : c)) : [next, ...cards] };
+      });
+      return null;
+    } catch {
+      return "Couldn't save, try again.";
+    }
+  };
+
   const touch = () => setTouchedAt((n) => n + 1);
   const step = (n: number) => {
     touch();
@@ -477,6 +502,8 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                 data={data}
                 pins={data.pins ?? []}
                 chores={data.chores ?? []}
+                pictures={data.cards ?? []}
+                onCard={cardAction}
                 ticks={ticks}
                 onTick={tick}
                 onAdd={addTodo}
