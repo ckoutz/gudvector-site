@@ -25,11 +25,17 @@ function later(hhmm: string, minutes: number) {
   return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
 }
 
-// "+ Event": a big form (name, day, start and end or all day, whose calendar), a
-// confirm step, then a short "Added" note. The screen can only add events.
-// Opened by the + in a person's Day view column (ask), for that person and day.
-export function AddEvent({ data, today, theme, onUse, ask }: { data: DisplayData | null; today: string; theme: Theme; onUse: () => void; ask: { day: string; who: string; n: number } | null }) {
+// "+ Add": a big form for an event (name, day, start and end or all day, whose
+// calendar) or a to-do (name, whose), a confirm step, then a short "Added" note.
+// Nothing is saved until Save; untouched for a minute, it closes unsaved.
+// Opened (ask) by the Add button or a tap in a Day view column, for that day,
+// person and time.
+const IDLE_CLOSE_MS = 60_000;
+
+export function AddEvent({ data, today, theme, onUse, ask, onTodo }: { data: DisplayData | null; today: string; theme: Theme; onUse: () => void; ask: { day: string; who: string | null; time?: string; n: number } | null; onTodo: (memberId: string, text: string) => Promise<boolean> }) {
   const [open, setOpen] = useState(false);
+  const [kind, setKind] = useState<"event" | "todo">("event");
+  const [poke, setPoke] = useState(0);
   const [title, setTitle] = useState("");
   const [day, setDay] = useState(today);
   const [allDay, setAllDay] = useState(false);
@@ -50,18 +56,36 @@ export function AddEvent({ data, today, theme, onUse, ask }: { data: DisplayData
     const t = setTimeout(() => setError(null), 10_000);
     return () => clearTimeout(t);
   }, [error, open]);
+  // Stray touches on a wall screen: an untouched form closes, nothing saved.
+  useEffect(() => {
+    if (!open || step === "saving") return;
+    const t = setTimeout(() => {
+      setOpen(false);
+      setKind("event");
+      setTitle("");
+      setStep("form");
+      setError(null);
+    }, IDLE_CLOSE_MS);
+    return () => clearTimeout(t);
+  }, [open, step, poke]);
   const [seen, setSeen] = useState(0);
   if (ask && ask.n !== seen && step !== "saving") {
     setSeen(ask.n);
+    setKind("event");
     setTitle("");
     setDay(ask.day);
+    setAllDay(false);
+    setTime(ask.time ?? "09:00");
+    setEnd(later(ask.time ?? "09:00", 60));
     setWho(ask.who);
     setStep("form");
     setError(null);
     setOpen(true);
   }
   if (!data) return null;
-  const people = data.members.filter((m) => !m.is_group);
+  const todo = kind === "todo";
+  const family = data.members.find((m) => m.is_group);
+  const people = data.members.filter((m) => !m.is_group && (!todo || m.does_chores !== false));
   const person = who ? people.find((p) => p.id === who) : null;
   const calendar = !person
     ? "the Family calendar"
@@ -72,6 +96,7 @@ export function AddEvent({ data, today, theme, onUse, ask }: { data: DisplayData
   const minutes = (asMinutes(end) - asMinutes(time) + 24 * 60 - 1) % (24 * 60) + 1;
   const overnight = asMinutes(end) <= asMinutes(time);
   const reset = () => {
+    setKind("event");
     setTitle("");
     setDay(today);
     setAllDay(false);
@@ -84,6 +109,18 @@ export function AddEvent({ data, today, theme, onUse, ask }: { data: DisplayData
   const save = async () => {
     setStep("saving");
     setError(null);
+    if (todo) {
+      const owner = who ?? family?.id;
+      if (owner && (await onTodo(owner, title.trim()))) {
+        setAdded({ id: "", title: title.trim(), calendar: `${person ? `${person.name}'s` : "the Family"} to-dos`, undo_until: "" } as AddedEvent);
+        setOpen(false);
+        reset();
+      } else {
+        setError("Couldn't add it, try again.");
+        setStep("confirm");
+      }
+      return;
+    }
     try {
       const res = await fetch("/display/events", {
         method: "POST",
@@ -119,17 +156,27 @@ export function AddEvent({ data, today, theme, onUse, ask }: { data: DisplayData
         <div role="status" className="fixed bottom-4 right-4 z-40 w-[min(232px,40vw)] rounded-2xl border p-3 text-[15px]" style={box}>{error}</div>
       )}
       {open && (
-        <div className="absolute right-0 top-full z-40 mt-2 w-[min(600px,90vw)] rounded-2xl border p-4 shadow-2xl" style={box} onPointerDown={onUse}>
+        <div
+          className="absolute right-0 top-full z-40 mt-2 w-[min(600px,90vw)] rounded-2xl border p-4 shadow-2xl"
+          style={box}
+          onPointerDown={() => (onUse(), setPoke((n) => n + 1))}
+          onKeyDown={() => setPoke((n) => n + 1)}
+        >
           {step === "form" ? (
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (!allDay && minutes < 5) return setError("Make it at least 5 minutes long.");
+                if (!todo && !allDay && minutes < 5) return setError("Make it at least 5 minutes long.");
                 setError(null);
                 if (title.trim() && day) setStep("confirm");
               }}
             >
-              <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} required placeholder="What is it?" className="w-full rounded-xl border p-3 text-[22px]" style={field} />
+              <div className="mb-3 flex gap-2">
+                <button type="button" onClick={() => setKind("event")} className="rounded-full border-2 px-4 py-2 text-[17px] font-semibold" style={pill(!todo)}>Event</button>
+                <button type="button" onClick={() => { setKind("todo"); if (who && people.every((p) => p.id !== who)) setWho(null); }} className="rounded-full border-2 px-4 py-2 text-[17px] font-semibold" style={pill(todo)}>To-do</button>
+              </div>
+              <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} required placeholder={todo ? "What needs doing?" : "What is it?"} className="w-full rounded-xl border p-3 text-[22px]" style={field} />
+              {!todo && (
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <input type="date" value={day} min={today} onChange={(e) => setDay(e.target.value)} required className="rounded-xl border p-3 text-[18px]" style={field} />
                 <button type="button" onClick={() => setAllDay(false)} className="rounded-full border-2 px-4 py-2.5 text-[17px] font-semibold" style={pill(!allDay)}>At a time</button>
@@ -156,6 +203,7 @@ export function AddEvent({ data, today, theme, onUse, ask }: { data: DisplayData
                   </>
                 )}
               </div>
+              )}
               <div className="mt-3 flex flex-wrap gap-2">
                 <button type="button" onClick={() => setWho(null)} className="rounded-full border-2 px-5 py-2.5 text-[17px] font-semibold" style={pill(who === null)}>Family</button>
                 {people.map((p) => (
@@ -171,13 +219,15 @@ export function AddEvent({ data, today, theme, onUse, ask }: { data: DisplayData
           ) : (
             <div>
               <p className="text-[20px] leading-snug">
-                Add &quot;{title.trim()}&quot; to {calendar}, {sayDay(day)}{allDay ? ", all day" : `, ${sayTime(time)} to ${sayTime(end)}${overnight ? " the next day" : ""}`}?
+                {todo
+                  ? <>Add the to-do &quot;{title.trim()}&quot; for {person ? person.name : "Family"}?</>
+                  : <>Add &quot;{title.trim()}&quot; to {calendar}, {sayDay(day)}{allDay ? ", all day" : `, ${sayTime(time)} to ${sayTime(end)}${overnight ? " the next day" : ""}`}?</>}
               </p>
               {error && <p className="mt-2 text-[15px] font-semibold" style={{ color: theme.night ? "#f3b48c" : "#8a3b12" }}>{error}</p>}
               <div className="mt-4 flex justify-end gap-2">
                 <button type="button" disabled={step === "saving"} onClick={() => setStep("form")} className="rounded-full border px-5 py-3 text-[17px]" style={{ borderColor: theme.line }}>Back</button>
                 <button type="button" disabled={step === "saving"} onClick={save} className="rounded-full px-6 py-3 text-[17px] font-semibold text-white" style={{ background: "#2f6b3a" }}>
-                  {step === "saving" ? "Adding…" : "Yes, add it"}
+                  {step === "saving" ? "Saving…" : "Save"}
                 </button>
               </div>
             </div>
