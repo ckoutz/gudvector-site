@@ -23,6 +23,12 @@ export type DisplayEvent = {
   block: Block | null;
   // The status tag this all-day event puts on the day (newer GVAS).
   tag?: string | null;
+  // Google's location and description; shown only in the tapped event's card.
+  location?: string;
+  notes?: string;
+  // The screen may edit or delete it (Family and allowed calendars), by its Google id.
+  editable?: boolean;
+  ref?: string | null;
 };
 
 // A card pinned to the cork board (later a cleaned-up photo of a real card,
@@ -95,8 +101,30 @@ export type DisplayData = {
   // Status tags, outer to inner, and this screen's own settings.
   tags?: StatusTag[];
   screen?: ScreenValues;
+  // Where cork-board items were moved to, shared by every screen of the household.
+  layout?: { boxes: Record<string, BoardBox> };
   sample?: boolean;
 };
+
+// Left, top, width, height as fractions of the cork board.
+export type BoardBox = [number, number, number, number];
+
+// Save where everything on the cork board sits (replaces the whole arrangement).
+export async function saveBoardLayout(key: string, boxes: Record<string, BoardBox>): Promise<boolean> {
+  if (!gvasEnv.apiUrl) return false;
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/board/layout`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ boxes }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
 
 export type DisplayCard = {
   id: string;
@@ -230,7 +258,7 @@ export async function deleteTodo(key: string, id: string): Promise<"ok" | "unaut
 }
 
 export type AddedEvent = { id: string; calendar: string; title: string; when: string; undo_until: string };
-export type NewEvent = { title: string; day: string; time: string | null; minutes: number; member_id: string | null };
+export type NewEvent = { title: string; day: string; time: string | null; minutes: number; member_id: string | null; location?: string; notes?: string };
 
 // Adds a new event to a family calendar from the paired screen (never edits).
 export async function addEvent(key: string, event: NewEvent): Promise<{ ok: true; data: AddedEvent } | { ok: false; status: number; error: string }> {
@@ -253,6 +281,50 @@ export async function addEvent(key: string, event: NewEvent): Promise<{ ok: true
     return { ok: false, status: res.status === 401 ? 401 : res.status === 429 ? 429 : res.status === 422 ? 400 : 503, error };
   } catch {
     return { ok: false, status: 503, error: "Couldn't reach the calendar, try again." };
+  }
+}
+
+export type ChangedEvent = { member_id: string; ref: string; title: string; day: string; time: string | null; minutes: number; location: string; notes: string };
+
+export async function changeEvent(key: string, event: ChangedEvent): Promise<{ ok: true; data: { when: string } } | { ok: false; status: number; error: string }> {
+  if (!gvasEnv.apiUrl) return { ok: false, status: 503, error: "Not set up." };
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/events/edit`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify(event),
+      cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (res.ok) return { ok: true, data: (await res.json()) as { when: string } };
+    let error = "Couldn't save it, try again.";
+    if (res.status === 403) error = "This screen can't change that calendar.";
+    else if (res.status === 404) error = "That event is gone from the calendar.";
+    else if (res.status === 422) {
+      const detail = ((await res.json().catch(() => ({}))) as { detail?: unknown }).detail;
+      if (typeof detail === "string") error = detail;
+    }
+    const status = [401, 403, 404, 429].includes(res.status) ? res.status : res.status === 422 ? 400 : 503;
+    return { ok: false, status, error };
+  } catch {
+    return { ok: false, status: 503, error: "Couldn't reach the calendar, try again." };
+  }
+}
+
+export async function deleteEvent(key: string, event: { member_id: string; ref: string }): Promise<number> {
+  if (!gvasEnv.apiUrl) return 503;
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/events/delete`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify(event),
+      cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (res.ok) return 204;
+    return [401, 403, 404].includes(res.status) ? res.status : 503;
+  } catch {
+    return 503;
   }
 }
 
@@ -341,8 +413,11 @@ export function sampleDisplay(start: string, end: string, today: string): Displa
   let n = 0;
   const allDay = (member: string, title: string, from: string, to: string, block: Block | null) =>
     all.push({ id: `s${n++}`, member_id: member, title, all_day: true, start: from, end: to, block });
-  const timed = (member: string, title: string, day: string, h: number, h2: number) =>
-    all.push({ id: `s${n++}`, member_id: member, title, all_day: false, start: at(day, h), end: at(day, h2), block: null });
+  const timed = (member: string, title: string, day: string, h: number, h2: number, more: Partial<DisplayEvent> = {}) => {
+    const id = `s${n++}`;
+    const editable = member === m.cam || member === m.family;
+    all.push({ id, member_id: member, title, all_day: false, start: at(day, h), end: at(day, h2), block: null, editable, ref: editable ? id : null, ...more });
+  };
   // Cam works every other week (one repeating event in Google).
   for (let w = -6; w <= 8; w += 2) allDay(m.cam, "Working", shift(week0, w * 7 + 1), shift(week0, w * 7 + 6), "working");
   allDay(m.family, "Vacation: Tahoe", shift(week0, 18), shift(week0, 25), "vacation");
@@ -356,7 +431,7 @@ export function sampleDisplay(start: string, end: string, today: string): Displa
     if (dow === 5) timed(m.family, "Pizza night", day, 18, 19);
     if (dow === 2 || dow === 4) timed(m.murphy, "Walk", day, 16, 17);
   }
-  timed(m.cam, "Lunch with Sam", today, 12, 13);
+  timed(m.cam, "Lunch with Sam", today, 12, 13, { location: "1200 Main St, Concord, CA 94520", notes: "Sam's treat this time." });
   timed(m.cam, "Work call", today, 12.5, 13.5);
   timed(m.family, "Dinner", today, 21.5, 22.5);
   timed(m.emily, "Early run", today, 5.5, 6.5);
