@@ -162,10 +162,13 @@ export function useBoardMove(boardRef: RefObject<HTMLElement | null>, saved: Box
     setBoxes(next);
   };
 
-  // Partly under another card or sticky: some spot of it has one on top.
+  // Partly under another card or sticky of its own group: some spot of it has
+  // one on top. Pins always stay above the rest, so they do not count for those.
   const covered = (el: HTMLElement) => {
     const root = boardRef.current;
     if (!root) return false;
+    const pinned = (n: Element) => Number(getComputedStyle(n).zIndex) >= 40;
+    const mineIsPin = pinned(el);
     const r = el.getBoundingClientRect();
     const spots = [0.04, 0.27, 0.5, 0.73, 0.96];
     for (const fx of spots) {
@@ -173,7 +176,7 @@ export function useBoardMove(boardRef: RefObject<HTMLElement | null>, saved: Box
         const stack = document.elementsFromPoint(r.left + r.width * fx, r.top + r.height * fy);
         const mine = stack.findIndex((n) => el.contains(n));
         if (mine < 0) continue;
-        if (stack.slice(0, mine).some((n) => { const m = n.closest("[data-move]"); return m && m !== el && root.contains(m); })) return true;
+        if (stack.slice(0, mine).some((n) => { const m = n.closest("[data-move]"); return m && m !== el && root.contains(m) && pinned(m) === mineIsPin; })) return true;
       }
     }
     return false;
@@ -205,11 +208,10 @@ export function useBoardMove(boardRef: RefObject<HTMLElement | null>, saved: Box
           return;
         }
         // A tap on a partly covered item brings it to the front; the next tap enlarges it.
-        // Pins stay on top, so once it is the latest brought forward a tap enlarges it.
         const el = e.currentTarget as HTMLElement;
         // A tap on one of its own buttons (a chore line, +) does that instead.
         const control = (e.target as Element).closest("button, input, label, summary");
-        if (front.at(-1) !== key && !(control && el.contains(control)) && covered(el)) {
+        if (!(control && el.contains(control)) && covered(el)) {
           e.preventDefault();
           e.stopPropagation();
           raise(key);
