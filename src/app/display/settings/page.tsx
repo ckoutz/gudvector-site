@@ -62,7 +62,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
   const { note } = await searchParams;
   const s = loaded.ok ? loaded.data : null;
   const v = s?.values ?? SCREEN_DEFAULTS;
-  const people = s?.members.filter((m) => m.does_chores !== false) ?? [];
+  const people = s?.members ?? [];
   const whose = (id: string | null) => (id ? (s?.members.find((m) => m.id === id)?.name ?? "") : "Everyone");
   return (
     <main className="fixed inset-0 z-[60] overflow-y-auto bg-[#f8f5ee] p-5 text-[#24211c]" style={{ fontFamily: "system-ui, sans-serif" }}>
