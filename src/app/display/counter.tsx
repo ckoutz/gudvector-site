@@ -809,14 +809,14 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
             </div>
           </header>
 
-          <div className={`mt-2 ${fullBoard ? "hidden" : "flex"} flex-wrap items-center gap-x-3 gap-y-2`}>
+          <div className={`mt-2 ${fullBoard ? "hidden" : "flex"} flex-wrap items-center gap-x-2 gap-y-2`}>
             <div className="flex rounded-xl p-1" style={{ background: theme.night ? "#262b2e" : "#ebe6da" }}>
               {views.map((v) => (
                 <a
                   key={v}
                   {...go(v, focus)}
                   aria-current={view === v ? "page" : undefined}
-                  className="whitespace-nowrap rounded-lg px-3 py-2 text-[16px] font-medium min-[900px]:px-4 min-[1100px]:px-5 min-[1100px]:py-2.5 min-[1100px]:text-[17px]"
+                  className="whitespace-nowrap rounded-lg px-3 py-2 text-[16px] font-medium min-[900px]:px-[14px] min-[1100px]:px-5 min-[1100px]:py-2.5 min-[1100px]:text-[17px]"
                   style={view === v ? { background: theme.night ? "#ece8df" : "#2f6b3a", color: theme.night ? "#15181a" : "#fff" } : {}}
                 >
                   {v === "day" ? "Day by person" : v === "week" ? "Week" : v === "month" ? "Month" : "Pinboard"}
@@ -921,22 +921,20 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
             ) : (
               <>
                 <div className="mb-2 flex items-center justify-between gap-3">
-                  <h2 className="text-[22px] font-bold min-[1100px]:text-[26px]" style={SERIF}>
+                  <h2 className="min-w-[9.8em] shrink-0 whitespace-nowrap text-[22px] font-bold min-[1100px]:text-[26px]" style={SERIF}>
                     {view === "month" ? `${MONTHS[Number(shown.slice(5, 7)) - 1]} ${shown.slice(0, 4)}` : `Week of ${MONTHS[Number(start.slice(5, 7)) - 1]} ${dom(start)}`}
                   </h2>
                   <Legend data={data} theme={theme} focus={focus} />
                   <div className="flex gap-2">
-                    {[["Back", -1], ...(away ? [["Today", 0]] : []), ["Next", 1]].map(([label, n]) => (
-                      <button
-                        key={label}
-                        type="button"
-                        onClick={() => (n === 0 ? (touch(), setAnchor(null)) : step(n as number))}
-                        className="rounded-xl border px-3.5 py-1.5 text-[15px] min-[1100px]:px-4 min-[1100px]:py-2 min-[1100px]:text-[16px]"
-                        style={{ borderColor: theme.line, background: theme.panel }}
-                      >
-                        {label}
-                      </button>
-                    ))}
+                    <button type="button" onClick={() => step(-1)} aria-label={`Previous ${view === "week" ? "week" : "month"}`} className="flex h-11 w-11 items-center justify-center rounded-full border text-[26px] leading-none disabled:opacity-35" style={{ borderColor: theme.line, background: theme.panel, color: theme.ink, fontFamily: "system-ui, sans-serif" }}>
+                      ‹
+                    </button>
+                    <button type="button" disabled={!away} onClick={() => (touch(), setAnchor(null))} aria-label={`Back to this ${view === "week" ? "week" : "month"}`} className="flex h-11 w-11 items-center justify-center rounded-full border text-[26px] leading-none disabled:opacity-35" style={{ borderColor: theme.line, background: theme.panel, color: theme.ink, fontFamily: "system-ui, sans-serif" }}>
+                      <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="2.5" fill="currentColor" /></svg>
+                    </button>
+                    <button type="button" onClick={() => step(1)} aria-label={`Next ${view === "week" ? "week" : "month"}`} className="flex h-11 w-11 items-center justify-center rounded-full border text-[26px] leading-none disabled:opacity-35" style={{ borderColor: theme.line, background: theme.panel, color: theme.ink, fontFamily: "system-ui, sans-serif" }}>
+                      ›
+                    </button>
                   </div>
                 </div>
                 {view === "week" ? (
