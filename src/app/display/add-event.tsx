@@ -93,10 +93,12 @@ export function AddEvent({ data, today, theme, onUse }: { data: DisplayData | nu
       <button
         type="button"
         onClick={() => {
+          if (step === "saving") return;
           onUse();
           setOpen((o) => !o);
           setStep("form");
           setError(null);
+          if (day < today) setDay(today);
         }}
         className="rounded-xl border px-4 py-2 text-[16px] min-[1100px]:py-2.5"
         style={box}
@@ -148,7 +150,7 @@ export function AddEvent({ data, today, theme, onUse }: { data: DisplayData | nu
               </p>
               {error && <p className="mt-2 text-[15px] font-semibold" style={{ color: theme.night ? "#f3b48c" : "#8a3b12" }}>{error}</p>}
               <div className="mt-4 flex justify-end gap-2">
-                <button type="button" onClick={() => setStep("form")} className="rounded-full border px-5 py-3 text-[17px]" style={{ borderColor: theme.line }}>Back</button>
+                <button type="button" disabled={step === "saving"} onClick={() => setStep("form")} className="rounded-full border px-5 py-3 text-[17px]" style={{ borderColor: theme.line }}>Back</button>
                 <button type="button" disabled={step === "saving"} onClick={save} className="rounded-full px-6 py-3 text-[17px] font-semibold text-white" style={{ background: "#2f6b3a" }}>
                   {step === "saving" ? "Adding…" : "Yes, add it"}
                 </button>
