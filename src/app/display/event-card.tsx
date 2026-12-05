@@ -1,5 +1,6 @@
 "use client";
 
+import { CloseX } from "./close-x";
 import { useEffect, useState, type CSSProperties } from "react";
 import QRCode from "qrcode";
 import type { DisplayData, DisplayEvent } from "@/lib/household";
@@ -54,7 +55,8 @@ export function EventCard({ data, e, when, theme, onClose, onEdit, onDeleted }: 
   };
   return (
     <div data-noswipe className="fixed inset-0 z-50 flex items-center justify-center bg-black/30" onClick={(ev) => ev.target === ev.currentTarget && step !== "deleting" && onClose()}>
-      <div role="dialog" aria-label={e.title} className="w-[min(560px,90vw)] rounded-2xl border p-5 shadow-2xl" style={box}>
+      <div role="dialog" aria-label={e.title} className="relative w-[min(560px,90vw)] rounded-2xl border p-5 pr-16 shadow-2xl" style={box}>
+        {step !== "deleting" && <CloseX onClose={onClose} style={{ background: box.background, borderColor: box.borderColor, color: box.color }} />}
         {step === "card" ? (
           <>
             <div className="flex items-start gap-4">

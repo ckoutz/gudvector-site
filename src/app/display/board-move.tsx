@@ -51,6 +51,7 @@ export function useBoardMove(boardRef: RefObject<HTMLElement | null>, saved: Box
   const latest = useRef(boxes);
   const swallow = useRef(false);
   const [front, setFront] = useState<string[]>([]);
+  const paint = useRef(0);
   if (savedKey !== prevKey && !held) {
     setPrevKey(savedKey);
     setBoxes(saved ?? {});
@@ -62,7 +63,12 @@ export function useBoardMove(boardRef: RefObject<HTMLElement | null>, saved: Box
   // Put it down after a while untouched, or on a tap anywhere else.
   useEffect(() => {
     if (!held) return;
-    const t = setTimeout(() => setHeld(null), DROP_MS);
+    // Not while it is being dragged or resized: that redraws nothing to restart this.
+    const drop = () => {
+      if (g.current && g.current.mode !== "wait") t = setTimeout(drop, DROP_MS);
+      else setHeld(null);
+    };
+    let t = setTimeout(drop, DROP_MS);
     const away = (e: Event) => {
       if (!(e.target as Element | null)?.closest?.(`[data-move="${CSS.escape(held)}"]`)) setHeld(null);
     };
@@ -159,7 +165,13 @@ export function useBoardMove(boardRef: RefObject<HTMLElement | null>, saved: Box
     s.moved = true;
     const next = { ...latest.current, [s.key]: box };
     latest.current = next;
-    setBoxes(next);
+    // While dragging, only the held item's style changes; the board redraws once on release.
+    const el = boardRef.current?.querySelector<HTMLElement>(`[data-move="${CSS.escape(s.key)}"]`);
+    if (!el) return setBoxes(next);
+    cancelAnimationFrame(paint.current);
+    paint.current = requestAnimationFrame(() => {
+      Object.assign(el.style, { position: "absolute", left: `${box[0] * 100}%`, top: `${box[1] * 100}%`, width: `${box[2] * 100}%`, height: `${box[3] * 100}%` });
+    });
   };
 
   // Partly under another card or sticky of its own group: some spot of it has
@@ -188,7 +200,11 @@ export function useBoardMove(boardRef: RefObject<HTMLElement | null>, saved: Box
     g.current = null;
     if (!s) return;
     clearTimeout(s.timer);
-    if (s.mode !== "wait" && s.moved) void save(latest.current);
+    if (s.mode !== "wait" && s.moved) {
+      cancelAnimationFrame(paint.current);
+      setBoxes(latest.current);
+      void save(latest.current);
+    }
   };
 
   return {

@@ -92,6 +92,10 @@ All `/portal/*` routes are `noindex` and disallowed in `robots.ts`.
 - `docs/research/*`, `docs/skills/*` — the marketing/SEO/design research and build-spec
   briefs this site was built from.
 
+## Counter screen pop-ups
+
+Every pop-up on the counter screen (`/display`) closes with the same round ✕ in its top corner: cards, forms, pickers, Settings, the voice panel, delete confirmations and anything added later. Use the shared `CloseX` component from `src/app/display/close-x.tsx`; don't hand-roll a close button. Tapping outside may also close a pop-up, but there must always be a visible ✕. A `<summary>` styled `list-none` shows no disclosure triangle (see `globals.css`); don't add sideways ▸/▶ markers.
+
 ## Deploying
 
 Deploy as a separate Vercel project — do not attach the `gudvector.com` domain. Production

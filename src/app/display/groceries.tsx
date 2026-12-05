@@ -84,7 +84,7 @@ export function Groceries({ server, theme, onTouch }: { server: DisplayGrocery[]
   return (
     <section className="rounded-2xl border p-4" style={{ background: theme.panel, borderColor: theme.line }}>
       <div className="mb-1 flex items-baseline justify-between gap-2">
-        <h2 className="text-[20px] font-bold min-[1100px]:text-[22px]" style={SERIF}>Groceries</h2>
+        <h2 className="text-[20px] font-bold min-[1100px]:text-[22px]" style={SERIF}>Shopping list</h2>
         {checked.length > 0 && (
           <button type="button" onClick={() => void clear()} className="min-h-11 text-[14px] font-semibold underline" style={{ color: theme.muted }}>
             Clear checked
@@ -106,7 +106,7 @@ export function Groceries({ server, theme, onTouch }: { server: DisplayGrocery[]
           onChange={(e) => setText(e.target.value)}
           maxLength={200}
           placeholder="Milk, eggs"
-          aria-label="Add to groceries"
+          aria-label="Add to the shopping list"
           className="h-11 min-w-0 flex-1 rounded-xl border px-3 text-[16px]"
           style={{ borderColor: theme.line, background: theme.bg, color: theme.ink }}
         />

@@ -109,3 +109,8 @@ p {
 .board-zoom {
   animation: board-zoom 220ms ease-out;
 }
+
+/* A summary styled with list-none never shows Safari's sideways disclosure triangle. */
+summary.list-none::-webkit-details-marker {
+  display: none;
+}

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { CloseX } from "../close-x";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { gvasEnv } from "@/lib/gvas";
@@ -79,7 +80,10 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
       <div className="mx-auto flex max-w-[980px] flex-col gap-4">
         <div className="flex items-center justify-between">
           <h1 className="text-[28px] font-semibold">Settings</h1>
-          <a href="/display" data-leave className="flex min-h-11 items-center rounded-xl border border-[#e7e1d4] bg-white px-5 text-[16px] font-semibold">Done</a>
+          <span className="flex items-center gap-3">
+            <a href="/display" data-leave className="flex min-h-11 items-center rounded-xl border border-[#e7e1d4] bg-white px-5 text-[16px] font-semibold">Done</a>
+            <CloseX href="/display" leave label="Close Settings" className="" />
+          </span>
         </div>
         <p className="flex flex-wrap items-center gap-3 text-[14px] text-[#6b665c]">
           Version {process.env.DISPLAY_BUILD} · {built()}
@@ -101,7 +105,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
                 <div className={field}>
                   Start on
                   <select name="view" defaultValue={v.view} className={select}>
-                    <option value="day">Day by person</option><option value="week">Week</option><option value="month">Month</option><option value="board">Cork board</option>
+                    <option value="day">Day by person</option><option value="week">Week</option><option value="month">Month</option><option value="board">Pinboard</option>
                   </select>
                 </div>
                 <div className={field}>Week starts <Choice name="week_start" value={v.week_start} options={[["sun", "Sunday"], ["mon", "Monday"]]} /></div>
@@ -161,7 +165,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
 
             <form method="post" action="/display/settings/save" data-leave className={box}>
               <input type="hidden" name="do" value="board_reset" />
-              <h2 className={h2}>Cork board</h2>
+              <h2 className={h2}>Pinboard</h2>
               <p className="text-[16px] text-[#6b665c]">Moves every card and sticky back to its automatic spot and size, on every screen. Nothing is taken down.</p>
               <button className={`${button} mt-4`}>Put everything back</button>
             </form>
@@ -196,7 +200,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
               <h2 className={h2}>When idle</h2>
               <div className={field}>
                 <select name="idle_show" defaultValue={v.saver ? (v.idle ?? "photos") : "off"} className={select}>
-                  <option value="off">Stay on this screen</option><option value="day">Go back to Day by person</option><option value="week">Go back to Week</option><option value="month">Go back to Month</option><option value="photos">Board photo screen saver</option><option value="board">Cork board, full screen</option>
+                  <option value="off">Stay on this screen</option><option value="day">Go back to Day by person</option><option value="week">Go back to Week</option><option value="month">Go back to Month</option><option value="photos">Board photo screen saver</option><option value="board">Pinboard, full screen</option>
                 </select>
                 after
                 <select name="saver_minutes" defaultValue={String(v.saver_minutes)} className={select}>

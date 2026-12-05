@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import type { VoiceReply } from "@/lib/household";
+import { CloseX } from "./close-x";
 import type { Theme } from "./counter";
 
 const MAX_MS = 15_000;
@@ -99,7 +100,16 @@ export function OmaVoice({ theme }: { theme: Theme }) {
   return (
     <div className="fixed bottom-4 left-4 z-[66] flex max-w-[min(420px,80vw)] flex-col items-start gap-2" data-draft={open ? "" : undefined}>
       {open && (
-        <div role="status" aria-live="polite" className="rounded-2xl border p-4 text-[17px] shadow-lg" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }}>
+        <div role="status" aria-live="polite" className="relative rounded-2xl border p-4 pr-16 text-[17px] shadow-lg" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }}>
+          {state !== "listening" && (
+            <CloseX
+              onClose={() => {
+                setSaid(null);
+                setProblem("");
+              }}
+              style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }}
+            />
+          )}
           {state === "listening" && <p className="font-semibold">Listening… let go when you&apos;re done.</p>}
           {state === "thinking" && <p style={{ color: theme.muted }}>Oma is thinking…</p>}
           {problem && <p>{problem}</p>}
@@ -114,7 +124,6 @@ export function OmaVoice({ theme }: { theme: Theme }) {
                     <button type="button" onClick={() => reply("No")} className="h-11 rounded-xl border px-5 font-semibold" style={{ borderColor: theme.line }}>No</button>
                   </>
                 )}
-                <button type="button" onClick={() => setSaid(null)} className="h-11 rounded-xl border px-4" style={{ borderColor: theme.line }}>Close</button>
               </div>
             </>
           )}

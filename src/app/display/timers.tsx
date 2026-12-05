@@ -1,5 +1,6 @@
 "use client";
 
+import { CloseX } from "./close-x";
 import { useEffect, useRef, useState } from "react";
 import type { DisplayTimer } from "@/lib/household";
 import type { Theme } from "./counter";
@@ -172,9 +173,7 @@ export function KitchenTimers({ server, theme, picking, onClose }: { server: Dis
           <div data-draft role="dialog" aria-label="Kitchen timer" className="w-[min(560px,94vw)] rounded-2xl border p-5 shadow-2xl" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }}>
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-[22px] font-bold">Kitchen timer</h2>
-              <button type="button" onClick={onClose} aria-label="Close" className="flex h-11 w-11 items-center justify-center rounded-full border text-[20px]" style={{ borderColor: theme.line }}>
-                ✕
-              </button>
+              <CloseX onClose={onClose} className="" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }} />
             </div>
             <label className="mb-3 block text-[15px]" style={{ color: theme.muted }}>
               Name (optional)
