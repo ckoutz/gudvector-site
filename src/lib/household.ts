@@ -8,7 +8,14 @@ export const DISPLAY_COOKIE = "gv_display";
 export type Block = "vacation" | "working";
 
 // own_calendar is false while the person's events still go on the Family calendar.
-export type DisplayMember = { id: string; name: string; color: string | null; is_group: boolean; own_calendar?: boolean };
+// does_chores is false for a pet: no chores or to-dos go to them.
+export type DisplayMember = { id: string; name: string; color: string | null; is_group: boolean; own_calendar?: boolean; does_chores?: boolean };
+
+// The pet a to-do mentions ("Feed Murphy", "Murphy's vet"), for its small "about Murphy" tag.
+export function aboutPet(text: string, members: DisplayMember[]): string | null {
+  const words = text.toLowerCase().split(/[^\p{L}\p{N}]+/u);
+  return members.find((m) => m.does_chores === false && words.includes(m.name.toLowerCase()))?.name ?? null;
+}
 
 export type DisplayEvent = {
   id: string;
@@ -45,9 +52,21 @@ export type DisplayChore = {
   done_at: string | null;
   // Added on this screen, so the screen may delete it.
   added_here?: boolean;
+  // YYYY-MM-DD it is due; dated to-dos go in the side column's Due soon, not on a sticky.
+  due_on?: string | null;
 };
 
 // Fetched and cached by GVAS (Open-Meteo); degrees F, rain = chance in percent.
+// A recurring chore due today, for the side column (who has it was decided
+// at the start of the day; `note` says why, e.g. "Cam is working").
+export type DisplayRoutine = {
+  id: string;
+  member_id: string | null;
+  text: string;
+  note: string;
+  done_at: string | null;
+};
+
 export type WeatherIcon = "clear" | "partly" | "cloudy" | "fog" | "rain" | "snow" | "storm";
 export type DisplayWeather = {
   place: string;
@@ -74,6 +93,7 @@ export type DisplayData = {
   chores?: DisplayChore[];
   // Pictures texted to Oma; board cards first, then the shelf.
   cards?: DisplayCard[];
+  routines?: DisplayRoutine[];
   weather?: DisplayWeather | null;
   sample?: boolean;
 };
@@ -249,10 +269,10 @@ export async function undoEvent(key: string, id: string): Promise<number> {
   }
 }
 
-export async function saveChore(key: string, id: string, done: boolean): Promise<ChoreSaveResult> {
+export async function saveChore(key: string, id: string, done: boolean, kind: "chores" | "routines" = "chores"): Promise<ChoreSaveResult> {
   if (!gvasEnv.apiUrl) return { ok: false, status: "unavailable" };
   try {
-    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/chores/${encodeURIComponent(id)}`, {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/${kind}/${encodeURIComponent(id)}`, {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({ done }),
@@ -377,13 +397,27 @@ export function sampleDisplay(start: string, end: string, today: string): Displa
   chore(m.emily, "Water the plants");
   chore(m.emily, "Call Grandma");
   chore(m.emily, "Order the cake", "today");
+  chore(m.family, "Pick a date for the holiday party");
+  chore(m.family, "Book Murphy's grooming");
   chores.push({ id: "c-added", member_id: m.cam, text: "Return library books", done_at: null, added_here: true });
+  const due = (member: string, text: string, days: number) =>
+    chores.push({ id: `d${chores.length}`, member_id: member, text, done_at: null, due_on: shift(today, days) });
+  due(m.cam, "Renew the car registration", -2);
+  due(m.emily, "Return the permission slip", 1);
+  due(m.family, "RSVP for Maya's birthday party", 3);
+  due(m.cam, "Pay the water bill", 10);
+  due(m.cam, "Renew passports", 30);
+  const routines: DisplayRoutine[] = [
+    { id: "r0", member_id: m.emily, text: "Take out the trash", note: "Cam is working", done_at: null },
+    { id: "r1", member_id: m.cam, text: "Feed Murphy", note: "", done_at: at(today, 8) },
+    { id: "r2", member_id: m.emily, text: "Water the plants", note: "", done_at: null },
+  ];
   return {
     time_zone: "America/Los_Angeles",
     members: [
       { id: m.cam, name: "Cam", color: "#1d6b8f", is_group: false },
       { id: m.emily, name: "Emily", color: "#b8456b", is_group: false, own_calendar: false },
-      { id: m.murphy, name: "Murphy", color: "#b7791f", is_group: false },
+      { id: m.murphy, name: "Murphy", color: "#b7791f", is_group: false, does_chores: false },
       { id: m.family, name: "Family", color: "#3f8f4a", is_group: true },
     ],
     events,
@@ -398,6 +432,7 @@ export function sampleDisplay(start: string, end: string, today: string): Displa
     needs_reconnect: false,
     pins,
     chores,
+    routines,
     weather: sampleWeather(today),
     cards: sampleCards(today, m),
     sample: true,

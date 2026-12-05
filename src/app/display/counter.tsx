@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
-import type { CardAction, DisplayCard, DisplayChore, DisplayData, DisplayEvent, DisplayMember, DisplayWeather, WeatherIcon } from "@/lib/household";
+import { aboutPet, type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayEvent, type DisplayMember, type DisplayRoutine, type DisplayWeather, type WeatherIcon } from "@/lib/household";
 import { AddEvent } from "./add-event";
-import { Board, type Ticks } from "./board";
+import { Board, liveChores, type Ticks } from "./board";
 import { displayHref, dom, dow, FALLBACK_TZ, local, markScriptRuns, range, shift, SIDE_DAYS, sideRange, type InitialDisplay, type View } from "./shared";
 import { restore, useOwnScreen, usePairFromLink } from "./link-screen";
 
@@ -284,8 +284,10 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   else if (data?.stale) notes.push("Calendar copy is behind; it will catch up shortly.");
   if (!board) notes.push('Titles that make rings: "Vacation: Tahoe", "Working".');
 
+  const routines: DisplayRoutine[] = (upcoming?.routines ?? data?.routines ?? []).filter((r) => r.member_id);
+  const dueSoon = dueItems((upcoming ?? data)?.chores ?? [], overrides, today, tz);
   const ticks: Ticks = Object.fromEntries(Object.entries(overrides).map(([id, v]) => [id, v.done_at]));
-  const tick = async (id: string, done: boolean) => {
+  const tick = async (id: string, done: boolean, kind: "chores" | "routines" = "chores") => {
     const n = ++seq.current;
     setOverrides((o) => ({ ...o, [id]: { done_at: done ? new Date().toISOString() : null, seq: n } }));
     if (sample) return;
@@ -299,7 +301,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     const job = (queue.get(id) ?? Promise.resolve())
       .catch(() => {})
       .then(() =>
-        fetch(`/display/chores/${encodeURIComponent(id)}`, {
+        fetch(`/display/${kind}/${encodeURIComponent(id)}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ done }),
@@ -501,7 +503,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
               <Board
                 data={data}
                 pins={data.pins ?? []}
-                chores={data.chores ?? []}
+                chores={(data.chores ?? []).filter((c) => !c.due_on)}
                 pictures={data.cards ?? []}
                 onCard={cardAction}
                 ticks={ticks}
@@ -549,9 +551,34 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
           </section>
         </main>
 
-        <aside className="flex min-h-0 flex-col gap-4">
-          <Upcoming data={upcoming} tz={tz} now={now} theme={theme} />
-          <MomBot data={upcoming} tz={tz} now={now} theme={theme} />
+        <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain">
+          <Upcoming data={upcoming} tz={tz} now={now} theme={theme} rows={routines.length ? 2 : dueSoon.length ? 4 : 6} />
+          {routines.length > 0 && (
+            <ChoresColumn
+              data={(upcoming ?? data)!}
+              routines={routines}
+              ticks={ticks}
+              onTick={(id, done) => {
+                touch();
+                void tick(id, done, "routines");
+              }}
+              theme={theme}
+            />
+          )}
+          {dueSoon.length > 0 && (
+            <DueSoon
+              data={(upcoming ?? data)!}
+              items={dueSoon}
+              ticks={ticks}
+              today={today}
+              onTick={(id, done) => {
+                touch();
+                void tick(id, done);
+              }}
+              theme={theme}
+            />
+          )}
+          <MomBot data={upcoming} tz={tz} now={now} theme={theme} compact={routines.length > 0 && dueSoon.length > 0} />
         </aside>
       </div>
     </div>
@@ -877,8 +904,8 @@ function upcomingItems(data: DisplayData, tz: string, now: Date): UpcomingItem[]
   return [...runs, ...plain].filter((i) => i.key.slice(0, 10) < horizon).sort((a, b) => a.key.localeCompare(b.key));
 }
 
-function Upcoming({ data, tz, now, theme }: { data: DisplayData | null; tz: string; now: Date; theme: Theme }) {
-  const items = data ? upcomingItems(data, tz, now).slice(0, 6) : [];
+function Upcoming({ data, tz, now, theme, rows }: { data: DisplayData | null; tz: string; now: Date; theme: Theme; rows: number }) {
+  const items = data ? upcomingItems(data, tz, now).slice(0, rows) : [];
   return (
     <div className="rounded-2xl border p-4" style={{ background: theme.panel, borderColor: theme.line }}>
       <h2 className="text-[20px] font-bold min-[1100px]:text-[22px]" style={SERIF}>Coming up</h2>
@@ -903,8 +930,146 @@ function Upcoming({ data, tz, now, theme }: { data: DisplayData | null; tz: stri
   );
 }
 
+const CHORE_ROWS = 4;
+
+// Today's recurring chores: tap a row to tick it. Ticks are saved through the
+// display link and clear at midnight (tomorrow's list is new).
+function ChoresColumn({ data, routines, ticks, onTick, theme }: {
+  data: DisplayData; routines: DisplayRoutine[]; ticks: Ticks; onTick: (id: string, done: boolean) => void; theme: Theme;
+}) {
+  const row = (r: DisplayRoutine) => {
+    const done = Boolean(r.id in ticks ? ticks[r.id] : r.done_at);
+    const who = data.members.find((m) => m.id === r.member_id);
+    const [, fg] = theme.cards[Math.min(memberIndex(data.members, r.member_id ?? ""), theme.cards.length - 1)];
+    return (
+      <button
+        key={r.id}
+        type="button"
+        aria-pressed={done}
+        onClick={() => onTick(r.id, !done)}
+        className="flex min-h-[48px] items-center gap-3 rounded-xl border px-3 py-1.5 text-left"
+        style={{ borderColor: theme.line }}
+      >
+        <span
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 text-[17px] text-white"
+          style={{ borderColor: done ? "#2f6b3a" : theme.muted, background: done ? "#2f6b3a" : "transparent" }}
+        >
+          {done ? "✓" : ""}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className={`line-clamp-2 text-[15px] font-medium leading-snug ${done ? "line-through opacity-55" : ""}`}>
+            {r.text} <span title="repeats" style={{ color: theme.muted }} className="text-[13px]">↻</span>
+          </span>
+          <span className="block text-[12px] leading-snug" style={{ color: theme.muted }}>
+            <span className="font-semibold" style={{ color: theme.night ? fg : who?.color ?? fg }}>{who?.name}</span>
+            {r.note ? `, ${r.note}` : ""}
+          </span>
+        </span>
+      </button>
+    );
+  };
+  const extra = routines.slice(CHORE_ROWS);
+  return (
+    <div className="rounded-2xl border p-4" style={{ background: theme.panel, borderColor: theme.line }}>
+      <h2 className="text-[20px] font-bold min-[1100px]:text-[22px]" style={SERIF}>Today&apos;s chores</h2>
+      <div className="mt-3 flex flex-col gap-2">
+        {routines.slice(0, CHORE_ROWS).map(row)}
+        {extra.length > 0 && (
+          // A native disclosure, so "+N more" opens without scripts too; the
+          // opened list scrolls in a short box so Mom Bot stays on screen.
+          <details className="group">
+            <summary className="cursor-pointer list-none rounded-xl py-2 text-center text-[14px] font-semibold" style={{ color: theme.muted }}>
+              <span className="group-open:hidden">+{extra.length} more</span>
+              <span className="hidden group-open:inline">Show fewer</span>
+            </summary>
+            <div className="flex max-h-[28vh] flex-col gap-2 overflow-y-auto">{extra.map(row)}</div>
+          </details>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const DUE_ROWS = 3;
+const DUE_DAYS = 14;
+
+// Dated to-dos due within two weeks, soonest first. Overdue ones stay until
+// ticked; a tick shows until midnight, like the stickies.
+function dueItems(chores: DisplayChore[], overrides: Record<string, { done_at: string | null }>, today: string, tz: string) {
+  const ticks: Ticks = Object.fromEntries(Object.entries(overrides).map(([id, v]) => [id, v.done_at]));
+  const horizon = shift(today, DUE_DAYS);
+  return liveChores(chores.filter((c) => c.due_on && c.member_id && c.due_on <= horizon), ticks, today, tz)
+    .sort((a, b) => (a.due_on ?? "").localeCompare(b.due_on ?? "") || a.text.localeCompare(b.text));
+}
+
+function dueLabel(day: string, today: string) {
+  if (day < today) return `Overdue, was due ${dateLabel(day)}`;
+  return day === today ? "Due today" : day === shift(today, 1) ? "Due tomorrow" : `Due ${dateLabel(day)}`;
+}
+
+function DueSoon({ data, items, ticks, today, onTick, theme }: {
+  data: DisplayData; items: DisplayChore[]; ticks: Ticks; today: string; onTick: (id: string, done: boolean) => void; theme: Theme;
+}) {
+  const row = (c: DisplayChore) => {
+    const done = Boolean(c.id in ticks ? ticks[c.id] : c.done_at);
+    const late = !done && (c.due_on ?? "") < today;
+    const who = data.members.find((m) => m.id === c.member_id);
+    const pet = aboutPet(c.text, data.members);
+    const [, fg] = theme.cards[Math.min(memberIndex(data.members, c.member_id ?? ""), theme.cards.length - 1)];
+    const red = theme.night ? "#ff8a80" : "#b3261e";
+    return (
+      <button
+        key={c.id}
+        type="button"
+        aria-pressed={done}
+        onClick={() => onTick(c.id, !done)}
+        className="flex min-h-[48px] items-center gap-3 rounded-xl border px-3 py-1.5 text-left"
+        style={{ borderColor: late ? red : theme.line }}
+      >
+        <span
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 text-[17px] text-white"
+          style={{ borderColor: done ? "#2f6b3a" : late ? red : theme.muted, background: done ? "#2f6b3a" : "transparent" }}
+        >
+          {done ? "✓" : ""}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className={`line-clamp-2 text-[15px] font-medium leading-snug ${done ? "line-through opacity-55" : ""}`}>{c.text}</span>
+          <span className="block text-[12px] leading-snug" style={{ color: theme.muted }}>
+            {who?.is_group ? (
+              <span className="mr-1 inline-block whitespace-nowrap rounded-full border px-1.5 font-semibold" style={{ borderColor: theme.night ? fg : who.color ?? fg, color: theme.night ? fg : who.color ?? fg }}>{who.name}</span>
+            ) : (
+              <><span className="font-semibold" style={{ color: theme.night ? fg : who?.color ?? fg }}>{who?.name}</span>{", "}</>
+            )}
+            {pet && <span className="mr-1 inline-block whitespace-nowrap rounded-full border px-1.5 font-semibold" style={{ borderColor: theme.line }}>about {pet}</span>}
+            <span style={late ? { color: red, fontWeight: 600 } : undefined}>{dueLabel(c.due_on ?? today, today)}</span>
+          </span>
+        </span>
+      </button>
+    );
+  };
+  const extra = items.slice(DUE_ROWS);
+  return (
+    <div className="rounded-2xl border p-4" style={{ background: theme.panel, borderColor: theme.line }}>
+      <h2 className="text-[20px] font-bold min-[1100px]:text-[22px]" style={SERIF}>Due soon</h2>
+      <div className="mt-3 flex flex-col gap-2">
+        {items.slice(0, DUE_ROWS).map(row)}
+        {extra.length > 0 && (
+          // A native disclosure, so "+N more" opens without scripts too.
+          <details className="group">
+            <summary className="cursor-pointer list-none rounded-xl py-2 text-center text-[14px] font-semibold" style={{ color: theme.muted }}>
+              <span className="group-open:hidden">+{extra.length} more</span>
+              <span className="hidden group-open:inline">Show fewer</span>
+            </summary>
+            <div className="flex max-h-[28vh] flex-col gap-2 overflow-y-auto">{extra.map(row)}</div>
+          </details>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // Fixed template, not AI-written: it can only repeat what's on the calendar.
-function MomBot({ data, tz, now, theme }: { data: DisplayData | null; tz: string; now: Date; theme: Theme }) {
+function MomBot({ data, tz, now, theme, compact = false }: { data: DisplayData | null; tz: string; now: Date; theme: Theme; compact?: boolean }) {
   if (!data) return null;
   const here = local(now, tz);
   const placed = place(data.events, tz);
@@ -930,7 +1095,7 @@ function MomBot({ data, tz, now, theme }: { data: DisplayData | null; tz: string
   return (
     <div className="rounded-2xl p-4" style={{ background: theme.night ? "#1f2a27" : "#e4efe6" }}>
       <div className="text-[13px] font-semibold tracking-wide" style={{ color: theme.muted }}>OMA</div>
-      <p className="mt-2 text-[15px] leading-snug min-[1100px]:text-[17px]">{lines.join(" ")}</p>
+      <p className={compact ? "mt-1 line-clamp-3 text-[14px] leading-snug" : "mt-2 text-[15px] leading-snug min-[1100px]:text-[17px]"}>{lines.join(" ")}</p>
     </div>
   );
 }
