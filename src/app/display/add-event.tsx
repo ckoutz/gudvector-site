@@ -21,7 +21,7 @@ function sayTime(hhmm: string) {
 const asMinutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 
 function later(hhmm: string, minutes: number) {
-  const t = Math.min(asMinutes(hhmm) + minutes, 23 * 60 + 55);
+  const t = (asMinutes(hhmm) + minutes) % (24 * 60);
   return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
 }
 
@@ -58,7 +58,9 @@ export function AddEvent({ data, today, theme, onUse }: { data: DisplayData | nu
     : person.own_calendar === false
       ? `the Family calendar (${person.name}'s isn't connected yet)`
       : `${person.name}'s calendar`;
-  const minutes = asMinutes(end) - asMinutes(time);
+  // An end at or before the start is the next day (a late-night event).
+  const minutes = (asMinutes(end) - asMinutes(time) + 24 * 60 - 1) % (24 * 60) + 1;
+  const overnight = asMinutes(end) <= asMinutes(time);
   const reset = () => {
     setTitle("");
     setDay(today);
@@ -136,7 +138,7 @@ export function AddEvent({ data, today, theme, onUse }: { data: DisplayData | nu
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (!allDay && minutes < 5) return setError("The end time has to be after the start.");
+                if (!allDay && minutes < 5) return setError("Make it at least 5 minutes long.");
                 setError(null);
                 if (title.trim() && day) setStep("confirm");
               }}
@@ -183,7 +185,7 @@ export function AddEvent({ data, today, theme, onUse }: { data: DisplayData | nu
           ) : (
             <div>
               <p className="text-[20px] leading-snug">
-                Add &quot;{title.trim()}&quot; to {calendar}, {sayDay(day)}{allDay ? ", all day" : `, ${sayTime(time)} to ${sayTime(end)}`}?
+                Add &quot;{title.trim()}&quot; to {calendar}, {sayDay(day)}{allDay ? ", all day" : `, ${sayTime(time)} to ${sayTime(end)}${overnight ? " the next day" : ""}`}?
               </p>
               {error && <p className="mt-2 text-[15px] font-semibold" style={{ color: theme.night ? "#f3b48c" : "#8a3b12" }}>{error}</p>}
               <div className="mt-4 flex justify-end gap-2">
