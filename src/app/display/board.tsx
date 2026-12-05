@@ -379,10 +379,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
   // With samples on the board every spot is shaped by them, so moves stay on this screen.
   const samplesShown = [...(data.chores ?? []), ...(data.pins ?? []), ...(data.cards ?? [])].some((x) => isSample(x.id));
   const mover = useBoardMove(boardRef, data.layout, async (boxes, order) => {
-    if (samplesShown) {
-      onLayout?.({ boxes, order }, Promise.resolve());
-      return true;
-    }
+    if (samplesShown) return true;
     const put = fetch("/display/board/layout", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ boxes, order }), cache: "no-store" })
       .then((res) => res.ok)
       .catch(() => false);
