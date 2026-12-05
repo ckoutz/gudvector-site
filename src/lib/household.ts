@@ -189,13 +189,13 @@ export async function fetchDisplay(key: string, start: string, end: string): Pro
 export type TodoAddResult = { ok: true; data: DisplayChore } | { ok: false; status: "unauthorized" | "invalid" | "busy" | "unavailable" };
 
 // Adds a one-time to-do to a person's sticky from the paired screen.
-export async function addTodo(key: string, memberId: string, text: string): Promise<TodoAddResult> {
+export async function addTodo(key: string, memberId: string, text: string, dueOn: string | null = null): Promise<TodoAddResult> {
   if (!gvasEnv.apiUrl) return { ok: false, status: "unavailable" };
   try {
     const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/chores`, {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ member_id: memberId, text }),
+      body: JSON.stringify({ member_id: memberId, text, ...(dueOn ? { due_on: dueOn } : {}) }),
       cache: "no-store",
       signal: AbortSignal.timeout(10_000),
     });
@@ -205,7 +205,7 @@ export async function addTodo(key: string, memberId: string, text: string): Prom
     if (!res.ok) return { ok: false, status: "unavailable" };
     const body = (await res.json()) as Partial<Record<keyof DisplayChore, unknown>>;
     const str = (v: unknown) => (typeof v === "string" ? v : null);
-    return { ok: true, data: { id: str(body.id) ?? "", member_id: str(body.member_id), text: str(body.text) ?? text, done_at: null, added_here: true } };
+    return { ok: true, data: { id: str(body.id) ?? "", member_id: str(body.member_id), text: str(body.text) ?? text, done_at: null, added_here: true, due_on: str(body.due_on) } };
   } catch {
     return { ok: false, status: "unavailable" };
   }

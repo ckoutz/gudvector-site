@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayEvent, type DisplayMember, type DisplayRoutine, type DisplayWeather, type WeatherIcon } from "@/lib/household";
 import { AddEvent } from "./add-event";
 import { Board, liveChores, type Ticks } from "./board";
@@ -181,7 +181,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   const [anchor, setAnchor] = useState<string | null>(null);
   // The Week or Month a day was opened from, for the way back.
   const [cameFrom, setCameFrom] = useState<{ view: View; anchor: string | null } | null>(null);
-  const [ask, setAsk] = useState<{ day: string; who: string; n: number } | null>(null);
+  const [ask, setAsk] = useState<{ day: string; who: string | null; time?: string; n: number } | null>(null);
   const [data, setData] = useState<DisplayData | null>(initial?.data ?? null);
   // This screen's Settings (absent from older GVAS: the defaults).
   const prefs = data?.screen;
@@ -216,7 +216,8 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   const shown = anchor ?? today;
   const [start, end] = range(view, shown, mon);
   // The server already fetched today's Day view; skip refetching it on load.
-  const seeded = useRef(initial?.data ? `${start}|${end}|${today}` : null);
+  const seedKey = initial?.data ? `${start}|${end}|${today}` : null;
+  const seeded = useRef(seedKey);
 
   useEffect(() => {
     const first = setTimeout(() => setNow(new Date()), 0);
@@ -246,6 +247,16 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     const t = setTimeout(() => setWho(null), WHO_IDLE_MS);
     return () => clearTimeout(t);
   }, [who, touchedAt]);
+
+  // Back to today (or this week or month) after 2 untouched minutes away.
+  useEffect(() => {
+    if (!anchor) return;
+    const t = setTimeout(() => {
+      setAnchor(null);
+      setCameFrom(null);
+    }, WHO_IDLE_MS);
+    return () => clearTimeout(t);
+  }, [anchor, touchedAt]);
 
   // Keep the address in step, so a reload shows the same screen.
   useEffect(() => {
@@ -292,7 +303,9 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
 
   // Each range's last data, so Week and Month open with their rings at once
   // (then refresh) instead of waiting on a fetch.
-  const cache = useRef(new Map<string, DisplayData>());
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const swiped = useRef(false);
+  const cache = useRef(new Map<string, DisplayData>(seedKey && initial?.data ? [[seedKey, initial.data]] : []));
   useEffect(() => {
     let live = true;
     const key = `${start}|${end}|${today}`;
@@ -316,6 +329,13 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
       }
     };
 
+    const prefetch = () => {
+      for (const v of ["week", "month"] as const) {
+        const [a, b] = range(v, today, mon);
+        const k = `${a}|${b}|${today}`;
+        if (!cache.current.has(k)) void load(a, b).then((d) => live && d && cache.current.set(k, d));
+      }
+    };
     const run = async () => {
       const started = Date.now();
       markScriptRuns();
@@ -326,11 +346,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
         cache.current.set(key, main);
       }
       if (next) setUpcoming(next);
-      for (const v of ["week", "month"] as const) {
-        const [a, b] = range(v, today, mon);
-        const k = `${a}|${b}|${today}`;
-        if (!cache.current.has(k)) void load(a, b).then((d) => live && d && cache.current.set(k, d));
-      }
+      prefetch();
       if (main || next) {
         setOverrides((o) => {
           const keep = Object.entries(o).filter(([, v]) => !v.savedAt || v.savedAt > started);
@@ -338,9 +354,10 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
         });
       }
     };
-    if (seeded.current === `${start}|${end}|${today}`) {
+    if (seeded.current === key) {
       seeded.current = null;
       markScriptRuns();
+      prefetch();
     } else run();
     const t = setInterval(run, REFRESH_MS);
     return () => {
@@ -450,15 +467,15 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     }
   };
 
-  const addTodo = async (memberId: string, text: string): Promise<boolean> => {
+  const addTodo = async (memberId: string, text: string, dueOn: string | null = null): Promise<boolean> => {
     touch();
-    let chore: DisplayChore = { id: `local-${++seq.current}`, member_id: memberId, text, done_at: null, added_here: true };
+    let chore: DisplayChore = { id: `local-${++seq.current}`, member_id: memberId, text, done_at: null, added_here: true, due_on: dueOn };
     if (!sample) {
       try {
         const res = await fetch("/display/chores", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ member_id: memberId, text }),
+          body: JSON.stringify({ member_id: memberId, text, ...(dueOn ? { due_on: dueOn } : {}) }),
           cache: "no-store",
         });
         if (!res.ok) return false;
@@ -540,11 +557,44 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     },
   });
   // Tapping a day in Week or Month opens it in Day view (without JS: today's Day view).
-  const addFor = (id: string) => {
+  // The Add form, on the day shown (never a past one), for a person (null: Family)
+  // and, from a tap in Day view, at that time.
+  const addFor = (id: string | null, minute?: number) => {
     touch();
-    setAsk((a) => ({ day: shown < today ? today : shown, who: id, n: (a?.n ?? 0) + 1 }));
+    const time = minute === undefined ? undefined : `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+    setAsk((a) => ({ day: shown < today ? today : shown, who: id, time, n: (a?.n ?? 0) + 1 }));
+  };
+  // Swipe sideways for the next or previous day, week or month. Not from the
+  // screen's edges (Safari's back and forward), and only when mostly sideways,
+  // so scrolling and taps still work.
+  const EDGE = 32;
+  const swipeStart = (e: PointerEvent) => {
+    swiped.current = false;
+    // Not from fields or the Add form, where a drag selects text.
+    const inForm = e.target instanceof Element && e.target.closest("input, textarea, select, form, [data-noswipe]");
+    const edge = inForm || e.clientX < EDGE || e.clientX > window.innerWidth - EDGE;
+    swipe.current = edge || !e.isPrimary || (e.pointerType === "mouse" && e.button !== 0) ? null : { x: e.clientX, y: e.clientY };
+  };
+  const swipeEnd = (e: PointerEvent) => {
+    const s = swipe.current;
+    swipe.current = null;
+    if (!s) return;
+    const dx = e.clientX - s.x;
+    const dy = e.clientY - s.y;
+    if (Math.abs(dx) >= (view === "month" ? 40 : 60) && Math.abs(dx) > 2 * Math.abs(dy)) {
+      swiped.current = true;
+      step(dx < 0 ? 1 : -1);
+    }
+  };
+  // A swipe isn't also a tap on what it started on.
+  const swipeClick = (e: MouseEvent) => {
+    if (!swiped.current) return;
+    swiped.current = false;
+    e.preventDefault();
+    e.stopPropagation();
   };
   const pick = (id: string) => go(view, focus === id ? null : id);
+  const away = view === "month" ? shown.slice(0, 7) !== today.slice(0, 7) : view === "week" ? start !== range("week", today, mon)[0] : shown !== today;
   const c = clock(here.minutes);
   const boardView = (d: DisplayData) => (
   <Board
@@ -633,6 +683,16 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                 </a>
               ))}
             </div>
+            {data && (
+              <button
+                type="button"
+                onClick={() => addFor(focus)}
+                className="flex h-11 items-center gap-1.5 rounded-xl border px-4 text-[16px] font-semibold min-[1100px]:text-[17px]"
+                style={{ borderColor: theme.line, background: theme.panel, color: theme.ink }}
+              >
+                <span aria-hidden className="text-[20px] leading-none" style={{ fontFamily: "system-ui, sans-serif" }}>+</span> Add
+              </button>
+            )}
             <a
               href="/display/settings"
               aria-label="Settings"
@@ -646,10 +706,18 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
             {notes.join(" ")}
           </p>
 
-          <section className="mt-3 flex min-h-0 flex-1 flex-col">
+          <section
+            className="mt-3 flex min-h-0 flex-1 flex-col"
+            style={board ? undefined : { touchAction: "pan-y" }}
+            onPointerDown={board ? undefined : swipeStart}
+            onPointerUp={board ? undefined : swipeEnd}
+            onPointerCancel={() => (swipe.current = null)}
+            onClickCapture={swipeClick}
+            onDragStart={board ? undefined : (e) => e.preventDefault()}
+          >
             {/* The add-event form opens over the calendar's top right. */}
             <div className="relative z-40 h-0">
-              <AddEvent data={upcoming ?? data} today={today} theme={theme} onUse={touch} ask={ask} />
+              <AddEvent data={upcoming ?? data} today={today} theme={theme} onUse={touch} ask={ask} onTodo={addTodo} />
             </div>
             {!data ? (
               <div className="flex flex-1 items-center justify-center text-xl" style={{ color: theme.muted }}>
@@ -659,8 +727,9 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
               boardView(data)
             ) : view === "day" ? (
               <>
-                {cameFrom && (
+                {(cameFrom || shown !== today) && (
                   <div className="mb-2 flex items-center gap-3">
+                    {cameFrom && (
                     <button
                       type="button"
                       onClick={() => {
@@ -675,9 +744,11 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                         ← Back to {cameFrom.view === "week" ? "week" : "month"}
                       </span>
                     </button>
+                    )}
                     <h2 className="text-[22px] font-bold min-[1100px]:text-[26px]" style={SERIF}>
-                      {new Date(`${shown}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" })}
+                      {new Date(`${shown}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: shown.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric", timeZone: "UTC" })}
                     </h2>
+                    {shown !== today && <TodayPill theme={theme} onClick={() => (touch(), setAnchor(null), setCameFrom(null))} />}
                   </div>
                 )}
                 {shown === today && weather && <WeatherStrip weather={weather} tz={tz} now={now} theme={theme} />}
@@ -691,7 +762,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                   </h2>
                   <Legend data={data} theme={theme} focus={focus} />
                   <div className="flex gap-2">
-                    {[["Back", -1], ["Today", 0], ["Next", 1]].map(([label, n]) => (
+                    {[["Back", -1], ...(away ? [["Today", 0]] : []), ["Next", 1]].map(([label, n]) => (
                       <button
                         key={label}
                         type="button"
@@ -819,7 +890,15 @@ function lanes(events: { id: string; s: number; f: number }[]) {
 
 type Pick = (id: string) => { href: string; onClick: (e: MouseEvent) => void };
 
-function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd }: { data: DisplayData; placed: Placed[]; day: string; theme: Theme; nowMin: number | null; focus: string | null; pick: Pick; onAdd?: (id: string) => void }) {
+function TodayPill({ theme, onClick }: { theme: Theme; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="flex min-h-11 items-center">
+      <span className="rounded-full px-3.5 py-1 text-[15px] font-semibold" style={{ background: theme.night ? "#ece8df" : "#2f6b3a", color: theme.night ? "#15181a" : "#fff" }}>Today</span>
+    </button>
+  );
+}
+
+function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd }: { data: DisplayData; placed: Placed[]; day: string; theme: Theme; nowMin: number | null; focus: string | null; pick: Pick; onAdd?: (id: string, minute: number) => void }) {
   const everyone = data.members.filter((m) => !m.is_group);
   const people = focus ? everyone.filter((m) => m.id === focus) : everyone;
   const groups = new Set(data.members.filter((m) => m.is_group).map((m) => m.id));
@@ -856,13 +935,6 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd }: { dat
                   <div className="text-[13px]" style={{ color: theme.muted }}>{mine.filter((e) => !e.all_day && e.member_id === p.id).length} today</div>
                 </div>
               </a>
-              {onAdd && (
-                <button type="button" onClick={() => onAdd(p.id)} aria-label={`Add an event for ${p.name}`} className="flex h-11 w-11 shrink-0 items-center justify-center">
-                  <span className="flex h-[26px] w-[26px] items-center justify-center rounded-full border-2 text-[19px] font-bold leading-none" style={{ borderColor: theme.muted, color: theme.muted, fontFamily: "system-ui, sans-serif" }} aria-hidden>
-                    +
-                  </span>
-                </button>
-              )}
               </div>
               <div className="mt-2 flex min-h-[26px] flex-col gap-1">
                 {strip.map((e) => {
@@ -910,7 +982,22 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd }: { dat
         )}
         <div className="absolute inset-0 left-[68px] grid gap-3" style={{ gridTemplateColumns: `repeat(${people.length}, 1fr)` }}>
           {people.map((p) => (
-            <div key={p.id} className="relative rounded-xl" style={{ background: statusFill(statusesOf(data, todays, p.id, groups).map((i) => theme.rings[i]), theme.night) }}>
+            <div
+              key={p.id}
+              className="relative rounded-xl"
+              style={{ background: statusFill(statusesOf(data, todays, p.id, groups).map((i) => theme.rings[i]), theme.night) }}
+              // A tap on an empty spot starts an event for this person at that half hour.
+              onClick={
+                onAdd
+                  ? (ev) => {
+                      if (ev.target !== ev.currentTarget) return;
+                      const r = ev.currentTarget.getBoundingClientRect();
+                      const m = from + ((ev.clientY - r.top) / r.height) * span;
+                      onAdd(p.id, Math.min(23 * 60 + 30, Math.max(0, Math.floor(m / 30) * 30)));
+                    }
+                  : undefined
+              }
+            >
               {(() => {
                 const column = timed
                   .filter((e) => e.member_id === p.id)
