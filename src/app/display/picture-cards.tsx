@@ -1,5 +1,6 @@
 "use client";
 
+import { CloseX } from "./close-x";
 import { useEffect, useState, type CSSProperties } from "react";
 import type { CardAction, DisplayCard, DisplayData } from "@/lib/household";
 import { type Mover, ResizeHandle } from "./board-move";
@@ -174,6 +175,7 @@ export function PictureCards({ cards, theme, onAction, mover }: {
           style={{ background: theme.night ? "#000000c0" : "#2a1d1088" }}
         >
           <a href="#cork" aria-label="Put it back" className="absolute inset-0" onClick={(e) => { if (!window.location.hash) e.preventDefault(); setOpen(null); setFlipped(null); }} />
+          <CloseX href="#cork" label="Put it back" className="absolute right-4 top-4 z-20" onClose={(e) => { if (!window.location.hash) e.preventDefault(); setOpen(null); setFlipped(null); }} />
           <div className="relative flex h-[86%] max-w-[92%] flex-col items-center gap-3" style={{ aspectRatio: card.has_image && card.width ? `${card.width} / ${card.height + card.width * 0.18}` : "0.8" }}>
             {card.back ? (
               // Tap to flip it over; without scripts, "Show back" opens the back.
@@ -226,6 +228,7 @@ export function PictureCards({ cards, theme, onAction, mover }: {
         // Without scripts: the back on its own, with the way to the front.
         <div key={`${card.id}-back`} id={`card-${card.id}-back`} className="fixed inset-0 z-50 hidden items-center justify-center target:flex" style={{ background: theme.night ? "#000000c0" : "#2a1d1088" }}>
           <a href="#cork" aria-label="Put it back" className="absolute inset-0" />
+          <CloseX href="#cork" label="Put it back" className="absolute right-4 top-4 z-20" />
           <div className="relative flex h-[86%] max-w-[92%] flex-col items-center gap-3" style={{ aspectRatio: card.width ? `${card.width} / ${card.height + card.width * 0.18}` : "0.8" }}>
             <div className="relative block min-h-0 w-full flex-1">
               <Face card={{ ...card, id: card.back as string, has_image: true }} big />

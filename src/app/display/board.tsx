@@ -1,5 +1,6 @@
 "use client";
 
+import { CloseX } from "./close-x";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayMember, type DisplayPin } from "@/lib/household";
 import { ResizeHandle, useBoardMove } from "./board-move";
@@ -424,8 +425,8 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
   return (
     <>
       {/* Full screen leaves room on the right for the clock and the way back. */}
-      <div className="mb-2 flex items-center justify-between gap-3" style={full ? { paddingRight: 200 } : undefined}>
-        <h2 className="text-[22px] font-bold min-[1100px]:text-[26px]" style={SERIF}>Cork board</h2>
+      <div className={`mb-2 ${full ? "hidden" : "flex"} items-center justify-between gap-3`}>
+        <h2 className="text-[22px] font-bold min-[1100px]:text-[26px]" style={SERIF}>Pinboard</h2>
         <AddTodo data={data} onAdd={onAdd} theme={theme} detailsRef={addRef} who={addFor} setWho={setAddFor} />
         {onFull && scripted && !full && (
           <button type="button" onClick={onFull} className="flex min-h-11 shrink-0 items-center" aria-label="Full screen">
@@ -487,6 +488,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
               className="absolute inset-0"
               onClick={close}
             />
+            <CloseX href="#cork" onClose={close} label={`Put ${item.name} back`} className="absolute right-3 top-3 z-[70]" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }} />
             <div className="board-zoom relative" style={{ height: "94%", aspectRatio: item.sticky ? "1.05" : "0.95", maxWidth: "94%", containerType: "size" }}>
               <a
                 href="#cork"
@@ -547,7 +549,8 @@ function AddTodo({ data, onAdd, theme, detailsRef, who, setWho }: {
           }
         }}
       >
-        <fieldset className="flex flex-wrap gap-2">
+        <CloseX onClose={() => detailsRef.current?.removeAttribute("open")} style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }} />
+        <fieldset className="flex flex-wrap gap-2 pr-14">
           <legend className="mb-2 text-[15px] font-semibold" style={{ color: theme.muted }}>Whose sticky?</legend>
           {people.map((p) => (
             <label key={p.id} className="cursor-pointer">

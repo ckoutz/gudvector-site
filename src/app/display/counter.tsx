@@ -3,6 +3,7 @@
 import { KitchenTimers } from "./timers";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Groceries } from "./groceries";
+import { CloseX } from "./close-x";
 import { type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayEvent, type DisplayMember, type DisplayRoutine, type DisplayWeather, type WeatherIcon } from "@/lib/household";
 import { AddEvent, type Ask, type Edited } from "./add-event";
 import type { ScreenValues } from "@/lib/screen";
@@ -757,7 +758,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
       {full && board && (
         <div className="fixed right-4 top-4 z-[65] flex items-center gap-3 min-[1100px]:right-5 min-[1100px]:top-5" style={SERIF}>
           <span><span className="text-[26px] font-bold leading-none">{c.time.includes(":") ? c.time : `${c.time}:00`}</span><span className="ml-1 text-[14px] font-bold">{c.ampm}</span></span>
-          <button type="button" onClick={() => setFull(false)} aria-label="Exit full screen" className="flex h-11 w-11 items-center justify-center rounded-full border text-[20px]" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }}>✕</button>
+          <CloseX onClose={() => setFull(false)} label="Exit full screen" className="" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }} />
         </div>
       )}
       {asleep && idleBoard && data ? (
@@ -768,7 +769,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
       ) : (
         asleep && <Saver cards={photos} onWake={wake} />
       )}
-      <div className={`grid h-full gap-4 p-4 min-[1100px]:gap-5 min-[1100px]:p-5 ${fullBoard ? "grid-cols-1" : "grid-cols-[minmax(0,1fr)_232px] min-[1100px]:grid-cols-[minmax(0,1fr)_280px]"}`} style={{ transform: `translate(${dx}px, ${dy}px)`, transition: "transform 20s linear" }}>
+      <div className={`grid h-full gap-4 ${fullBoard ? "p-1.5" : "p-4 min-[1100px]:gap-5 min-[1100px]:p-5"} ${fullBoard ? "grid-cols-1" : "grid-cols-[minmax(0,1fr)_232px] min-[1100px]:grid-cols-[minmax(0,1fr)_280px]"}`} style={{ transform: `translate(${dx}px, ${dy}px)`, transition: "transform 20s linear" }}>
         <main className="flex min-h-0 min-w-0 flex-col">
           <header className={`${fullBoard ? "hidden" : "flex"} items-start justify-between`}>
             <div>
@@ -797,7 +798,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                   className="whitespace-nowrap rounded-lg px-3 py-2 text-[16px] font-medium min-[900px]:px-4 min-[1100px]:px-5 min-[1100px]:py-2.5 min-[1100px]:text-[17px]"
                   style={view === v ? { background: theme.night ? "#ece8df" : "#2f6b3a", color: theme.night ? "#15181a" : "#fff" } : {}}
                 >
-                  {v === "day" ? "Day by person" : v === "week" ? "Week" : v === "month" ? "Month" : "Cork board"}
+                  {v === "day" ? "Day by person" : v === "week" ? "Week" : v === "month" ? "Month" : "Pinboard"}
                 </a>
               ))}
             </div>

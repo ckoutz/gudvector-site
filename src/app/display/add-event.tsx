@@ -1,5 +1,6 @@
 "use client";
 
+import { CloseX } from "./close-x";
 import { useEffect, useState, type CSSProperties } from "react";
 import type { AddedEvent, DisplayData } from "@/lib/household";
 
@@ -207,6 +208,7 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo, onEdited }: {
           onPointerDown={() => (onUse(), setPoke((n) => n + 1))}
           onKeyDown={() => setPoke((n) => n + 1)}
         >
+          <CloseX onClose={() => setOpen(false)} style={{ background: box.background, borderColor: box.borderColor, color: box.color }} />
           {step === "form" ? (
             <form
               onSubmit={(e) => {

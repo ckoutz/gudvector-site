@@ -51,7 +51,7 @@ export function withSamples(data: DisplayData, start: string, end: string, today
   const pins: DisplayPin[] = family
     ? [{
         id: "sample-p0", title: "Welcome to the counter screen", member_id: family, image_url: null, pinned_at: at(today, 9), show_until: null,
-        text: "Day, Week and Month are along the top, and this is the Cork board. Tap any card or note to see it bigger.",
+        text: "Day, Week and Month are along the top, and this is the Pinboard. Tap any card or note to see it bigger.",
       }]
     : [];
   const cards: DisplayCard[] = [{

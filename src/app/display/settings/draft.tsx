@@ -1,5 +1,6 @@
 "use client";
 
+import { CloseX } from "../close-x";
 import { useEffect, useRef, useState } from "react";
 import type { Preview } from "../counter";
 
@@ -128,8 +129,9 @@ export function DraftGuard() {
       {error && !leaving && <p role="alert" className="rounded-xl bg-[#f6dcc8] px-4 py-3 text-[16px]">{error}</p>}
       {leaving && (
         <div role="dialog" aria-modal="true" aria-labelledby="save-q" className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 p-4">
-          <div className="w-[min(460px,100%)] rounded-2xl bg-white p-5 shadow-2xl">
-            <h2 id="save-q" className="text-[22px] font-semibold">Save changes?</h2>
+          <div className="relative w-[min(460px,100%)] rounded-2xl bg-white p-5 shadow-2xl">
+            <CloseX onClose={() => setLeaving(null)} label="Keep editing" />
+            <h2 id="save-q" className="pr-14 text-[22px] font-semibold">Save changes?</h2>
             <p className="mt-1 text-[16px] text-[#6b665c]">Discard puts everything back the way it was.</p>
             {error && <p role="alert" className="mt-3 rounded-xl bg-[#f6dcc8] px-3 py-2 text-[16px]">{error}</p>}
             <div className="mt-4 flex flex-wrap gap-2">

@@ -73,7 +73,7 @@ export async function POST(request: Request) {
   }
   if (action === "board_reset") {
     // Only clears saved spots; cards and stickies themselves are untouched.
-    return back((await saveBoardLayout(key, {})) ? "Cork board put back. Nothing was taken down." : "That didn't save.");
+    return back((await saveBoardLayout(key, {})) ? "Pinboard put back. Nothing was taken down." : "That didn't save.");
   }
   if (action === "tag" || action === "new_tag") {
     const member = text(form.get("member_id"));
