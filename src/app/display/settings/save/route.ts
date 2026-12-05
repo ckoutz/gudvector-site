@@ -1,0 +1,68 @@
+import { cookies } from "next/headers";
+import { gvasEnv } from "@/lib/gvas";
+import { DISPLAY_COOKIE } from "@/lib/household";
+import { addTag, editTag, fetchSettings, saveValues, SCREEN_DEFAULTS, setColor, type ScreenValues, type TagInput } from "@/lib/screen";
+
+const NO_STORE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
+const one = <T extends string>(v: FormDataEntryValue | null, allowed: readonly T[], fallback: T): T =>
+  typeof v === "string" && (allowed as readonly string[]).includes(v) ? (v as T) : fallback;
+const text = (v: FormDataEntryValue | null) => (typeof v === "string" ? v.slice(0, 60) : "");
+
+// Saves one Settings form (plain POST, so it works without scripts) and goes
+// back to Settings. `do` says which form: values, color, tag, new_tag.
+export async function POST(request: Request) {
+  const origin = request.headers.get("origin");
+  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+  if (!origin || !host || URL.parse(origin)?.host !== host) {
+    return new Response(null, { status: 403, headers: NO_STORE });
+  }
+  const back = (note: string | null) =>
+    new Response(null, { status: 303, headers: { ...NO_STORE, Location: `/display/settings${note ? `?note=${encodeURIComponent(note)}` : ""}` } });
+  let form: FormData;
+  try {
+    form = await request.formData();
+  } catch {
+    return back("That didn't save.");
+  }
+  if (gvasEnv.mock) return back("Saved (sample screen).");
+  const key = (await cookies()).get(DISPLAY_COOKIE)?.value;
+  if (!key) return new Response(null, { status: 303, headers: { ...NO_STORE, Location: "/display" } });
+  const action = form.get("do");
+  if (action === "values") {
+    const current = await fetchSettings(key);
+    const was: ScreenValues = current.ok ? current.data.values : SCREEN_DEFAULTS;
+    const on = (name: string) => form.get(name) === "on";
+    const values: ScreenValues = {
+      ...was,
+      night: one(form.get("night"), ["auto", "on", "off"], was.night),
+      dim: on("dim"),
+      text: one(form.get("text"), ["s", "m", "l"], was.text),
+      boxes: { chores: on("box_chores"), due: on("box_due"), coming: on("box_coming"), oma: on("box_oma") },
+      view: one(form.get("view"), ["day", "week", "month", "board"], was.view),
+      week_start: one(form.get("week_start"), ["sun", "mon"], was.week_start),
+      clock: one(form.get("clock"), ["12", "24"], was.clock),
+      saver: on("saver"),
+      saver_minutes: Math.min(60, Math.max(2, Number(form.get("saver_minutes")) || was.saver_minutes)),
+      units: one(form.get("units"), ["f", "c"], was.units),
+      volume: Math.min(100, Math.max(0, Number(form.get("volume") ?? was.volume) || 0)),
+      voice: typeof form.get("voice") === "string" ? text(form.get("voice")).slice(0, 40) : was.voice,
+    };
+    const result = await saveValues(key, values);
+    return back(result.ok ? "Saved." : result.error);
+  }
+  if (action === "color") {
+    const result = await setColor(key, text(form.get("member_id")), text(form.get("color")));
+    return back(result.ok ? "Colour saved." : result.error);
+  }
+  if (action === "tag" || action === "new_tag") {
+    const member = text(form.get("member_id"));
+    const tag: TagInput = {
+      name: text(form.get("name")), trigger: text(form.get("trigger")), member_id: member || null,
+      color: text(form.get("color")), enabled: action === "new_tag" || form.get("enabled") === "on",
+      away: form.get("away") === "on",
+    };
+    const result = action === "new_tag" ? await addTag(key, tag) : await editTag(key, text(form.get("id")), tag);
+    return back(result.ok ? (action === "new_tag" ? "Status tag added." : "Status tag saved.") : result.error);
+  }
+  return back("That didn't save.");
+}
