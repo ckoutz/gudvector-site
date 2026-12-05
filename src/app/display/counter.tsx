@@ -3,7 +3,12 @@
 import { KitchenTimers } from "./timers";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Groceries } from "./groceries";
+<<<<<<< HEAD
 import { CloseX } from "./close-x";
+||||||| 11ac54b
+=======
+import { OmaVoice } from "./voice";
+>>>>>>> origin/main
 import { type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayEvent, type DisplayMember, type DisplayRoutine, type DisplayWeather, type WeatherIcon } from "@/lib/household";
 import { AddEvent, type Ask, type Edited } from "./add-event";
 import type { ScreenValues } from "@/lib/screen";
@@ -754,6 +759,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
       {/* The installed app's status bar follows the day or night background. */}
       <meta name="theme-color" content={theme.bg} />
       {night && screen?.dim !== false && <div aria-hidden className="pointer-events-none fixed inset-0 z-[70] bg-black/25" />}
+      {data && !preview && screen?.voice !== "off" && <OmaVoice theme={theme} />}
       {data && !preview && <KitchenTimers server={data.timers ?? []} theme={theme} picking={timerPick} onClose={() => setTimerPick(false)} />}
       {full && board && (
         <div className="fixed right-4 top-4 z-[65] flex items-center gap-3 min-[1100px]:right-5 min-[1100px]:top-5" style={SERIF}>

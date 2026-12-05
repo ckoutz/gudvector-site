@@ -8,6 +8,7 @@ import { fetchSettings, SCREEN_DEFAULTS, type ScreenSettings } from "@/lib/scree
 import { local, shift } from "../shared";
 import { tagsOf } from "../status";
 import { DraftGuard } from "./draft";
+import { HearIt } from "../voice";
 import { SAMPLES_COOKIE, samplesState } from "@/lib/samples";
 
 const built = () =>
@@ -117,7 +118,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
                   <label key={name} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#d8d1c2] px-3"><input type="checkbox" name={name} defaultChecked={on} className="h-5 w-5" /> {label}</label>
                 ))}
               </div>
-              <input type="hidden" name="voice" value={v.voice} />
+              <div className="mt-3">Oma voice <Choice name="voice" value={v.voice === "off" ? "off" : "on"} options={[["on", "On"], ["off", "Off"]]} /></div>
               <input type="hidden" name="volume" value={v.volume} />
               <button className={`${button} mt-4`}>Save</button>
             </form>
@@ -190,7 +191,8 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
 
             <section className={box}>
               <h2 className={h2}>Oma voice</h2>
-              <p className="text-[16px] text-[#6b665c]">Voices, samples and volume arrive with the voice unit. The default is your ElevenLabs Flash voice.</p>
+              <p className="text-[16px] text-[#6b665c]">Hold the mic button at the bottom left and talk; let go when you&apos;re done. The mic is on only while you hold it, and the recording is thrown away once it&apos;s turned into text. Oma&apos;s voice is Marin. Turn voice on or off above, next to Show.</p>
+              <HearIt />
             </section>
 
             <form method="post" action="/display/settings/save" data-setting className={box}>
