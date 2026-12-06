@@ -137,7 +137,8 @@ function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, til
   const [confirming, setConfirming] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ key: string; id: string | null; text: string }[] | null>(null);
   const [askDrop, setAskDrop] = useState(false);
-  const [editFailed, setEditFailed] = useState(false);
+  // The lines there when editing began; only those can be deleted by it.
+  const [editFrom, setEditFrom] = useState<string[]>([]);
   const isOn = (t: DisplayChore) => !!(t.id in ticks ? ticks[t.id] : t.done_at);
   // Lines still to do on top, crossed-off ones underneath, each in its own order.
   const ordered = [...lines.filter((t) => !isOn(t)), ...lines.filter(isOn)];
@@ -145,7 +146,7 @@ function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, til
   const changes = (rows: NonNullable<typeof editing>): StickyEdit => {
     const kept = new Map(rows.filter((r) => r.id).map((r) => [r.id as string, r.text.trim().split(/\s+/).join(" ")]));
     return {
-      removed: lines.filter((t) => !kept.get(t.id)).map((t) => t.id),
+      removed: lines.filter((t) => editFrom.includes(t.id) && !kept.get(t.id)).map((t) => t.id),
       renamed: lines.flatMap((t): [string, string][] => { const text = kept.get(t.id); return text && text !== t.text ? [[t.id, text]] : []; }),
       added: rows.filter((r) => !r.id && r.text.trim()).map((r) => r.text.trim()),
     };
@@ -155,10 +156,10 @@ function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, til
     const edit = changes(editing);
     if (edit.removed.length && !askDrop) return setAskDrop(true);
     setAskDrop(false);
-    if (await onEdit(edit)) {
-      setEditing(null);
-      setEditFailed(false);
-    } else setEditFailed(true);
+    setEditing(null);
+    // On a failed save the screen's "couldn't save" note shows; the sticky
+    // shows what really saved, so trying again never adds a line twice.
+    await onEdit(edit);
   };
   const [paper, ink] = theme.cards[slot];
   const night = theme.night;
@@ -186,7 +187,10 @@ function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, til
           {big && onEdit && !editing && (
             <button
               type="button"
-              onClick={() => setEditing(ordered.map((t) => ({ key: t.id, id: t.id, text: t.text })))}
+              onClick={() => {
+                setEditFrom(lines.map((t) => t.id));
+                setEditing(ordered.map((t) => ({ key: t.id, id: t.id, text: t.text })));
+              }}
               aria-label={`Edit ${person.name}'s sticky`}
               className="pointer-events-auto relative z-20 -my-2.5 ml-auto flex h-11 w-11 shrink-0 items-center justify-center self-center text-[24px]"
               style={{ color: ink, fontFamily: "system-ui, sans-serif" }}
@@ -234,7 +238,6 @@ function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, til
               + Add a line
             </button>
             </div>
-            {editFailed && <p className="shrink-0 pt-1 text-[15px] font-semibold" style={{ color: "#9b2c2c" }}>Couldn&apos;t save all of that. Try Done again.</p>}
             <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 pr-6 pt-2 text-[16px] font-semibold">
               {askDrop ? (
                 <>
@@ -244,7 +247,7 @@ function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, til
                 </>
               ) : (
                 <>
-                  <button type="button" onClick={() => { setEditing(null); setEditFailed(false); }} className="min-h-11 rounded-full border px-4" style={{ borderColor: penInk }}>Cancel</button>
+                  <button type="button" onClick={() => setEditing(null)} className="min-h-11 rounded-full border px-4" style={{ borderColor: penInk }}>Cancel</button>
                   <button type="button" onClick={() => void finish()} className="min-h-11 rounded-full px-5 text-white" style={{ background: "#2f6b3a" }}>Done</button>
                 </>
               )}
