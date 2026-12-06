@@ -8,8 +8,8 @@ function mockRoute(): FlightRoute {
   const now = Date.now();
   return {
     status: "connected", note: null,
-    origin: { code: "KTEB", name: "Teterboro", city: "Teterboro", latitude: 40.85, longitude: -74.06 },
-    destination: { code: "KPBI", name: "Palm Beach Intl", city: "West Palm Beach", latitude: 26.68, longitude: -80.1 },
+    origin: { code: "KTEB", name: "Teterboro", city: "Teterboro", latitude: 40.85, longitude: -74.06, timezone: "America/New_York" },
+    destination: { code: "KPBI", name: "Palm Beach Intl", city: "West Palm Beach", latitude: 26.68, longitude: -80.1, timezone: "America/New_York" },
     departed_at: new Date(now - 70 * 60_000).toISOString(), flightaware_eta: new Date(now + 62 * 60_000).toISOString(),
     updated_at: new Date(now - 9 * 60_000).toISOString(), eta: new Date(now + 58 * 60_000).toISOString(),
     percent: 54, estimated: true, landed: false,
