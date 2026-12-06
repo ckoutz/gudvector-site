@@ -122,7 +122,11 @@ export function FlightPanel({
   const both = (iso: string, at: FlightAirport | null) => {
     const there = at?.timezone;
     if (!there || named(there, iso) === named(tz, iso)) return clock(iso);
-    return `${clock(iso)} (${time(iso, there)} ${named(there, iso)})`;
+    try {
+      return `${clock(iso)} (${time(iso, there)} ${named(there, iso)})`;
+    } catch {
+      return clock(iso); // a zone this iPad doesn't know: home time alone
+    }
   };
   const [error, setError] = useState("");
   const pill = { background: theme.panel, borderColor: theme.line, color: theme.ink };
