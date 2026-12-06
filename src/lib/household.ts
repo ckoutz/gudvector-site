@@ -553,7 +553,7 @@ export function sampleDisplay(start: string, end: string, today: string): Displa
   const all: DisplayEvent[] = [];
   let n = 0;
   const allDay = (member: string, title: string, from: string, to: string, block: Block | null) =>
-    all.push({ id: `s${n++}`, member_id: member, title, all_day: true, start: from, end: to, block });
+    all.push({ id: `s${n}`, member_id: member, title, all_day: true, start: from, end: to, block, editable: member === m.cam || member === m.family, ref: member === m.cam || member === m.family ? `s${n++}` : (n++, null) });
   const timed = (member: string, title: string, day: string, h: number, h2: number, more: Partial<DisplayEvent> = {}) => {
     const id = `s${n++}`;
     const editable = member === m.cam || member === m.family;

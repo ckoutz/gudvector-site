@@ -784,6 +784,11 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     setTapped(e);
     setTappedDay(day);
   };
+  // A work stretch in Coming up opens its first status event, on today.
+  const pickRun = (id: string) => {
+    const e = upcoming && place(upcoming.events, tz).find((p) => p.id === id);
+    if (e) pickEvent(e, today);
+  };
   const hhmm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
   // Edit opens the Add form on the event's own calendar (it can't move calendars).
   const editEvent = (e: Placed) => {
@@ -1163,7 +1168,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
         </main>
 
         <aside className={`${fullBoard ? "hidden" : "flex"} min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain`}>
-          {boxes.coming && <Upcoming data={upcoming} tz={tz} now={now} theme={theme} holidays={showHolidays} rows={routines.length ? 2 : dueSoon.length ? 4 : 6} />}
+          {boxes.coming && <Upcoming data={upcoming} tz={tz} now={now} theme={theme} holidays={showHolidays} onRun={pickRun} rows={routines.length ? 2 : dueSoon.length ? 4 : 6} />}
           {boxes.chores && routines.length > 0 && (
             <ChoresColumn
               data={(upcoming ?? data)!}
@@ -1569,7 +1574,7 @@ function spanLabel(s: Stretch) {
   return last <= s.startDay ? dateLabel(s.startDay) : `${dateLabel(s.startDay)} to ${dateLabel(last)}`;
 }
 
-type UpcomingItem = { id: string; member_id: string; title: string; when: string; key: string; holiday?: boolean };
+type UpcomingItem = { id: string; member_id: string; title: string; when: string; key: string; holiday?: boolean; run?: boolean };
 
 function upcomingItems(data: DisplayData, tz: string, now: Date): UpcomingItem[] {
   const today = local(now, tz).day;
@@ -1580,12 +1585,12 @@ function upcomingItems(data: DisplayData, tz: string, now: Date): UpcomingItem[]
   }));
   const runs: UpcomingItem[] = stretches(placed)
     .filter((s) => s.endDay > today)
-    .map((s) => ({ id: s.id, member_id: s.member_id, title: stretchText(s, data, today), when: `${s.title}, ${spanLabel(s)}`, key: s.startDay + "0000" }));
+    .map((s) => ({ id: s.id, member_id: s.member_id, title: stretchText(s, data, today), when: `${s.title}, ${spanLabel(s)}`, key: s.startDay + "0000", run: true }));
   const horizon = shift(today, SIDE_DAYS);
   return [...runs, ...plain].filter((i) => i.key.slice(0, 10) < horizon).sort((a, b) => a.key.localeCompare(b.key));
 }
 
-function Upcoming({ data, tz, now, theme, rows, holidays }: { data: DisplayData | null; tz: string; now: Date; theme: Theme; rows: number; holidays: boolean }) {
+function Upcoming({ data, tz, now, theme, rows, holidays, onRun }: { data: DisplayData | null; tz: string; now: Date; theme: Theme; rows: number; holidays: boolean; onRun?: (id: string) => void }) {
   const today = local(now, tz).day;
   const days: UpcomingItem[] = holidays
     ? holidaysBetween(today, shift(today, SIDE_DAYS)).map((h) => ({ id: `holiday-${h.day}`, member_id: "", title: h.name, when: dayLabel(h.day, today), key: `${h.day}0000`, holiday: true }))
@@ -1601,7 +1606,7 @@ function Upcoming({ data, tz, now, theme, rows, holidays }: { data: DisplayData 
             const who = data.members.find((m) => m.id === e.member_id);
             const [bg, fg] = theme.cards[Math.min(memberIndex(data.members, e.member_id), theme.cards.length - 1)];
             return (
-              <div key={e.id} className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2" style={{ borderColor: theme.line }}>
+              <div key={e.id} role={e.run && onRun ? "button" : undefined} onClick={e.run && onRun ? () => onRun(e.id) : undefined} className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2" style={{ borderColor: theme.line }}>
                 <div className="min-w-0">
                   <div className="line-clamp-2 text-[15px] font-medium leading-snug min-[1100px]:text-[16px]">{e.title}</div>
                   <div className="text-[13px]" style={{ color: theme.muted }}>{e.when}</div>
