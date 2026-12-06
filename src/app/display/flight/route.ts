@@ -10,7 +10,7 @@ let mockFlight: string | null = null;
 function mockLive() {
   const day = new Date().toISOString().slice(0, 10);
   if (!mockFlight) return { flight: null, found: false, airborne: false, altitude_ft: null, speed_kt: null, heading: null, latitude: null, longitude: null, seen_at: null };
-  return { flight: { callsign: mockFlight, day }, found: true, airborne: true, altitude_ft: 41000, speed_kt: 480, heading: 87, latitude: 39.86, longitude: -98.6, seen_at: new Date(Date.now() - 20_000).toISOString() };
+  return { flight: { callsign: mockFlight, day }, found: true, airborne: true, altitude_ft: 41000, speed_kt: 480, heading: 200, latitude: 33.6, longitude: -77.4, seen_at: new Date(Date.now() - 20_000).toISOString() };
 }
 
 function sameSite(request: Request) {
