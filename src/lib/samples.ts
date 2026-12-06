@@ -37,7 +37,11 @@ export function withSamples(data: DisplayData, start: string, end: string, today
     event(member, { title, all_day: false, start: at(day, from), end: at(day, to), ...extra });
 
   // Cam works seven days on, seven off (on in even weeks counted from a fixed Monday).
-  const weekOf = (day: string) => Math.floor((Date.parse(`${day}T12:00:00Z`) - Date.parse("2026-01-05T12:00:00Z")) / (7 * 86_400_000));
+  // Week number, never negative, so dates before the starting Monday repeat too.
+  const weekOf = (day: string) => {
+    const n = Math.floor((Date.parse(`${day}T12:00:00Z`) - Date.parse("2026-01-05T12:00:00Z")) / (7 * 86_400_000));
+    return ((n % 12) + 12) % 12;
+  };
   const working = (day: string) => weekOf(day) % 2 === 0;
   for (let day = shift(start, -7); day < shift(end, 7); day = shift(day, 1)) {
     const dow = new Date(`${day}T12:00:00Z`).getUTCDay();
