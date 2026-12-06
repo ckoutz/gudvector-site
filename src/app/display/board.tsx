@@ -139,6 +139,8 @@ function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, til
   const [askDrop, setAskDrop] = useState(false);
   // The lines there when editing began; only those can be deleted by it.
   const [editFrom, setEditFrom] = useState<string[]>([]);
+  // Until a Done has saved, the pencil waits, so a new draft never starts from old text.
+  const [saving, setSaving] = useState(false);
   const isOn = (t: DisplayChore) => !!(t.id in ticks ? ticks[t.id] : t.done_at);
   // Lines still to do on top, crossed-off ones underneath, each in its own order.
   const ordered = [...lines.filter((t) => !isOn(t)), ...lines.filter(isOn)];
@@ -159,7 +161,9 @@ function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, til
     setEditing(null);
     // On a failed save the screen's "couldn't save" note shows; the sticky
     // shows what really saved, so trying again never adds a line twice.
+    setSaving(true);
     await onEdit(edit);
+    setSaving(false);
   };
   const [paper, ink] = theme.cards[slot];
   const night = theme.night;
@@ -184,7 +188,7 @@ function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, til
         <h3 className="flex items-baseline justify-between gap-2 leading-none" style={{ color: ink }}>
           <span className="font-bold" style={{ fontSize: fs(56, 14) }}>{person.name}</span>
           {label && <span className="font-semibold opacity-80" style={{ fontSize: fs(30, 8) }}>{label}</span>}
-          {big && onEdit && !editing && (
+          {big && onEdit && !editing && !saving && (
             <button
               type="button"
               onClick={() => {
