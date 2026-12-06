@@ -213,6 +213,31 @@ function Rings({ colors, theme, radius, children, style }: { colors: string[]; t
   ) as ReactNode;
 }
 
+// What an event is, from its title: its body takes that kind's soft tint,
+// while the person's colour stays on the stripe and the dots. No match keeps
+// the person's colour.
+type Kind = "travel" | "work" | "health" | "kids" | "chores" | "errands" | "family";
+const KINDS: [Kind, RegExp][] = [
+  ["travel", /\b(flights?|fly|flying|airport|trip|vacation|hotel|tahoe|weekend away)\b|→|✈/i],
+  ["work", /\b(work|working|meeting|call|shift|office|conference)\b/i],
+  ["health", /\b(gym|pilates|yoga|run|workout|dentist|doctor|vet|checkup|physio|bike|swim)\b/i],
+  ["kids", /\b(school|class|soccer|practice|recital|lessons?|party|birthday|camp)\b/i],
+  ["chores", /\b(trash|recycling|clean|cleaning|laundry|chores?|dishwasher)\b/i],
+  ["errands", /\b(costco|grocery|groceries|errands?|pick up|car wash|haircut|dry cleaning|store|shopping|gas|bank|post office)\b/i],
+  ["family", /\b(dinner|lunch|brunch|movie|pizza|market|family|bbq|picnic)\b/i],
+];
+const TINT_DAY: Record<Kind, string> = { travel: "#dce9f8", work: "#e7e3f4", health: "#dcefdd", kids: "#fbf0c6", chores: "#ecebe5", errands: "#d9efec", family: "#fbe2d2" };
+const TINT_NIGHT: Record<Kind, string> = { travel: "#1b2d42", work: "#28243c", health: "#1c3121", kids: "#3a3416", chores: "#2b2b28", errands: "#173633", family: "#3c261a" };
+
+function kindOf(title: string): Kind | null {
+  return KINDS.find(([, words]) => words.test(title))?.[0] ?? null;
+}
+
+function tint(e: { title: string }, theme: Theme, personal: string): string {
+  const kind = kindOf(e.title);
+  return kind ? (theme.night ? TINT_NIGHT : TINT_DAY)[kind] : personal;
+}
+
 function memberIndex(members: DisplayMember[], id: string) {
   return Math.max(0, members.findIndex((m) => m.id === id));
 }
@@ -1152,7 +1177,7 @@ function ringsOn(data: DisplayData, placed: Placed[], day: string, short = false
 function Card({ data, e, theme, compact }: { data: DisplayData; e: Placed; theme: Theme; compact?: boolean }) {
   const [bg, fg] = theme.cards[Math.min(memberIndex(data.members, e.member_id), theme.cards.length - 1)];
   return (
-    <div className="rounded-md px-2 py-1.5" style={{ background: bg, borderLeft: `4px solid ${fg}`, color: theme.night ? fg : theme.ink }}>
+    <div className="rounded-md px-2 py-1.5" style={{ background: tint(e, theme, bg), borderLeft: `4px solid ${fg}`, color: theme.night ? fg : theme.ink }}>
       {!e.all_day && <div className="text-[12px] font-medium" style={{ color: fg }}>{timeLabel(e.startMin)}</div>}
       <div className={`font-semibold leading-tight ${compact ? "text-[14px]" : "text-[15px]"}`}>{e.title}</div>
       <Dots data={data} e={e} theme={theme} />
@@ -1268,7 +1293,7 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd, onPick 
           {shared.map((e) => {
             const [bg, fg] = theme.cards[Math.min(memberIndex(data.members, e.member_id), theme.cards.length - 1)];
             return (
-              <div key={e.id} role="button" onClick={() => onPick?.(e)} className="min-w-0 shrink truncate rounded-md px-2 py-0.5 text-[13px] font-semibold" style={{ background: bg, borderLeft: `4px solid ${fg}`, color: theme.night ? fg : theme.ink }}>
+              <div key={e.id} role="button" onClick={() => onPick?.(e)} className="min-w-0 shrink truncate rounded-md px-2 py-0.5 text-[13px] font-semibold" style={{ background: tint(e, theme, bg), borderLeft: `4px solid ${fg}`, color: theme.night ? fg : theme.ink }}>
                 {e.title}
                 {!e.all_day && (
                   <span className="ml-1.5 font-normal" style={{ color: fg }}>
@@ -1317,7 +1342,7 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd, onPick 
                   const { lane, of } = placedLanes.get(e.id) ?? { lane: 0, of: 1 };
                   const [bg, fg] = theme.cards[Math.min(memberIndex(data.members, e.member_id), theme.cards.length - 1)];
                   return (
-                    <div key={e.id} role="button" onClick={() => onPick?.(e)} className="absolute overflow-hidden rounded-md px-2 py-1" style={{ left: `calc(${(lane / of) * 100}% + ${lane ? 2 : 0}px)`, width: `calc(${100 / of}% - ${of > 1 ? 2 : 0}px)`, top: pct(s), height: `max(26px, calc(${pct(f)} - ${pct(s)} - 2px))`, background: bg, borderLeft: `4px solid ${fg}` }}>
+                    <div key={e.id} role="button" onClick={() => onPick?.(e)} className="absolute overflow-hidden rounded-md px-2 py-1" style={{ left: `calc(${(lane / of) * 100}% + ${lane ? 2 : 0}px)`, width: `calc(${100 / of}% - ${of > 1 ? 2 : 0}px)`, top: pct(s), height: `max(26px, calc(${pct(f)} - ${pct(s)} - 2px))`, background: tint(e, theme, bg), borderLeft: `4px solid ${fg}` }}>
                       <div className={of > 1 ? "line-clamp-2 text-[12px] font-semibold leading-[1.15]" : "truncate text-[14px] font-semibold"} style={{ color: theme.night ? fg : theme.ink }}>
                         {e.title}
                         <span className={`ml-2 text-[12px] font-normal ${of > 1 ? "hidden" : ""}`} style={{ color: fg }}>
@@ -1403,7 +1428,7 @@ const MonthView = memo(function MonthView({ data, placed, start, end, month, tod
                 {items.slice(0, large).map((e, n) => {
                   const [bg, fg] = theme.cards[Math.min(memberIndex(data.members, e.member_id), theme.cards.length - 1)];
                   return (
-                    <div key={e.id} className={`shrink-0 truncate rounded px-1 text-[11px] leading-[1.35] ${n >= small ? "hidden min-[1100px]:block" : ""}`} style={{ background: bg, borderLeft: `3px solid ${fg}`, color: theme.night ? fg : theme.ink }}>
+                    <div key={e.id} className={`shrink-0 truncate rounded px-1 text-[11px] leading-[1.35] ${n >= small ? "hidden min-[1100px]:block" : ""}`} style={{ background: tint(e, theme, bg), borderLeft: `3px solid ${fg}`, color: theme.night ? fg : theme.ink }}>
                       {e.title}{e.all_day ? "" : ` ${timeLabel(e.startMin)}`}
                     </div>
                   );
