@@ -109,6 +109,7 @@ export function EventCard({ data, e, when, theme, onClose, onEdit, onDeleted, st
               {e.editable && e.ref && status && onRemoved && (
                 <button type="button" onClick={() => (oneDay || !pickDay ? (setWhole(true), setStep("removeYes")) : setStep("remove"))} className="rounded-full border px-5 py-3 text-[17px]" style={{ borderColor: theme.line, color: theme.night ? "#f3b48c" : "#8a3b12" }}>Remove</button>
               )}
+              {e.editable && e.ref && status && onRemoved && onEdit && <button type="button" onClick={onEdit} className="rounded-full border px-5 py-3 text-[17px]" style={{ borderColor: theme.line }}>Edit</button>}
               {e.editable && e.ref && !status && (
                 <>
                   <button type="button" onClick={() => setStep("confirm")} className="rounded-full border px-5 py-3 text-[17px]" style={{ borderColor: theme.line, color: theme.night ? "#f3b48c" : "#8a3b12" }}>Delete</button>
