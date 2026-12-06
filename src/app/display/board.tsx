@@ -2,8 +2,9 @@
 
 import { CloseX } from "./close-x";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
-import { type BoardBox, type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayMember, type DisplayPin } from "@/lib/household";
+import { type BoardBox, type BoardSticker, type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayMember, type DisplayPin } from "@/lib/household";
 import { ResizeHandle, useBoardMove } from "./board-move";
+import { StickerArt, stickerName, stickerTray } from "./stickers";
 import { PictureCards } from "./picture-cards";
 import { isSample } from "./sample-tag";
 import type { Theme } from "./counter";
@@ -397,7 +398,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
   onEdit?: (memberId: string, edit: StickyEdit) => Promise<boolean>;
   saveFailed: boolean; today: string; tz: string; theme: Theme;
   full?: boolean; onFull?: () => void;
-  onLayout?: (layout: { boxes: Record<string, BoardBox>; order: string[] }, saved: Promise<unknown>) => void;
+  onLayout?: (layout: { boxes: Record<string, BoardBox>; order: string[]; stickers: Record<string, BoardSticker> }, saved: Promise<unknown>) => void;
 }) {
   // Once there are pictures, the area stays so taking the last one down keeps its place.
   const [showPictures, setShowPictures] = useState(pictures.length > 0);
@@ -464,14 +465,33 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
   for (const pin of cards) items.push({ key: `p-${pin.id}`, name: `the ${pin.title} card`, pin });
   const { cols, rows } = fit(items.length);
   const boardRef = useRef<HTMLDivElement>(null);
+  // Stickers: what each one is and how far it's turned; their spots are with the rest.
+  const savedStickers = data.layout?.stickers;
+  const stickersKey = JSON.stringify(savedStickers ?? {});
+  const [prevStickers, setPrevStickers] = useState(stickersKey);
+  const [stickers, setStickers] = useState<Record<string, BoardSticker>>(savedStickers ?? {});
+  if (stickersKey !== prevStickers) {
+    setPrevStickers(stickersKey);
+    setStickers(savedStickers ?? {});
+  }
+  const stickersRef = useRef(stickers);
+  // Stickers taken down here, so the save can tell them from ones texted in since.
+  const goneRef = useRef(new Set<string>());
+  useEffect(() => {
+    stickersRef.current = stickers;
+  }, [stickers]);
+  const [tray, setTray] = useState<"now" | "more" | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [full30, setFull30] = useState(false);
+  const turning = useRef<{ key: string; cx: number; cy: number; a0: number; t0: number } | null>(null);
   // With samples on the board every spot is shaped by them, so moves stay on this screen.
   const samplesShown = [...chores, ...(data.pins ?? []), ...(data.cards ?? [])].some((x) => isSample(x.id));
   const mover = useBoardMove(boardRef, data.layout, async (boxes, order) => {
     if (samplesShown) return true;
-    const put = fetch("/display/board/layout", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ boxes, order }), cache: "no-store" })
+    const put = fetch("/display/board/layout", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ boxes, order, stickers: stickersRef.current, gone: [...goneRef.current] }), cache: "no-store" })
       .then((res) => res.ok)
       .catch(() => false);
-    onLayout?.({ boxes, order }, put);
+    onLayout?.({ boxes, order, stickers: stickersRef.current }, put);
     return put;
   });
   const anchor = (i: number) => `big-${i}`;
@@ -526,6 +546,11 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
             </span>
           </button>
         )}
+        {scripted && (
+          <button type="button" onClick={() => setTray("now")} className="flex min-h-11 items-center rounded-full border px-3.5 text-[14px] font-semibold min-[1100px]:text-[15px]" style={{ borderColor: theme.line, background: theme.panel, color: theme.ink }}>
+            <span className="mr-1" aria-hidden>★</span>Stickers
+          </button>
+        )}
         {saveFailed ? (
           <p role="status" className="rounded-full px-3 py-1 text-[14px] font-semibold min-[1100px]:text-[15px]" style={{ background: theme.night ? "#4a2a1c" : "#f6dcc8", color: theme.night ? "#f3b48c" : "#8a3b12" }}>
             Couldn&apos;t save, try again
@@ -564,6 +589,117 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
         ))}
         {items.length === 0 && (
           <p className="flex items-center justify-center text-[18px]" style={{ color: theme.night ? theme.muted : "#5a4630" }}>Nothing pinned right now.</p>
+        )}
+        {Object.entries(stickers).map(([k, st]) => {
+          const at = mover.place(k, 30);
+          if (!at?.position) return null;
+          const turnTo = (e: React.PointerEvent<HTMLElement>) => {
+            const t = turning.current;
+            if (!t || t.key !== k) return;
+            e.stopPropagation();
+            const turn = Math.round(t.t0 + ((Math.atan2(e.clientY - t.cy, e.clientX - t.cx) - t.a0) * 180) / Math.PI);
+            const next = { ...stickersRef.current, [k]: { ...st, turn: ((turn + 540) % 360) - 180 } };
+            stickersRef.current = next;
+            setStickers(next);
+          };
+          return (
+            <div key={k} inert={open !== null} className="relative" style={at} {...mover.item(k, false)} data-sticker aria-label={stickerName(st.kind)}>
+              <div className="pointer-events-none h-full w-full" style={{ transform: `rotate(${st.turn}deg)` }}><StickerArt kind={st.kind} /></div>
+              {mover.held === k && (
+                <>
+                  <ResizeHandle {...mover.handle(k, false)} />
+                  <span
+                    role="button"
+                    aria-label="Turn the sticker"
+                    className="absolute -left-3 -top-3 z-50 flex h-11 w-11 items-center justify-center rounded-full border-2 bg-white text-[20px] shadow-lg"
+                    style={{ borderColor: "#2f6b3a", color: "#2f6b3a", touchAction: "none" }}
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      const r = (e.currentTarget.parentElement as HTMLElement).getBoundingClientRect();
+                      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+                      turning.current = { key: k, cx, cy, a0: Math.atan2(e.clientY - cy, e.clientX - cx), t0: st.turn };
+                      e.currentTarget.setPointerCapture?.(e.pointerId);
+                    }}
+                    onPointerMove={turnTo}
+                    onPointerUp={(e) => {
+                      e.stopPropagation();
+                      if (turning.current) mover.save();
+                      turning.current = null;
+                    }}
+                    onPointerCancel={() => (turning.current = null)}
+                  >
+                    ⟳
+                  </span>
+                  <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => setRemoving(k)} className="absolute -bottom-12 left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-full border bg-white px-3 py-1.5 text-[14px] font-semibold shadow" style={{ borderColor: "#e7e1d4", color: "#8a3b12" }}>
+                    Take down
+                  </button>
+                </>
+              )}
+            </div>
+          );
+        })}
+        {removing && stickers[removing] && (
+          <div className="fixed inset-0 z-[80] flex items-center justify-center" style={{ background: "#0006" }}>
+            <div className="rounded-2xl p-5 text-center shadow-xl" style={{ background: theme.panel, color: theme.ink }}>
+              <p className="text-[18px] font-semibold">Take down the {stickerName(stickers[removing].kind).toLowerCase()}?</p>
+              <div className="mt-4 flex justify-center gap-3">
+                <button type="button" onClick={() => setRemoving(null)} className="min-h-11 rounded-xl border px-5 text-[16px] font-semibold" style={{ borderColor: theme.line }}>Keep it</button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = { ...stickersRef.current };
+                    delete next[removing];
+                    goneRef.current.add(removing);
+                    stickersRef.current = next;
+                    setStickers(next);
+                    mover.remove(removing);
+                    setRemoving(null);
+                  }}
+                  className="min-h-11 rounded-xl px-5 text-[16px] font-semibold text-white"
+                  style={{ background: "#8a3b12" }}
+                >
+                  Yes
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+        {tray && (
+          <div className="fixed inset-0 z-[80] flex items-center justify-center" style={{ background: "#0005" }} onClick={(e) => e.target === e.currentTarget && setTray(null)}>
+            <div className="relative m-3 w-full max-w-[760px] rounded-2xl p-4 shadow-xl" style={{ background: theme.panel, color: theme.ink }}>
+              <CloseX onClose={() => setTray(null)} label="Close stickers" className="absolute right-3 top-3" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }} />
+              <div className="flex gap-2">
+                {(["now", "more"] as const).map((t) => (
+                  <button key={t} type="button" aria-pressed={tray === t} onClick={() => setTray(t)} className="min-h-11 rounded-full border px-4 text-[15px] font-semibold" style={{ borderColor: theme.line, background: tray === t ? "#2f6b3a" : theme.panel, color: tray === t ? "#fff" : theme.ink }}>
+                    {t === "now" ? stickerTray(today).season : "More"}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-2 text-[14px]" style={{ color: theme.muted }}>{full30 ? "The board has 30 stickers; take one down first." : "Tap one to put it up. Hold it to move it, drag the corner to resize, ⟳ to turn."}</p>
+              <div className="mt-3 grid grid-cols-6 gap-2 min-[1100px]:grid-cols-8">
+                {stickerTray(today)[tray].map((kind) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    aria-label={`Put up the ${stickerName(kind).toLowerCase()}`}
+                    className="aspect-square rounded-xl border p-2"
+                    style={{ borderColor: theme.line }}
+                    onClick={() => {
+                      if (Object.keys(stickersRef.current).length >= 30) return setFull30(true);
+                      const key = `k-${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
+                      const next = { ...stickersRef.current, [key]: { kind, turn: Math.round(Math.random() * 20 - 10) } };
+                      stickersRef.current = next;
+                      setStickers(next);
+                      mover.add(key, [0.4 + Math.random() * 0.1, 0.35 + Math.random() * 0.1, 0.09, 0.14]);
+                      setTray(null);
+                    }}
+                  >
+                    <StickerArt kind={kind} />
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
         )}
         {items.map((item, i) => (
           <div
