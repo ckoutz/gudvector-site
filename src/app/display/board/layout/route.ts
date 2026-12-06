@@ -46,6 +46,8 @@ export async function PUT(request: Request) {
   if (gvasEnv.mock) return Response.json({ ok: true }, { headers: NO_STORE });
   const key = (await cookies()).get(DISPLAY_COOKIE)?.value;
   if (!key) return Response.json({ ok: false }, { status: 401, headers: NO_STORE });
-  const ok = await saveBoardLayout(key, boxes, order, stickers);
+  const goneIn = (body as { gone?: unknown } | null)?.gone;
+  const gone = Array.isArray(goneIn) ? goneIn.filter((k): k is string => typeof k === "string" && /^k-[A-Za-z0-9-]{1,40}$/.test(k)).slice(0, 60) : [];
+  const ok = await saveBoardLayout(key, boxes, order, stickers, gone);
   return Response.json({ ok }, { status: ok ? 200 : 503, headers: NO_STORE });
 }

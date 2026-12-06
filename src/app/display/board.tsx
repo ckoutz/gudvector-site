@@ -387,6 +387,8 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
     setStickers(savedStickers ?? {});
   }
   const stickersRef = useRef(stickers);
+  // Stickers taken down here, so the save can tell them from ones texted in since.
+  const goneRef = useRef(new Set<string>());
   useEffect(() => {
     stickersRef.current = stickers;
   }, [stickers]);
@@ -398,7 +400,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
   const samplesShown = [...chores, ...(data.pins ?? []), ...(data.cards ?? [])].some((x) => isSample(x.id));
   const mover = useBoardMove(boardRef, data.layout, async (boxes, order) => {
     if (samplesShown) return true;
-    const put = fetch("/display/board/layout", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ boxes, order, stickers: stickersRef.current }), cache: "no-store" })
+    const put = fetch("/display/board/layout", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ boxes, order, stickers: stickersRef.current, gone: [...goneRef.current] }), cache: "no-store" })
       .then((res) => res.ok)
       .catch(() => false);
     onLayout?.({ boxes, order, stickers: stickersRef.current }, put);
@@ -548,7 +550,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
           );
         })}
         {removing && stickers[removing] && (
-          <div className="absolute inset-0 z-[66] flex items-center justify-center" style={{ background: "#0006" }}>
+          <div className="fixed inset-0 z-[80] flex items-center justify-center" style={{ background: "#0006" }}>
             <div className="rounded-2xl p-5 text-center shadow-xl" style={{ background: theme.panel, color: theme.ink }}>
               <p className="text-[18px] font-semibold">Take down the {stickerName(stickers[removing].kind).toLowerCase()}?</p>
               <div className="mt-4 flex justify-center gap-3">
@@ -558,6 +560,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
                   onClick={() => {
                     const next = { ...stickersRef.current };
                     delete next[removing];
+                    goneRef.current.add(removing);
                     stickersRef.current = next;
                     setStickers(next);
                     mover.remove(removing);
@@ -573,7 +576,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
           </div>
         )}
         {tray && (
-          <div className="absolute inset-0 z-[65] flex items-end justify-center" style={{ background: "#0005" }} onClick={(e) => e.target === e.currentTarget && setTray(null)}>
+          <div className="fixed inset-0 z-[80] flex items-center justify-center" style={{ background: "#0005" }} onClick={(e) => e.target === e.currentTarget && setTray(null)}>
             <div className="relative m-3 w-full max-w-[760px] rounded-2xl p-4 shadow-xl" style={{ background: theme.panel, color: theme.ink }}>
               <CloseX onClose={() => setTray(null)} label="Close stickers" className="absolute right-3 top-3" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }} />
               <div className="flex gap-2">

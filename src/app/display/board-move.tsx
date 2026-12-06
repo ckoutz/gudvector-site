@@ -263,17 +263,18 @@ export function useBoardMove(
       onPointerUp: up,
       onPointerCancel: up,
       onClickCapture: (e) => {
-        if (swallow.current || held === key) {
+        const el = e.currentTarget as HTMLElement;
+        // A tap on one of its own buttons (a chore line, +, Take down) does that instead.
+        const control = (e.target as Element).closest("button, input, label, summary");
+        const own = !!control && el.contains(control);
+        if (swallow.current || (held === key && !own)) {
           swallow.current = false;
           e.preventDefault();
           e.stopPropagation();
           return;
         }
         // A tap on a partly covered item brings it to the front; the next tap enlarges it.
-        const el = e.currentTarget as HTMLElement;
-        // A tap on one of its own buttons (a chore line, +) does that instead.
-        const control = (e.target as Element).closest("button, input, label, summary");
-        if (!(control && el.contains(control)) && covered(el)) {
+        if (!own && covered(el)) {
           e.preventDefault();
           e.stopPropagation();
           raise(key);

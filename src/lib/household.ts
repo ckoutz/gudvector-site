@@ -192,13 +192,13 @@ export type BoardBox = [number, number, number, number];
 export type BoardSticker = { kind: string; turn: number };
 
 // Save where everything on the cork board sits (replaces the whole arrangement).
-export async function saveBoardLayout(key: string, boxes: Record<string, BoardBox>, order: string[] = [], stickers?: Record<string, BoardSticker>): Promise<boolean> {
+export async function saveBoardLayout(key: string, boxes: Record<string, BoardBox>, order: string[] = [], stickers?: Record<string, BoardSticker>, gone: string[] = []): Promise<boolean> {
   if (!gvasEnv.apiUrl) return false;
   try {
     const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/board/layout`, {
       method: "PUT",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ boxes, order, ...(stickers && { stickers }) }),
+      body: JSON.stringify({ boxes, order, ...(stickers && { stickers, gone }) }),
       cache: "no-store",
       signal: AbortSignal.timeout(10_000),
     });
