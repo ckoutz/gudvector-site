@@ -197,6 +197,8 @@ export type DisplayCard = {
   created_at: string;
   // The picture on the card's back (a flyer's other side), fetched like the card's.
   back?: string | null;
+  // Cut to the paper's own corners: pinned up as just the paper, no photo frame.
+  paper?: boolean;
 };
 
 export type CardAction = "pin" | "unpin" | "delete" | "undelete";
