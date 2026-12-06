@@ -124,7 +124,7 @@ export function FlightPanel({
   };
   const clock = (iso: string | null) => (iso ? `${date(iso)}${time(iso, tz)} ${named(tz, iso)}` : "");
   // Home time first, then the airport's own when it's in another zone: "9:20 PM Pacific (12:20 AM Eastern)".
-  const both = (iso: string, at: FlightAirport | null) => {
+  const both = (iso: string, at: Pick<FlightAirport, "timezone" | "city"> | null) => {
     const there = at?.timezone;
     if (!there || named(there, iso) === named(tz, iso)) return clock(iso);
     try {
@@ -273,6 +273,31 @@ export function FlightPanel({
                 {route.departed_at && row("Took off", both(route.departed_at, route.origin))}
                 {route.eta && row(route.landed ? "Landed" : route.estimated ? "Lands (estimated)" : "Lands", both(route.eta, route.destination))}
                 {route.percent !== null && row("Done", `${route.percent}%${route.estimated ? " (estimated)" : ""}`)}
+                {route.landed && route.next_leg && (
+                  <div className="flex items-center gap-2 border-b py-2 text-[17px]" style={{ borderColor: theme.line }}>
+                    <span className="flex-1">
+                      <span style={{ color: theme.muted }}>This plane next: </span>
+                      <span className="font-bold">
+                        {route.next_leg.origin} to {route.next_leg.destination}, {both(route.next_leg.leaves_at, { timezone: route.next_leg.timezone, city: "" })}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Remove this plane's next flight"
+                      onClick={() => {
+                        const id = route.next_leg?.id;
+                        setRoute({ ...route, next_leg: null });
+                        void fetch("/display/flight/next", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) })
+                          .catch(() => {})
+                          .finally(() => setAsks((n) => n + 1));
+                      }}
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-[15px]"
+                      style={{ borderColor: theme.line, color: theme.muted }}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                )}
               </div>
             )}
             <p className="mt-3 text-[15px]" style={{ color: theme.muted }}>

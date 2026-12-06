@@ -133,7 +133,28 @@ export type FlightRoute = {
   percent: number | null;
   estimated: boolean;
   landed: boolean;
+  // After landing: the plane's next planned leg (the plane's, maybe not Cam's); older GVAS: absent.
+  next_leg?: NextLeg | null;
 };
+
+export type NextLeg = { id: string; ident: string; origin: string; destination: string; leaves_at: string; timezone: string | null };
+
+// Takes a "This plane next" leg off the plane panel for good.
+export async function hideNextLegCall(key: string, id: string): Promise<boolean> {
+  if (!gvasEnv.apiUrl) return false;
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/flight/next/hide`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ id }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
 
 export async function flightRouteCall(key: string): Promise<{ ok: true; data: FlightRoute } | { ok: false; status: number }> {
   if (!gvasEnv.apiUrl) return { ok: false, status: 503 };
