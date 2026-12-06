@@ -68,8 +68,12 @@ type Seen = { key: string; up: boolean; at: number; took: boolean; landed: boole
 // unseen); never for a flight already flying when it was typed in.
 export function useFlightSound(live: LiveFlight | null) {
   useEffect(() => {
-    window.addEventListener("pointerdown", arm, { capture: true });
-    return () => window.removeEventListener("pointerdown", arm, { capture: true });
+    // iPad Safari only lets sound start on the tap's release, so arm on every stage of it.
+    const stages = ["pointerdown", "touchend", "click"] as const;
+    for (const stage of stages) window.addEventListener(stage, arm, { capture: true });
+    return () => {
+      for (const stage of stages) window.removeEventListener(stage, arm, { capture: true });
+    };
   }, []);
   useEffect(() => {
     if (!live?.flight) return;
@@ -87,7 +91,7 @@ export function useFlightSound(live: LiveFlight | null) {
       if (up && !seen.up && !seen.took) {
         next.took = true;
         if (may) chime("takeoff");
-      } else if (live.found && !live.airborne && seen.up && seen.took && !seen.landed) {
+      } else if (live.found && !live.airborne && seen.took && !seen.landed) {
         next.landed = true;
         if (may && isOn(LANDING)) chime("landing");
       }
