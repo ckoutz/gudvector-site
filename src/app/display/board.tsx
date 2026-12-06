@@ -212,7 +212,8 @@ function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, til
           )}
         </h3>
         {editing ? (
-          <div className="pointer-events-auto mt-1.5 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto" style={{ fontFamily: "system-ui, sans-serif" }}>
+          <div className="pointer-events-auto mt-1.5 flex min-h-0 flex-1 flex-col" style={{ fontFamily: "system-ui, sans-serif" }}>
+            <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto">
             {editing.map((row, i) => (
               <div key={row.key} className="flex items-center gap-2">
                 <input
@@ -221,7 +222,7 @@ function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, til
                   aria-label={`Line ${i + 1}`}
                   placeholder="New line"
                   onChange={(e) => setEditing(editing.map((r, j) => (j === i ? { ...r, text: e.target.value } : r)))}
-                  className="min-h-11 min-w-0 flex-1 rounded-lg border bg-white/80 px-3 text-[20px]"
+                  className="min-h-11 min-w-0 flex-1 rounded-lg border bg-white/80 px-2.5 text-[17px]"
                   style={{ borderColor: penInk, color: "#26232b" }}
                 />
                 <button type="button" aria-label={`Delete ${row.text || "this line"}`} onClick={() => setEditing(editing.filter((_, j) => j !== i))} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[26px] opacity-70">
@@ -229,11 +230,12 @@ function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, til
                 </button>
               </div>
             ))}
-            <button type="button" onClick={() => setEditing([...editing, { key: `new-${Date.now()}`, id: null, text: "" }])} className="min-h-11 self-start rounded-full border px-4 text-[18px] font-semibold" style={{ borderColor: penInk }}>
+            <button type="button" onClick={() => setEditing([...editing, { key: `new-${Date.now()}`, id: null, text: "" }])} className="min-h-11 shrink-0 self-start rounded-full border px-4 text-[16px] font-semibold" style={{ borderColor: penInk }}>
               + Add a line
             </button>
-            {editFailed && <p className="text-[16px] font-semibold" style={{ color: "#9b2c2c" }}>Couldn&apos;t save all of that. Try Done again.</p>}
-            <div className="mt-auto flex flex-wrap items-center justify-end gap-2 pt-2 text-[18px] font-semibold">
+            </div>
+            {editFailed && <p className="shrink-0 pt-1 text-[15px] font-semibold" style={{ color: "#9b2c2c" }}>Couldn&apos;t save all of that. Try Done again.</p>}
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 pr-6 pt-2 text-[16px] font-semibold">
               {askDrop ? (
                 <>
                   <span>Delete {changes(editing).removed.length === 1 ? "1 line" : `${changes(editing).removed.length} lines`}?</span>
