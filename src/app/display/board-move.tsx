@@ -10,7 +10,9 @@ const DROP_MS = 8_000;
 const MIN = 0.06;
 // Brought-to-front items stack above the rest of their group: unpinned at 20+
 // stays under the Shelf (30) and pins, pins at 41+ under a picked-up item (45).
-const FRONT_MAX = 4;
+// Every item tapped to the front is remembered in order, so bringing one
+// forward never sends another back.
+const FRONT_MAX = 60;
 
 type Boxes = Record<string, BoardBox>;
 type Gesture = { key: string; mode: "wait" | "move" | "size"; x: number; y: number; start: BoardBox; square: boolean; moved: boolean; timer?: ReturnType<typeof setTimeout> };
@@ -272,7 +274,9 @@ export function useBoardMove(
       // Pinned or not is read from its spot now, so Pin and Unpin move it between groups.
       const rank = front.indexOf(key);
       const at = rank >= 0;
-      const level = at ? (z >= 40 ? 41 : 20) + rank : z;
+      // Front-most highest; far back in a long list share the bottom of their band.
+      const ahead = front.length - 1 - rank;
+      const level = at ? (z >= 40 ? 44 - Math.min(ahead, 3) : 29 - Math.min(ahead, 8)) : z;
       const lift: CSSProperties = held === key ? { zIndex: 45, outline: "3px dashed #2f6b3a", outlineOffset: 4, touchAction: "none" } : { zIndex: level };
       const still: CSSProperties = { WebkitTouchCallout: "none", WebkitUserSelect: "none", userSelect: "none" };
       // Auto-placed items get their level too, so a pin under a pin still reads as covered.
