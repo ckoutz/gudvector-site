@@ -20,15 +20,17 @@ function seeded(id: string, salt: number) {
 const KIND_LABEL: Record<DisplayCard["kind"], string> = { photo: "Photo", invite: "Invitation", mail: "Mail", doc: "Document" };
 
 function Face({ card, big }: { card: DisplayCard; big: boolean }) {
-  const polaroid = card.kind === "photo";
+  const polaroid = card.kind === "photo" && !card.paper;
   const tall = card.height > card.width;
+  // Paper cut to its own corners is pinned up as just the paper, no frame.
+  const bare = !!card.paper && card.has_image;
   return (
     <div
       className="relative flex h-full w-full flex-col"
       style={{
-        background: polaroid ? "#fbfaf6" : "#fffdf8",
-        padding: polaroid ? "5% 5% 0" : "4%",
-        boxShadow: "0 1px 1px #0002, 0 6px 14px #0003",
+        background: bare ? "transparent" : polaroid ? "#fbfaf6" : "#fffdf8",
+        padding: bare ? 0 : polaroid ? "5% 5% 0" : "4%",
+        boxShadow: bare ? "0 2px 3px #0003, 0 8px 18px #0004" : "0 1px 1px #0002, 0 6px 14px #0003",
       }}
     >
       {isSample(card.id) && <span className="absolute left-1 top-1 z-10"><SampleTag /></span>}
@@ -108,7 +110,7 @@ export function PictureCards({ cards, theme, onAction, mover }: {
         const col = i % cols;
         const row = Math.floor(i / cols);
         const ratio = card.has_image && card.width && card.height ? card.width / card.height : 0.85;
-        const shape = card.kind === "photo" ? ratio / (1 + ratio * 0.28) : ratio;
+        const shape = card.kind === "photo" && !card.paper ? ratio / (1 + ratio * 0.28) : ratio;
         const left = (100 / cols) * (col + 0.5) + (seeded(card.id, 1) - 0.5) * 8;
         const top = (100 / rowsN) * row + seeded(card.id, 2) * 6;
         const tilt = (seeded(card.id, 5) - 0.5) * 12;
