@@ -280,7 +280,7 @@ export function useBoardMove(
       // long list share the bottom of their band. An item not placed yet counts,
       // so a later-raised item is never below an earlier one.
       groups.current.set(key, z >= 40);
-      const ahead = at ? front.slice(rank + 1).filter((k) => (groups.current.get(k) ?? z >= 40) === z >= 40).length : 0;
+      const ahead = at ? front.slice(rank + 1).filter((k) => k in boxes && (groups.current.get(k) ?? z >= 40) === z >= 40).length : 0;
       const level = at ? (z >= 40 ? 44 - Math.min(ahead, 3) : 29 - Math.min(ahead, 8)) : z;
       const lift: CSSProperties = held === key ? { zIndex: 45, outline: "3px dashed #2f6b3a", outlineOffset: 4, touchAction: "none" } : { zIndex: level };
       const still: CSSProperties = { WebkitTouchCallout: "none", WebkitUserSelect: "none", userSelect: "none" };
