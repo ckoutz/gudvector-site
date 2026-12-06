@@ -22,17 +22,23 @@ const HALF: [number, number][] = [
   [2, 5.2], [4.4, 5.4], [4.6, 9.2], [2, 9.4], [1.3, 11], [5.4, 12.6], [5.4, 13.6], [0, 13.2],
 ];
 // Plane colours, easy to change: all white, light gray wing and tail edges,
-// a thin red and a thin dark stripe along the middle, and a dark outline so it
+// thin red, gray and black stripes along the middle, and a dark outline so it
 // shows on land and ocean alike.
 const JET_BODY = "#ffffff";
 const JET_EDGE = "#c4c9cf";
 const JET_RED = "#d0202e";
-const JET_DARK = "#2b2d31";
+const JET_GRAY = "#a3a9b0";
+const JET_BLACK = "#16181b";
 const JET_OUTLINE = "#1a1d22";
 const WING_EDGE: [number, number][] = [[2, 1.5], [11.5, 3.9], [11.5, 4.6], [2, 2.6]];
 const TAIL_EDGE: [number, number][] = [[-5.4, 13], [5.4, 13], [5.4, 13.6], [-5.4, 13.6]];
-const RED_STRIPE: [number, number][] = [[0.15, -11], [0.75, -10.6], [0.75, 13.2], [0.15, 13.2]];
-const DARK_STRIPE: [number, number][] = [[-0.75, -10.6], [-0.15, -11], [-0.15, 13.2], [-0.75, 13.2]];
+// Three thin parallel stripes nose to tail, the fin seen edge-on included.
+const stripe = (x0: number, x1: number): [number, number][] => [[x0, -10.8], [x1, -10.8], [x1, 13.2], [x0, 13.2]];
+const STRIPES: [string, [number, number][]][] = [
+  [JET_RED, stripe(-1.45, -0.6)],
+  [JET_GRAY, stripe(-0.45, 0.45)],
+  [JET_BLACK, stripe(0.6, 1.45)],
+];
 const JET: [number, number][] = [...HALF, ...HALF.slice(1, -1).reverse().map(([x, y]): [number, number] => [-x, y])];
 
 let rings: Float32Array[] | null = null;
@@ -273,12 +279,11 @@ export function Globe({ route, live, size = 300 }: { route: FlightRoute; live: L
         }
         shape(TAIL_EDGE);
         ctx.fill();
-        ctx.fillStyle = JET_RED;
-        shape(RED_STRIPE);
-        ctx.fill();
-        ctx.fillStyle = JET_DARK;
-        shape(DARK_STRIPE);
-        ctx.fill();
+        for (const [colour, pts] of STRIPES) {
+          ctx.fillStyle = colour;
+          shape(pts);
+          ctx.fill();
+        }
         ctx.restore();
       }
       ctx.restore();
