@@ -114,11 +114,11 @@ export function useBoardMove(
   };
 
   // Everything not yet moved keeps the spot it has now, so picking one up
-  // doesn't shuffle the rest.
-  const pickUp = (key: string) => {
+  // (or adding a sticker) doesn't shuffle the rest.
+  const snapshot = (): Boxes | null => {
     const f = frame();
     const el = boardRef.current;
-    if (!f || !el || !f.width || !f.height) return;
+    if (!f || !el || !f.width || !f.height) return null;
     // Only what is on the board now; spots of cards taken down are dropped.
     const next: Boxes = {};
     for (const node of el.querySelectorAll<HTMLElement>("[data-move]")) {
@@ -131,6 +131,12 @@ export function useBoardMove(
       const r = node.getBoundingClientRect();
       next[k] = [clamp((r.left - f.left) / f.width, 0, 1), clamp((r.top - f.top) / f.height, 0, 1), clamp(r.width / f.width, MIN, 1), clamp(r.height / f.height, MIN, 1)];
     }
+    return next;
+  };
+
+  const pickUp = (key: string) => {
+    const next = snapshot();
+    if (!next) return;
     latest.current = next;
     setBoxes(next);
     setHeld(key);
@@ -215,7 +221,8 @@ export function useBoardMove(
         const stack = document.elementsFromPoint(r.left + r.width * fx, r.top + r.height * fy);
         const mine = stack.findIndex((n) => el.contains(n));
         if (mine < 0) continue;
-        if (stack.slice(0, mine).some((n) => { const m = n.closest("[data-move]"); return m && m !== el && root.contains(m) && pinned(m) === mineIsPin; })) return true;
+        // Stickers sit on top as decoration; one over a card doesn't hide it from a tap.
+        if (stack.slice(0, mine).some((n) => { const m = n.closest("[data-move]"); return m && m !== el && root.contains(m) && !m.hasAttribute("data-sticker") && pinned(m) === mineIsPin; })) return true;
       }
     }
     return false;
@@ -248,7 +255,7 @@ export function useBoardMove(
   return {
     held,
     free: Object.keys(boxes).length > 0,
-    add: (key, box) => change({ ...latest.current, [key]: box }),
+    add: (key, box) => change({ ...(snapshot() ?? latest.current), [key]: box }),
     remove: (key) => {
       const next = { ...latest.current };
       delete next[key];

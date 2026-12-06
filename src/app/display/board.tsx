@@ -603,7 +603,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
             setStickers(next);
           };
           return (
-            <div key={k} inert={open !== null} className="relative" style={at} {...mover.item(k, false)} aria-label={stickerName(st.kind)}>
+            <div key={k} inert={open !== null} className="relative" style={at} {...mover.item(k, false)} data-sticker aria-label={stickerName(st.kind)}>
               <div className="pointer-events-none h-full w-full" style={{ transform: `rotate(${st.turn}deg)` }}><StickerArt kind={st.kind} /></div>
               {mover.held === k && (
                 <>
