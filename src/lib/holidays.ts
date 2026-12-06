@@ -30,7 +30,7 @@ const years = new Map<number, Map<string, string>>();
 function ofYear(y: number): Map<string, string> {
   let found = years.get(y);
   if (found) return found;
-  found = new Map<string, string>([
+  const list: [string, string][] = [
     [ymd(y, 1, 1), "New Year's Day"],
     [nth(y, 1, 1, 3), "Martin Luther King Jr. Day"],
     [ymd(y, 2, 14), "Valentine's Day"],
@@ -50,7 +50,10 @@ function ofYear(y: number): Map<string, string> {
     [ymd(y, 12, 24), "Christmas Eve"],
     [ymd(y, 12, 25), "Christmas"],
     [ymd(y, 12, 31), "New Year's Eve"],
-  ]);
+  ];
+  // Two on one day (Father's Day on June 19) share the label.
+  found = new Map<string, string>();
+  for (const [day, name] of list) found.set(day, found.has(day) ? `${found.get(day)} · ${name}` : name);
   years.set(y, found);
   return found;
 }
