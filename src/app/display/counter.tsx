@@ -6,6 +6,7 @@ import { Groceries } from "./groceries";
 import { CloseX } from "./close-x";
 import { OmaVoice } from "./voice";
 import { FlightButton, FlightPanel, useFlight } from "./flight";
+import { useFlightSound } from "./flight-sound";
 import { MonthPicker } from "./month-picker";
 import { type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayEvent, type DisplayMember, type DisplayRoutine, type DisplayWeather, type WeatherIcon } from "@/lib/household";
 import { AddEvent, type Ask, type Edited } from "./add-event";
@@ -556,6 +557,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   }, [upcoming, data, tz, today]);
   const flightSign = (upcoming ?? data)?.flight?.callsign ?? null;
   const flight = useFlight(flightSign, flightOpen);
+  useFlightSound(flight.live);
   const planeShown = camWorking || !!flightSign;
   const weather = useMemo(() => inUnits(data?.weather ?? upcoming?.weather ?? null, celsius), [data, upcoming, celsius]);
   // Stable across clock ticks, so Week and Month don't redraw every 15 seconds.
