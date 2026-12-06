@@ -103,7 +103,8 @@ export type DisplayData = {
   screen?: ScreenValues;
   // Where cork-board items were moved to, shared by every screen of the household.
   // order: items tapped to the front, front-most last.
-  layout?: { boxes: Record<string, BoardBox>; order?: string[] };
+  // stickers: "k-…" key -> a drawing's name or an emoji, turned by `turn` degrees (spot in boxes).
+  layout?: { boxes: Record<string, BoardBox>; order?: string[]; stickers?: Record<string, BoardSticker> };
   // Kitchen timers counting down or ringing, soonest first.
   timers?: DisplayTimer[];
   // The shared grocery list: open lines, then today's checked ones.
@@ -188,15 +189,16 @@ export type DisplayTimer = { id: string; label: string; seconds: number; ends_at
 
 // Left, top, width, height as fractions of the cork board.
 export type BoardBox = [number, number, number, number];
+export type BoardSticker = { kind: string; turn: number };
 
 // Save where everything on the cork board sits (replaces the whole arrangement).
-export async function saveBoardLayout(key: string, boxes: Record<string, BoardBox>, order: string[] = []): Promise<boolean> {
+export async function saveBoardLayout(key: string, boxes: Record<string, BoardBox>, order: string[] = [], stickers?: Record<string, BoardSticker>): Promise<boolean> {
   if (!gvasEnv.apiUrl) return false;
   try {
     const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/board/layout`, {
       method: "PUT",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ boxes, order }),
+      body: JSON.stringify({ boxes, order, ...(stickers && { stickers }) }),
       cache: "no-store",
       signal: AbortSignal.timeout(10_000),
     });

@@ -38,6 +38,11 @@ export type Mover = {
     onPointerCancel: () => void;
   };
   place: (key: string, z: number) => CSSProperties | undefined;
+  // Put a new item (a sticker) at a spot, or take one off; both are saved.
+  add: (key: string, box: BoardBox) => void;
+  remove: (key: string) => void;
+  // Save the layout as it is now (after a sticker turns).
+  save: () => void;
 };
 
 // Long-press to pick a card or sticky up, drag it, and resize it from its
@@ -230,9 +235,23 @@ export function useBoardMove(
     }
   };
 
+  const change = (next: Boxes) => {
+    latest.current = next;
+    setBoxes(next);
+    keep(next, frontNow.current);
+  };
+
   return {
     held,
     free: Object.keys(boxes).length > 0,
+    add: (key, box) => change({ ...latest.current, [key]: box }),
+    remove: (key) => {
+      const next = { ...latest.current };
+      delete next[key];
+      if (held === key) setHeld(null);
+      change(next);
+    },
+    save: () => keep(latest.current, frontNow.current),
     item: (key, square) => ({
       "data-move": key,
       onPointerDown: (e) => down(key, square, "move", e),
