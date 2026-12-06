@@ -68,6 +68,11 @@ function Fastener({ card }: { card: DisplayCard }) {
 // or tape; tap one to make it big, with Pin/Unpin and Take down. Plain links
 // and forms, so it works without scripts too.
 // A moved card sits where it was put, upright apart from its tilt.
+// Paper keeps its own shape in a saved slot too: the slot's width stays, its height follows the sheet.
+function shaped(spot: CSSProperties | undefined, shape: number): CSSProperties | undefined {
+  return spot?.position ? { ...spot, height: "auto", aspectRatio: `${shape}` } : spot;
+}
+
 function spotted(spot: CSSProperties | undefined, tilt: number, auto: CSSProperties): CSSProperties {
   return spot?.position ? { ...spot, transform: `rotate(${tilt}deg)` } : { ...auto, ...spot };
 }
@@ -127,7 +132,7 @@ export function PictureCards({ cards, theme, onAction, mover }: {
             }}
             className="absolute block"
             {...mover?.item(key, false)}
-            style={spotted(mover?.place(key, card.pinned ? 40 : 10 + Math.min(i, 9)), tilt, {
+            style={spotted((card.paper ? shaped : (spot: CSSProperties | undefined) => spot)(mover?.place(key, card.pinned ? 40 : 10 + Math.min(i, 9)), shape), tilt, {
               left: `${left}%`,
               top: `${top}%`,
               height: `${(100 / rowsN) * 0.92}%`,
