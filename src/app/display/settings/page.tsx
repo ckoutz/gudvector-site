@@ -10,6 +10,7 @@ import { tagsOf } from "../status";
 import { DraftGuard } from "./draft";
 import { HearIt } from "../voice";
 import { FlightSoundSettings } from "../flight-sound";
+import { HolidaySettings } from "../holidays";
 import { SAMPLES_COOKIE, samplesState } from "@/lib/samples";
 
 const built = () =>
@@ -197,6 +198,8 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
             </section>
 
             <FlightSoundSettings box={box} h2={h2} />
+
+            <HolidaySettings box={box} h2={h2} />
 
             <form method="post" action="/display/settings/save" data-setting className={box}>
               <input type="hidden" name="do" value="values" />
