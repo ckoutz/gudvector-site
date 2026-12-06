@@ -126,12 +126,40 @@ function Card({ data, pin, tilt, today, tz, theme, big }: { data: DisplayData; p
 
 // A paper sticky: lifted corners (two angled shadows behind it), a folded-up
 // bottom-right corner, and handwritten lines that can be crossed off.
-function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, tilt, big, onClose, onAdd, onDelete }: {
+// What the sticky's edit mode changed: rewritten lines, deleted lines (after a Yes), new lines.
+export type StickyEdit = { renamed: [string, string][]; removed: string[]; added: string[] };
+
+function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, tilt, big, onClose, onAdd, onDelete, onEdit }: {
   person: DisplayMember; slot: number; lines: DisplayChore[]; leaving: Record<string, true>; ticks: Ticks;
   onTick: (id: string, done: boolean) => void; theme: Theme; label: string | null; tilt: number; big: boolean; onClose?: () => void;
-  onAdd?: () => void; onDelete?: (id: string) => void;
+  onAdd?: () => void; onDelete?: (id: string) => void; onEdit?: (edit: StickyEdit) => Promise<boolean>;
 }) {
   const [confirming, setConfirming] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ key: string; id: string | null; text: string }[] | null>(null);
+  const [askDrop, setAskDrop] = useState(false);
+  const [editFailed, setEditFailed] = useState(false);
+  const isOn = (t: DisplayChore) => !!(t.id in ticks ? ticks[t.id] : t.done_at);
+  // Lines still to do on top, crossed-off ones underneath, each in its own order.
+  const ordered = [...lines.filter((t) => !isOn(t)), ...lines.filter(isOn)];
+  if (editing && !big) setEditing(null);
+  const changes = (rows: NonNullable<typeof editing>): StickyEdit => {
+    const kept = new Map(rows.filter((r) => r.id).map((r) => [r.id as string, r.text.trim().split(/\s+/).join(" ")]));
+    return {
+      removed: lines.filter((t) => !kept.get(t.id)).map((t) => t.id),
+      renamed: lines.flatMap((t): [string, string][] => { const text = kept.get(t.id); return text && text !== t.text ? [[t.id, text]] : []; }),
+      added: rows.filter((r) => !r.id && r.text.trim()).map((r) => r.text.trim()),
+    };
+  };
+  const finish = async () => {
+    if (!editing || !onEdit) return;
+    const edit = changes(editing);
+    if (edit.removed.length && !askDrop) return setAskDrop(true);
+    setAskDrop(false);
+    if (await onEdit(edit)) {
+      setEditing(null);
+      setEditFailed(false);
+    } else setEditFailed(true);
+  };
   const [paper, ink] = theme.cards[slot];
   const night = theme.night;
   const penInk = night ? ink : "#26232b";
@@ -155,7 +183,18 @@ function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, til
         <h3 className="flex items-baseline justify-between gap-2 leading-none" style={{ color: ink }}>
           <span className="font-bold" style={{ fontSize: fs(56, 14) }}>{person.name}</span>
           {label && <span className="font-semibold opacity-80" style={{ fontSize: fs(30, 8) }}>{label}</span>}
-          {onAdd && (
+          {big && onEdit && !editing && (
+            <button
+              type="button"
+              onClick={() => setEditing(ordered.map((t) => ({ key: t.id, id: t.id, text: t.text })))}
+              aria-label={`Edit ${person.name}'s sticky`}
+              className="pointer-events-auto relative z-20 -my-2.5 ml-auto flex h-11 w-11 shrink-0 items-center justify-center self-center text-[24px]"
+              style={{ color: ink, fontFamily: "system-ui, sans-serif" }}
+            >
+              ✎
+            </button>
+          )}
+          {onAdd && !editing && (
             <button
               type="button"
               onClick={onAdd}
@@ -172,13 +211,51 @@ function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, til
             </button>
           )}
         </h3>
-        {/* Enlarged, long wrapped lines may not all fit, so the list scrolls; its blank space still puts the sticky back. */}
+        {editing ? (
+          <div className="pointer-events-auto mt-1.5 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto" style={{ fontFamily: "system-ui, sans-serif" }}>
+            {editing.map((row, i) => (
+              <div key={row.key} className="flex items-center gap-2">
+                <input
+                  value={row.text}
+                  maxLength={120}
+                  aria-label={`Line ${i + 1}`}
+                  placeholder="New line"
+                  onChange={(e) => setEditing(editing.map((r, j) => (j === i ? { ...r, text: e.target.value } : r)))}
+                  className="min-h-11 min-w-0 flex-1 rounded-lg border bg-white/80 px-3 text-[20px]"
+                  style={{ borderColor: penInk, color: "#26232b" }}
+                />
+                <button type="button" aria-label={`Delete ${row.text || "this line"}`} onClick={() => setEditing(editing.filter((_, j) => j !== i))} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[26px] opacity-70">
+                  ×
+                </button>
+              </div>
+            ))}
+            <button type="button" onClick={() => setEditing([...editing, { key: `new-${Date.now()}`, id: null, text: "" }])} className="min-h-11 self-start rounded-full border px-4 text-[18px] font-semibold" style={{ borderColor: penInk }}>
+              + Add a line
+            </button>
+            {editFailed && <p className="text-[16px] font-semibold" style={{ color: "#9b2c2c" }}>Couldn&apos;t save all of that. Try Done again.</p>}
+            <div className="mt-auto flex flex-wrap items-center justify-end gap-2 pt-2 text-[18px] font-semibold">
+              {askDrop ? (
+                <>
+                  <span>Delete {changes(editing).removed.length === 1 ? "1 line" : `${changes(editing).removed.length} lines`}?</span>
+                  <button type="button" onClick={() => setAskDrop(false)} className="min-h-11 rounded-full border px-4" style={{ borderColor: penInk }}>No</button>
+                  <button type="button" onClick={() => void finish()} className="min-h-11 rounded-full px-4 text-white" style={{ background: "#9b2c2c" }}>Yes</button>
+                </>
+              ) : (
+                <>
+                  <button type="button" onClick={() => { setEditing(null); setEditFailed(false); }} className="min-h-11 rounded-full border px-4" style={{ borderColor: penInk }}>Cancel</button>
+                  <button type="button" onClick={() => void finish()} className="min-h-11 rounded-full px-5 text-white" style={{ background: "#2f6b3a" }}>Done</button>
+                </>
+              )}
+            </div>
+          </div>
+        ) : (
+        /* Enlarged, long wrapped lines may not all fit, so the list scrolls; its blank space still puts the sticky back. */
         <ul
           className={`mt-1.5 flex min-h-0 flex-1 flex-col ${big ? "pointer-events-auto overflow-y-auto" : "overflow-hidden"}`}
           onClick={big && onClose ? (e) => e.target === e.currentTarget && onClose() : undefined}
         >
-          {lines.map((t) => {
-            const on = !!(t.id in ticks ? ticks[t.id] : t.done_at);
+          {ordered.map((t) => {
+            const on = isOn(t);
             const going = !!leaving[t.id];
             return (
               <li key={t.id} className={`flex items-start gap-2 ${going ? "sticky-vanish" : ""}`} style={going ? { animationDuration: `${VANISH_MS}ms` } : undefined}>
@@ -228,6 +305,7 @@ function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, til
           })}
           {lines.length === 0 && <li className="mt-2 opacity-70" style={{ fontSize: fs(31, 9) }}>All done!</li>}
         </ul>
+        )}
       </section>
       {/* The folded-up corner. */}
       <span
@@ -303,10 +381,11 @@ type Item = { key: string; name: string; sticky?: { person: DisplayMember; slot:
 // Without JS, enlarging works through :target links.
 const noSubscribe = () => () => {};
 
-export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick, onAdd, onDelete, saveFailed, today, tz, theme, full = false, onFull, onLayout }: {
+export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick, onAdd, onDelete, onEdit, saveFailed, today, tz, theme, full = false, onFull, onLayout }: {
   data: DisplayData; pins: DisplayPin[]; chores: DisplayChore[]; ticks: Ticks; onTick: (id: string, done: boolean) => void;
   pictures?: DisplayCard[]; onCard?: (id: string, action: CardAction) => Promise<string | null>;
   onAdd: (memberId: string, text: string) => Promise<boolean>; onDelete: (id: string) => Promise<boolean>;
+  onEdit?: (memberId: string, edit: StickyEdit) => Promise<boolean>;
   saveFailed: boolean; today: string; tz: string; theme: Theme;
   full?: boolean; onFull?: () => void;
   onLayout?: (layout: { boxes: Record<string, BoardBox>; order: string[] }, saved: Promise<unknown>) => void;
@@ -412,6 +491,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
           addRef.current?.setAttribute("open", "");
         }}
         onDelete={(id) => void onDelete(id)}
+        onEdit={onEdit && ((edit) => onEdit(item.sticky!.person.id, edit))}
         onClose={() => {
         setBig(null);
         if (window.location.hash) window.location.hash = "cork";
