@@ -786,7 +786,10 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   };
   // A work stretch in Coming up opens its first status event, on today.
   const pickRun = (id: string) => {
-    const e = upcoming && place(upcoming.events, tz).find((p) => p.id === id);
+    const all = upcoming ? place(upcoming.events, tz) : [];
+    const first = all.find((p) => p.id === id);
+    // A merged stretch keeps its first event's id; today's own event is the one to remove from.
+    const e = first && (all.find((p) => p.all_day && p.block === first.block && p.member_id === first.member_id && onDay(p, today)) ?? first);
     if (e) pickEvent(e, today);
   };
   const hhmm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
