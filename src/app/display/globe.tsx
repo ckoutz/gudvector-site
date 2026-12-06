@@ -12,8 +12,21 @@ import { LAND } from "./land";
 type LL = [number, number]; // radians: lat, lon
 const RAD = Math.PI / 180;
 const NM = 3440.065;
-const FRAME_MS = 1000 / 30;
+const FRAME_MS = 1000 / 20;
 const GLIDE_MS = 3000;
+
+// An original top-down business-jet outline (swept wings, two engines on the
+// rear fuselage, T-tail), nose up, about 27 px long. Right side, then mirrored.
+const HALF: [number, number][] = [
+  [0, -13.5], [1.4, -11.5], [1.8, -7], [1.9, -2.5], [11.5, 3.2], [11.5, 4.6], [2, 2.6],
+  [2, 5.2], [4.4, 5.4], [4.6, 9.2], [2, 9.4], [1.3, 11], [5.4, 12.6], [5.4, 13.6], [0, 13.2],
+];
+// Plane colours, easy to change: white body, dark navy tail and engines.
+const JET_BODY = "#ffffff";
+const JET_ACCENT = "#14254a";
+const TAIL: [number, number][] = [[-5.4, 12.6], [-1.3, 11], [0, 10], [1.3, 11], [5.4, 12.6], [5.4, 13.6], [-5.4, 13.6]];
+const ENGINE: [number, number][] = [[2, 5.2], [4.4, 5.4], [4.6, 9.2], [2, 9.4]];
+const JET: [number, number][] = [...HALF, ...HALF.slice(1, -1).reverse().map(([x, y]): [number, number] => [-x, y])];
 
 let rings: Float32Array[] | null = null;
 function land() {
@@ -111,56 +124,71 @@ export function Globe({ route, live, size = 300 }: { route: FlightRoute; live: L
     const span = angle(A, B);
     const zoom = Math.max(1, Math.min(4, 0.8 / Math.max(Math.sin(span / 2 + 0.08), 0.2)));
     const R = (size / 2 - 4) * zoom;
-    const born = performance.now();
+    const lat0 = mid[0];
+    const lon0 = mid[1];
+    const sl = Math.sin(lat0);
+    const cl = Math.cos(lat0);
+    const proj = ([la, lo]: LL): [number, number, boolean] => {
+      const cd = Math.cos(lo - lon0);
+      const vis = sl * Math.sin(la) + cl * Math.cos(la) * cd >= 0;
+      return [size / 2 + R * Math.cos(la) * Math.sin(lo - lon0), size / 2 - R * (cl * Math.sin(la) - sl * Math.cos(la) * cd), vis];
+    };
+    // Land on the far side is pushed out to the globe's edge, so a coast that
+    // crosses the horizon is filled along the rim instead of cut by a chord.
+    const rim = (pt: LL): [number, number, boolean] => {
+      const [x, y, vis] = proj(pt);
+      if (vis) return [x, y, vis];
+      const dx = x - size / 2;
+      const dy = y - size / 2;
+      const k = R / Math.max(1e-9, Math.hypot(dx, dy));
+      return [size / 2 + dx * k, size / 2 + dy * k, vis];
+    };
+    // The globe holds still, so ocean and land are drawn once and reused every frame.
+    const bg = document.createElement("canvas");
+    bg.width = size * dpr;
+    bg.height = size * dpr;
+    const g = bg.getContext("2d");
+    if (g) {
+      g.scale(dpr, dpr);
+      g.beginPath();
+      g.arc(size / 2, size / 2, size / 2 - 2, 0, 2 * Math.PI);
+      g.clip();
+      g.fillStyle = "#0f2c4a";
+      g.beginPath();
+      g.arc(size / 2, size / 2, R, 0, 2 * Math.PI);
+      g.fill();
+      g.fillStyle = "#3d6b4f";
+      g.strokeStyle = "#5c8a6c";
+      g.lineWidth = 0.7;
+      for (const ring of land()) {
+        g.beginPath();
+        let any = false;
+        for (let i = 0; i < ring.length; i += 2) {
+          const [x, y, vis] = rim([ring[i], ring[i + 1]]);
+          any ||= vis;
+          if (i) g.lineTo(x, y);
+          else g.moveTo(x, y);
+        }
+        g.closePath();
+        if (any) {
+          g.fill();
+          g.stroke();
+        }
+      }
+    }
     let last = 0;
     let raf = 0;
 
     const draw = (now: number) => {
       raf = requestAnimationFrame(draw);
-      // A few ms of slack so a 60 Hz screen draws every other frame (30 fps), not every third.
-      if (now - last < FRAME_MS - 4) return;
+      if (document.hidden || now - last < FRAME_MS - 4) return;
       last = now;
-      const lat0 = mid[0];
-      const lon0 = mid[1] + 0.12 * Math.sin((now - born) / 9000);
-      const sl = Math.sin(lat0);
-      const cl = Math.cos(lat0);
-      const proj = ([la, lo]: LL): [number, number, boolean] => {
-        const cd = Math.cos(lo - lon0);
-        const vis = sl * Math.sin(la) + cl * Math.cos(la) * cd >= 0;
-        return [size / 2 + R * Math.cos(la) * Math.sin(lo - lon0), size / 2 - R * (cl * Math.sin(la) - sl * Math.cos(la) * cd), vis];
-      };
       ctx.clearRect(0, 0, size, size);
+      ctx.drawImage(bg, 0, 0, size, size);
       ctx.save();
       ctx.beginPath();
       ctx.arc(size / 2, size / 2, size / 2 - 2, 0, 2 * Math.PI);
       ctx.clip();
-      ctx.fillStyle = "#0f2c4a";
-      ctx.beginPath();
-      ctx.arc(size / 2, size / 2, R, 0, 2 * Math.PI);
-      ctx.fill();
-      ctx.fillStyle = "#3d6b4f";
-      ctx.strokeStyle = "#5c8a6c";
-      ctx.lineWidth = 0.7;
-      for (const ring of land()) {
-        ctx.beginPath();
-        let open = false;
-        let any = false;
-        for (let i = 0; i < ring.length; i += 2) {
-          const [x, y, vis] = proj([ring[i], ring[i + 1]]);
-          if (!vis) {
-            open = false;
-            continue;
-          }
-          any = true;
-          if (open) ctx.lineTo(x, y);
-          else ctx.moveTo(x, y);
-          open = true;
-        }
-        if (any) {
-          ctx.fill();
-          ctx.stroke();
-        }
-      }
       const p = plane.current ? current(plane.current, d, Date.now()) : null;
       const done = route.landed ? 1 : p ? Math.max(0, Math.min(1, 1 - distanceNm(p, B) / Math.max(1, distanceNm(A, B)))) : (route.percent ?? 0) / 100;
       const arc = (t0: number, t1: number, dash: number[]) => {
@@ -186,8 +214,13 @@ export function Globe({ route, live, size = 300 }: { route: FlightRoute; live: L
         ctx.beginPath();
         ctx.arc(x, y, 4.5, 0, 2 * Math.PI);
         ctx.fill();
+        // The code sits beside its dot, flipped to whichever side keeps it inside the circle.
+        const w = ctx.measureText(code).width;
+        const edge = size / 2 - 6;
+        const left = Math.hypot(x + 7 + w - size / 2, y - size / 2) > edge;
+        const below = y - 20 < size / 2 - Math.sqrt(Math.max(0, edge * edge - (x - size / 2) ** 2));
         ctx.fillStyle = "#ffffff";
-        ctx.fillText(code, x + 7, y - 6);
+        ctx.fillText(code, left ? x - 7 - w : x + 7, below ? y + 17 : y - 6);
       }
       const at = p ?? (route.percent != null && !route.landed ? along(A, B, done) : null);
       if (at) {
@@ -196,17 +229,24 @@ export function Globe({ route, live, size = 300 }: { route: FlightRoute; live: L
         ctx.save();
         ctx.translate(x, y);
         ctx.rotate(Math.atan2(y2 - y, x2 - x) + Math.PI / 2);
-        ctx.fillStyle = "#2f7de1";
-        ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(0, -11);
-        ctx.lineTo(8, 9);
-        ctx.lineTo(0, 5);
-        ctx.lineTo(-8, 9);
-        ctx.closePath();
+        const shape = (pts: [number, number][]) => {
+          ctx.beginPath();
+          pts.forEach(([px, py], k) => (k ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+          ctx.closePath();
+        };
+        ctx.fillStyle = JET_BODY;
+        ctx.strokeStyle = JET_ACCENT;
+        ctx.lineWidth = 1;
+        shape(JET);
         ctx.fill();
         ctx.stroke();
+        ctx.fillStyle = JET_ACCENT;
+        shape(TAIL);
+        ctx.fill();
+        for (const side of [1, -1]) {
+          shape(ENGINE.map(([ex, ey]): [number, number] => [ex * side, ey]));
+          ctx.fill();
+        }
         ctx.restore();
       }
       ctx.restore();
