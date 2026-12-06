@@ -9,6 +9,7 @@ import { local, shift } from "../shared";
 import { tagsOf } from "../status";
 import { DraftGuard } from "./draft";
 import { HearIt } from "../voice";
+import { FlightSoundSettings } from "../flight-sound";
 import { SAMPLES_COOKIE, samplesState } from "@/lib/samples";
 
 const built = () =>
@@ -194,6 +195,8 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
               <p className="text-[16px] text-[#6b665c]">Tap the mic at the bottom left and talk. It stops by itself after a moment of quiet (or tap it again), and never listens longer than 20 seconds. The mic is on only while it says Listening, and the recording is thrown away once it&apos;s turned into text. Oma&apos;s voice is Marin. Turn voice on or off above, next to Show.</p>
               <HearIt />
             </section>
+
+            <FlightSoundSettings box={box} h2={h2} />
 
             <form method="post" action="/display/settings/save" data-setting className={box}>
               <input type="hidden" name="do" value="values" />
