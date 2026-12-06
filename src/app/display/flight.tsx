@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import type { FlightRoute, LiveFlight } from "@/lib/household";
+import type { FlightAirport, FlightRoute, LiveFlight } from "@/lib/household";
 import type { Theme } from "./counter";
 import { CloseX } from "./close-x";
 import { Globe, offRouteNm, toLL } from "./globe";
@@ -107,7 +107,27 @@ export function FlightPanel({
     setStrayed(true);
     setAsks((n) => n + 1);
   }
-  const clock = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: tz }) : "");
+  const time = (iso: string, zone: string) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: zone });
+  // "Pacific", "Eastern", "Japan": the zone's everyday name.
+  const named = (zone: string, iso: string) => {
+    try {
+      const part = new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "longGeneric" }).formatToParts(new Date(iso)).find((p) => p.type === "timeZoneName");
+      return (part?.value ?? zone).replace(/ Time$/, "");
+    } catch {
+      return zone;
+    }
+  };
+  const clock = (iso: string | null) => (iso ? `${time(iso, tz)} ${named(tz, iso)}` : "");
+  // Home time first, then the airport's own when it's in another zone: "9:20 PM Pacific (12:20 AM Eastern)".
+  const both = (iso: string, at: FlightAirport | null) => {
+    const there = at?.timezone;
+    if (!there || named(there, iso) === named(tz, iso)) return clock(iso);
+    try {
+      return `${clock(iso)} (${time(iso, there)} ${named(there, iso)})`;
+    } catch {
+      return clock(iso); // a zone this iPad doesn't know: home time alone
+    }
+  };
   const [error, setError] = useState("");
   const pill = { background: theme.panel, borderColor: theme.line, color: theme.ink };
 
@@ -239,8 +259,8 @@ export function FlightPanel({
                     <div className="h-full rounded-full" style={{ width: `${route.percent}%`, background: GLOW }} />
                   </div>
                 )}
-                {route.departed_at && row("Took off", clock(route.departed_at))}
-                {route.eta && row(route.landed ? "Landed" : route.estimated ? "Lands (estimated)" : "Lands", clock(route.eta))}
+                {route.departed_at && row("Took off", both(route.departed_at, route.origin))}
+                {route.eta && row(route.landed ? "Landed" : route.estimated ? "Lands (estimated)" : "Lands", both(route.eta, route.destination))}
                 {route.percent !== null && row("Done", `${route.percent}%${route.estimated ? " (estimated)" : ""}`)}
               </div>
             )}

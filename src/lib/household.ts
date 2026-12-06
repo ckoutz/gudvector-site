@@ -115,7 +115,8 @@ export type DisplayData = {
 
 export type DisplayFlight = { callsign: string; day: string };
 
-export type FlightAirport = { code: string; name: string; city: string; latitude: number; longitude: number };
+// timezone is the airport's own (like "America/New_York"), when FlightAware gave it.
+export type FlightAirport = { code: string; name: string; city: string; latitude: number; longitude: number; timezone?: string | null };
 // FlightAware's route for today's flight, asked for only when the plane panel opens.
 export type FlightRoute = {
   status: "connected" | "key not accepted" | "not set up";
