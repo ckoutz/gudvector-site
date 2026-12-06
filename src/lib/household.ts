@@ -324,10 +324,10 @@ export async function addTodo(key: string, memberId: string, text: string, dueOn
 }
 
 // Deletes a to-do this screen added (GVAS refuses texted ones).
-export async function deleteTodo(key: string, id: string): Promise<"ok" | "unauthorized" | "not_found" | "unavailable"> {
+export async function deleteTodo(key: string, id: string, edited = false): Promise<"ok" | "unauthorized" | "not_found" | "unavailable"> {
   if (!gvasEnv.apiUrl) return "unavailable";
   try {
-    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/chores/${encodeURIComponent(id)}`, {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/chores/${encodeURIComponent(id)}${edited ? "?edited=true" : ""}`, {
       method: "DELETE",
       headers: { Authorization: `Bearer ${key}` },
       cache: "no-store",
@@ -338,6 +338,24 @@ export async function deleteTodo(key: string, id: string): Promise<"ok" | "unaut
     return res.ok ? "ok" : "unavailable";
   } catch {
     return "unavailable";
+  }
+}
+
+// The sticky's edit mode rewrites a line.
+export async function renameTodo(key: string, id: string, text: string): Promise<{ ok: true; data: DisplayChore } | { ok: false; status: number }> {
+  if (!gvasEnv.apiUrl) return { ok: false, status: 503 };
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/chores/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return { ok: false, status: res.status };
+    return { ok: true, data: (await res.json()) as DisplayChore };
+  } catch {
+    return { ok: false, status: 503 };
   }
 }
 
