@@ -172,6 +172,15 @@ function ringName(data: DisplayData, i: number): string {
   return `${who} ${tag.name.toLowerCase()}`;
 }
 
+// Tapping a status label opens its card (Remove lives there) instead of the day.
+function ringTap(ev: MouseEvent, placed: Placed[], id: string, day: string, onRing?: (e: Placed, day: string) => void) {
+  const e = onRing && placed.find((p) => p.id === id);
+  if (!e) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  onRing(e, day);
+}
+
 function ringLabel(data: DisplayData, e: Placed): string {
   const i = ringIndex(data, e);
   const trigger = tagsOf(data)[i]?.trigger.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") ?? "";
@@ -265,7 +274,15 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   const [ask, setAsk] = useState<Ask | null>(null);
   // The event tapped in Day view, shown in a card.
   const [tapped, setTapped] = useState<Placed | null>(null);
+  const [tappedDay, setTappedDay] = useState<string | undefined>();
   const closeCard = useCallback(() => setTapped(null), []);
+  // "Removed. Undo" after a status comes off, for about 10 seconds.
+  const [removed, setRemoved] = useState<{ undo: string; failed?: boolean } | null>(null);
+  useEffect(() => {
+    if (!removed) return;
+    const t = setTimeout(() => setRemoved(null), removed.failed ? 4_000 : 10_000);
+    return () => clearTimeout(t);
+  }, [removed]);
   const [raw, setData] = useState<DisplayData | null>(initial?.data ?? null);
   const [rawUpcoming, setUpcoming] = useState<DisplayData | null>(initial?.upcoming ?? null);
   const mine = useRef<Mine>({ copy: null, pending: 0 });
@@ -762,9 +779,18 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   // Tapping a day in Week or Month opens it in Day view (without JS: today's Day view).
   // The Add form, on the day shown (never a past one), for a person (null: Family)
   // and, from a tap in Day view, at that time.
-  const pickEvent = (e: Placed) => {
+  const pickEvent = (e: Placed, day?: string) => {
     touch();
     setTapped(e);
+    setTappedDay(day);
+  };
+  // A work stretch in Coming up opens its first status event, on today.
+  const pickRun = (id: string) => {
+    const all = upcoming ? place(upcoming.events, tz) : [];
+    const first = all.find((p) => p.id === id);
+    // A merged stretch keeps its first event's id; today's own event is the one to remove from.
+    const e = first && (all.find((p) => p.all_day && p.block === first.block && p.member_id === first.member_id && onDay(p, today)) ?? first);
+    if (e) pickEvent(e, today);
   };
   const hhmm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
   // Edit opens the Add form on the event's own calendar (it can't move calendars).
@@ -1039,7 +1065,40 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                     dropEvent(tapped.id);
                     refreshNow();
                   }}
+                  status={tapped.all_day && ringIndex(data, tapped) >= 0 ? ringLabel(data, tapped) : undefined}
+                  day={tappedDay}
+                  onRemoved={(undo, whole) => {
+                    if (whole) dropEvent(tapped.id);
+                    else setTapped(null);
+                    refreshNow();
+                    setRemoved({ undo });
+                  }}
                 />
+              )}
+              {removed && (
+                <div role="status" className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-4 rounded-full px-5 py-2 text-[17px] shadow-xl" style={{ background: theme.night ? "#ece8df" : "#26231d", color: theme.night ? "#15181a" : "#fff" }}>
+                  {removed.failed ? "Couldn't put it back." : "Removed."}
+                  {!removed.failed && (
+                    <button
+                      type="button"
+                      className="min-h-11 font-semibold underline"
+                      onClick={async () => {
+                        touch();
+                        const undo = removed.undo;
+                        setRemoved(null);
+                        try {
+                          const res = await fetch("/display/events/clear-status/undo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ undo }), cache: "no-store" });
+                          if (!res.ok) throw new Error();
+                          refreshNow();
+                        } catch {
+                          setRemoved({ undo, failed: true });
+                        }
+                      }}
+                    >
+                      Undo
+                    </button>
+                  )}
+                </div>
               )}
             </div>
             {!data ? (
@@ -1076,7 +1135,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                   </div>
                 )}
                 {shown === today && weather && <WeatherStrip weather={weather} tz={tz} now={now} theme={theme} />}
-                <DayView data={data} placed={placed} day={shown} theme={theme} nowMin={shown === today ? here.minutes : null} focus={focus} pick={pick} onAdd={shown >= today ? addFor : undefined} onPick={pickEvent} />
+                <DayView data={data} placed={placed} day={shown} theme={theme} nowMin={shown === today ? here.minutes : null} focus={focus} pick={pick} onAdd={shown >= today ? addFor : undefined} onPick={(e) => pickEvent(e, shown)} />
               </>
             ) : (
               <>
@@ -1102,9 +1161,9 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                   </div>
                 </div>
                 {view === "week" ? (
-                  <WeekView data={shownData ?? data} placed={placed} start={start} today={today} theme={theme} weather={weather} who={who} onOpen={onOpen} holidays={showHolidays} />
+                  <WeekView data={shownData ?? data} placed={placed} start={start} today={today} theme={theme} weather={weather} who={who} onOpen={onOpen} onRing={pickEvent} holidays={showHolidays} />
                 ) : (
-                  <MonthView data={shownData ?? data} placed={placed} start={start} end={end} month={shown.slice(0, 7)} today={today} theme={theme} who={who} onOpen={onOpen} mon={mon} holidays={showHolidays} />
+                  <MonthView data={shownData ?? data} placed={placed} start={start} end={end} month={shown.slice(0, 7)} today={today} theme={theme} who={who} onOpen={onOpen} onRing={pickEvent} mon={mon} holidays={showHolidays} />
                 )}
               </>
             )}
@@ -1112,7 +1171,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
         </main>
 
         <aside className={`${fullBoard ? "hidden" : "flex"} min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain`}>
-          {boxes.coming && <Upcoming data={upcoming} tz={tz} now={now} theme={theme} holidays={showHolidays} rows={routines.length ? 2 : dueSoon.length ? 4 : 6} />}
+          {boxes.coming && <Upcoming data={upcoming} tz={tz} now={now} theme={theme} holidays={showHolidays} onRun={pickRun} rows={routines.length ? 2 : dueSoon.length ? 4 : 6} />}
           {boxes.chores && routines.length > 0 && (
             <ChoresColumn
               data={(upcoming ?? data)!}
@@ -1368,7 +1427,7 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd, onPick 
 
 type OnOpen = (day: string, e: MouseEvent) => void;
 
-const WeekView = memo(function WeekView({ data, placed, start, today, theme, weather, who, onOpen, holidays }: { data: DisplayData; placed: Placed[]; start: string; today: string; theme: Theme; weather: DisplayWeather | null; who: string | null; onOpen: OnOpen; holidays: boolean }) {
+const WeekView = memo(function WeekView({ data, placed, start, today, theme, weather, who, onOpen, onRing, holidays }: { onRing?: (e: Placed, day: string) => void; data: DisplayData; placed: Placed[]; start: string; today: string; theme: Theme; weather: DisplayWeather | null; who: string | null; onOpen: OnOpen; holidays: boolean }) {
   const days = Array.from({ length: 7 }, (_, i) => shift(start, i));
   return (
     <div className="grid min-h-0 flex-1 grid-cols-7 gap-2">
@@ -1387,7 +1446,7 @@ const WeekView = memo(function WeekView({ data, placed, start, today, theme, wea
               </div>
               {holidays && holidayOn(day) && <div><HolidayTag name={holidayOn(day)!} night={theme.night} small wrap /></div>}
               {labels.map((l) => (
-                <div key={l.id} className="text-[12px] font-semibold leading-tight" style={{ color: theme.rings[l.i] }}>{l.text}</div>
+                <div key={l.id} role="button" onClick={(ev) => ringTap(ev, placed, l.id, day, onRing)} className="text-[12px] font-semibold leading-tight" style={{ color: theme.rings[l.i] }}>{l.text}</div>
               ))}
               <div className="flex min-h-0 flex-col gap-1.5 overflow-hidden">
                 {items.map((e) => <Card key={e.id} data={data} e={e} theme={theme} compact />)}
@@ -1400,7 +1459,7 @@ const WeekView = memo(function WeekView({ data, placed, start, today, theme, wea
   );
 });
 
-const MonthView = memo(function MonthView({ data, placed, start, end, month, today, theme, who, onOpen, mon, holidays }: { data: DisplayData; placed: Placed[]; start: string; end: string; month: string; today: string; theme: Theme; who: string | null; onOpen: OnOpen; mon: boolean; holidays: boolean }) {
+const MonthView = memo(function MonthView({ data, placed, start, end, month, today, theme, who, onOpen, onRing, mon, holidays }: { onRing?: (e: Placed, day: string) => void; data: DisplayData; placed: Placed[]; start: string; end: string; month: string; today: string; theme: Theme; who: string | null; onOpen: OnOpen; mon: boolean; holidays: boolean }) {
   const days: string[] = [];
   for (let d = start; d < end; d = shift(d, 1)) days.push(d);
   return (
@@ -1427,7 +1486,7 @@ const MonthView = memo(function MonthView({ data, placed, start, end, month, tod
                 </div>
                 {holiday && <div className="shrink-0 leading-none"><HolidayTag name={holiday} night={theme.night} small /></div>}
                 {labels.map((l) => (
-                  <div key={l.id} className="line-clamp-2 shrink-0 text-[11px] font-semibold leading-tight" style={{ color: theme.rings[l.i] }}>{l.text}</div>
+                  <div key={l.id} role="button" onClick={(ev) => ringTap(ev, placed, l.id, day, onRing)} className="line-clamp-2 shrink-0 text-[11px] font-semibold leading-tight" style={{ color: theme.rings[l.i] }}>{l.text}</div>
                 ))}
                 {items.slice(0, large).map((e, n) => {
                   const [bg, fg] = theme.cards[Math.min(memberIndex(data.members, e.member_id), theme.cards.length - 1)];
@@ -1518,7 +1577,7 @@ function spanLabel(s: Stretch) {
   return last <= s.startDay ? dateLabel(s.startDay) : `${dateLabel(s.startDay)} to ${dateLabel(last)}`;
 }
 
-type UpcomingItem = { id: string; member_id: string; title: string; when: string; key: string; holiday?: boolean };
+type UpcomingItem = { id: string; member_id: string; title: string; when: string; key: string; holiday?: boolean; run?: boolean };
 
 function upcomingItems(data: DisplayData, tz: string, now: Date): UpcomingItem[] {
   const today = local(now, tz).day;
@@ -1529,12 +1588,12 @@ function upcomingItems(data: DisplayData, tz: string, now: Date): UpcomingItem[]
   }));
   const runs: UpcomingItem[] = stretches(placed)
     .filter((s) => s.endDay > today)
-    .map((s) => ({ id: s.id, member_id: s.member_id, title: stretchText(s, data, today), when: `${s.title}, ${spanLabel(s)}`, key: s.startDay + "0000" }));
+    .map((s) => ({ id: s.id, member_id: s.member_id, title: stretchText(s, data, today), when: `${s.title}, ${spanLabel(s)}`, key: s.startDay + "0000", run: true }));
   const horizon = shift(today, SIDE_DAYS);
   return [...runs, ...plain].filter((i) => i.key.slice(0, 10) < horizon).sort((a, b) => a.key.localeCompare(b.key));
 }
 
-function Upcoming({ data, tz, now, theme, rows, holidays }: { data: DisplayData | null; tz: string; now: Date; theme: Theme; rows: number; holidays: boolean }) {
+function Upcoming({ data, tz, now, theme, rows, holidays, onRun }: { data: DisplayData | null; tz: string; now: Date; theme: Theme; rows: number; holidays: boolean; onRun?: (id: string) => void }) {
   const today = local(now, tz).day;
   const days: UpcomingItem[] = holidays
     ? holidaysBetween(today, shift(today, SIDE_DAYS)).map((h) => ({ id: `holiday-${h.day}`, member_id: "", title: h.name, when: dayLabel(h.day, today), key: `${h.day}0000`, holiday: true }))
@@ -1550,7 +1609,7 @@ function Upcoming({ data, tz, now, theme, rows, holidays }: { data: DisplayData 
             const who = data.members.find((m) => m.id === e.member_id);
             const [bg, fg] = theme.cards[Math.min(memberIndex(data.members, e.member_id), theme.cards.length - 1)];
             return (
-              <div key={e.id} className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2" style={{ borderColor: theme.line }}>
+              <div key={e.id} role={e.run && onRun ? "button" : undefined} onClick={e.run && onRun ? () => onRun(e.id) : undefined} className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2" style={{ borderColor: theme.line }}>
                 <div className="min-w-0">
                   <div className="line-clamp-2 text-[15px] font-medium leading-snug min-[1100px]:text-[16px]">{e.title}</div>
                   <div className="text-[13px]" style={{ color: theme.muted }}>{e.when}</div>
