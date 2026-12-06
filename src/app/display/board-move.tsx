@@ -10,7 +10,9 @@ const DROP_MS = 8_000;
 const MIN = 0.06;
 // Brought-to-front items stack above the rest of their group: unpinned at 20+
 // stays under the Shelf (30) and pins, pins at 41+ under a picked-up item (45).
-const FRONT_MAX = 4;
+// Every item tapped to the front is remembered in order, so bringing one
+// forward never sends another back.
+const FRONT_MAX = 60;
 
 type Boxes = Record<string, BoardBox>;
 type Gesture = { key: string; mode: "wait" | "move" | "size"; x: number; y: number; start: BoardBox; square: boolean; moved: boolean; timer?: ReturnType<typeof setTimeout> };
@@ -56,6 +58,8 @@ export function useBoardMove(
   const swallow = useRef(false);
   const [front, setFront] = useState<string[]>((saved?.order ?? []).slice(-FRONT_MAX));
   const frontNow = useRef(front);
+  // Which items are pinned, as last placed, so each group counts only its own.
+  const groups = useRef(new Map<string, boolean>());
   // While a change of ours is saving (and a moment after), a refresh that
   // left before it landed brings the old layout: skip that one.
   const [saving, setSaving] = useState(0);
@@ -272,7 +276,12 @@ export function useBoardMove(
       // Pinned or not is read from its spot now, so Pin and Unpin move it between groups.
       const rank = front.indexOf(key);
       const at = rank >= 0;
-      const level = at ? (z >= 40 ? 41 : 20) + rank : z;
+      // Front-most highest within its own group (pinned or not); far back in a
+      // long list share the bottom of their band. An item not placed yet counts,
+      // so a later-raised item is never below an earlier one.
+      groups.current.set(key, z >= 40);
+      const ahead = at ? front.slice(rank + 1).filter((k) => k in boxes && (groups.current.get(k) ?? z >= 40) === z >= 40).length : 0;
+      const level = at ? (z >= 40 ? 44 - Math.min(ahead, 3) : 29 - Math.min(ahead, 8)) : z;
       const lift: CSSProperties = held === key ? { zIndex: 45, outline: "3px dashed #2f6b3a", outlineOffset: 4, touchAction: "none" } : { zIndex: level };
       const still: CSSProperties = { WebkitTouchCallout: "none", WebkitUserSelect: "none", userSelect: "none" };
       // Auto-placed items get their level too, so a pin under a pin still reads as covered.
