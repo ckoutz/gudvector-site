@@ -1,7 +1,7 @@
 "use client";
 
 import { CloseX } from "./close-x";
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties, useRef } from "react";
 import type { AddedEvent, DisplayData } from "@/lib/household";
 
 // What opens the form: the Add button or a tap in a Day column (day, person,
@@ -79,6 +79,16 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo, onEdited, onC
     }, IDLE_CLOSE_MS);
     return () => clearTimeout(t);
   }, [open, step, poke]);
+  // A tap anywhere outside the form closes it, nothing saved.
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open || step === "saving") return;
+    const outside = (e: PointerEvent) => {
+      if (!panel.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", outside, true);
+    return () => document.removeEventListener("pointerdown", outside, true);
+  }, [open, step]);
   const [seen, setSeen] = useState(0);
   if (ask && ask.n !== seen && step !== "saving") {
     setSeen(ask.n);
@@ -204,6 +214,7 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo, onEdited, onC
       )}
       {open && (
         <div
+          ref={panel}
           data-noswipe
           data-draft
           className="absolute right-0 top-full z-40 mt-2 max-h-[calc(100dvh-160px)] w-[min(600px,90vw)] overflow-y-auto rounded-2xl border p-4 shadow-2xl"
@@ -211,7 +222,7 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo, onEdited, onC
           onPointerDown={() => (onUse(), setPoke((n) => n + 1))}
           onKeyDown={() => setPoke((n) => n + 1)}
         >
-          <CloseX onClose={() => setOpen(false)} style={{ background: box.background, borderColor: box.borderColor, color: box.color }} />
+          <CloseX onClose={() => setOpen(false)} label="Close without saving" className="sticky top-0 z-20 float-right ml-2" style={{ background: box.background, borderColor: box.borderColor, color: box.color }} />
           {step === "form" ? (
             <form
               onSubmit={(e) => {
@@ -281,6 +292,7 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo, onEdited, onC
               )}
               {error && <p className="mt-3 text-[15px] font-semibold" style={{ color: theme.night ? "#f3b48c" : "#8a3b12" }}>{error}</p>}
               <div className="mt-4 flex justify-end gap-2">
+                <button type="button" onClick={() => setOpen(false)} className="mr-auto px-2 py-3 text-[17px] underline underline-offset-4" style={{ color: theme.ink }}>Cancel</button>
                 <button type="submit" className="rounded-full px-6 py-3 text-[17px] font-semibold text-white" style={{ background: "#2f6b3a" }}>Next</button>
               </div>
             </form>
@@ -293,6 +305,7 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo, onEdited, onC
               </p>
               {error && <p className="mt-2 text-[15px] font-semibold" style={{ color: theme.night ? "#f3b48c" : "#8a3b12" }}>{error}</p>}
               <div className="mt-4 flex justify-end gap-2">
+                <button type="button" disabled={step === "saving"} onClick={() => setOpen(false)} className="mr-auto px-2 py-3 text-[17px] underline underline-offset-4" style={{ color: theme.ink }}>Cancel</button>
                 <button type="button" disabled={step === "saving"} onClick={() => setStep("form")} className="rounded-full border px-5 py-3 text-[17px]" style={{ borderColor: theme.line }}>Back</button>
                 <button type="button" disabled={step === "saving"} onClick={save} className="rounded-full px-6 py-3 text-[17px] font-semibold text-white" style={{ background: "#2f6b3a" }}>
                   {step === "saving" ? "Saving…" : "Save"}
