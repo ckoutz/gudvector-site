@@ -5,7 +5,6 @@ import { useEffect, useState, type CSSProperties } from "react";
 import type { CardAction, DisplayCard, DisplayData } from "@/lib/household";
 import { type Mover, ResizeHandle } from "./board-move";
 import type { Theme } from "./counter";
-import { isSample, SampleTag } from "./sample-tag";
 
 const NOTE_MS = 10_000;
 
@@ -33,7 +32,6 @@ function Face({ card, big }: { card: DisplayCard; big: boolean }) {
         boxShadow: bare ? "none" : "0 1px 1px #0002, 0 6px 14px #0003",
       }}
     >
-      {isSample(card.id) && <span className="absolute left-1 top-1 z-10"><SampleTag /></span>}
       {card.has_image ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CS
 import { type BoardBox, type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayMember, type DisplayPin } from "@/lib/household";
 import { ResizeHandle, useBoardMove } from "./board-move";
 import { PictureCards } from "./picture-cards";
-import { isSample, SampleTag } from "./sample-tag";
+import { isSample } from "./sample-tag";
 import type { Theme } from "./counter";
 
 const SERIF: CSSProperties = { fontFamily: 'Georgia, "Times New Roman", serif' };
@@ -113,7 +113,7 @@ function Card({ data, pin, tilt, today, tz, theme, big }: { data: DisplayData; p
         )}
         <div className="flex min-h-0 flex-1 flex-col" style={{ padding: fs(20, 6) }}>
           <span className="self-end rounded-full px-2 py-0.5 font-semibold" style={{ background: bg, color: fg, fontSize: fs(18, 6.5) }}>{name}</span>
-          <h3 className={`mt-1 font-bold leading-tight ${big ? "line-clamp-3" : "line-clamp-2"}`} style={{ ...SERIF, fontSize: fs(34, 10) }}>{pin.title}{isSample(pin.id) && <SampleTag />}</h3>
+          <h3 className={`mt-1 font-bold leading-tight ${big ? "line-clamp-3" : "line-clamp-2"}`} style={{ ...SERIF, fontSize: fs(34, 10) }}>{pin.title}</h3>
           {pin.text && (
             <p className={`mt-1 leading-snug ${big ? "line-clamp-6" : "line-clamp-3"}`} style={{ opacity: 0.85, fontSize: fs(26, 7.5) }}>{pin.text}</p>
           )}
@@ -201,7 +201,7 @@ function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, til
                       style={on ? { textDecorationLine: "line-through", textDecorationThickness: "0.1em", textDecorationColor: ink, opacity: 0.6 } : undefined}
                     >
                       {t.text}
-                      {isSample(t.id) && <SampleTag />}
+                      
                     </span>
                   </span>
                 </button>
@@ -377,7 +377,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
   const { cols, rows } = fit(items.length);
   const boardRef = useRef<HTMLDivElement>(null);
   // With samples on the board every spot is shaped by them, so moves stay on this screen.
-  const samplesShown = [...(data.chores ?? []), ...(data.pins ?? []), ...(data.cards ?? [])].some((x) => isSample(x.id));
+  const samplesShown = [...chores, ...(data.pins ?? []), ...(data.cards ?? [])].some((x) => isSample(x.id));
   const mover = useBoardMove(boardRef, data.layout, async (boxes, order) => {
     if (samplesShown) return true;
     const put = fetch("/display/board/layout", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ boxes, order }), cache: "no-store" })

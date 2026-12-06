@@ -13,7 +13,7 @@ import { MonthPicker } from "./month-picker";
 import { type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayEvent, type DisplayMember, type DisplayRoutine, type DisplayWeather, type WeatherIcon } from "@/lib/household";
 import { AddEvent, type Ask, type Edited } from "./add-event";
 import type { ScreenValues } from "@/lib/screen";
-import { isSample, SampleTag } from "./sample-tag";
+import { isSample } from "./sample-tag";
 import { EventCard } from "./event-card";
 import { Board, liveChores, type Ticks } from "./board";
 import { displayHref, dom, dow, FALLBACK_TZ, local, markScriptRuns, range, shift, SIDE_DAYS, sideRange, type InitialDisplay, type View } from "./shared";
@@ -685,7 +685,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   // Pin, unpin, take down or bring back a picture card; null means it worked.
   const cardAction = async (id: string, action: CardAction): Promise<string | null> => {
     setTouchedAt(Date.now());
-    if (isSample(id)) return "This is a sample. Clear samples in Settings takes it off.";
+    if (isSample(id)) return "This is a demo item. Remove demo events in Settings takes it off.";
     try {
       const res = await fetch(`/display/pictures/${encodeURIComponent(id)}/${action}`, { method: "POST", cache: "no-store" });
       const body = (await res.json().catch(() => ({}))) as Partial<DisplayCard> & { error?: string };
@@ -1154,7 +1154,7 @@ function Card({ data, e, theme, compact }: { data: DisplayData; e: Placed; theme
   return (
     <div className="rounded-md px-2 py-1.5" style={{ background: bg, borderLeft: `4px solid ${fg}`, color: theme.night ? fg : theme.ink }}>
       {!e.all_day && <div className="text-[12px] font-medium" style={{ color: fg }}>{timeLabel(e.startMin)}</div>}
-      <div className={`font-semibold leading-tight ${compact ? "text-[14px]" : "text-[15px]"}`}>{e.title}{isSample(e.id) && <SampleTag />}</div>
+      <div className={`font-semibold leading-tight ${compact ? "text-[14px]" : "text-[15px]"}`}>{e.title}</div>
       <Dots data={data} e={e} theme={theme} />
     </div>
   );
@@ -1251,7 +1251,7 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd, onPick 
                   const r = ringIndex(data, e);
                   return (
                     <div key={e.id} role="button" onClick={() => onPick?.(e)} className="truncate rounded-md px-2 py-0.5 text-[13px] font-medium" style={r >= 0 ? { border: `2.5px solid ${theme.rings[r]}`, color: theme.rings[r] } : { background: theme.night ? "#2a2924" : "#ebe6da" }}>
-                      {r >= 0 ? ringLabel(data, e) : e.title}{isSample(e.id) && <SampleTag />}
+                      {r >= 0 ? ringLabel(data, e) : e.title}
                     </div>
                   );
                 })}
@@ -1269,7 +1269,7 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd, onPick 
             const [bg, fg] = theme.cards[Math.min(memberIndex(data.members, e.member_id), theme.cards.length - 1)];
             return (
               <div key={e.id} role="button" onClick={() => onPick?.(e)} className="min-w-0 shrink truncate rounded-md px-2 py-0.5 text-[13px] font-semibold" style={{ background: bg, borderLeft: `4px solid ${fg}`, color: theme.night ? fg : theme.ink }}>
-                {e.title}{isSample(e.id) && <SampleTag />}
+                {e.title}
                 {!e.all_day && (
                   <span className="ml-1.5 font-normal" style={{ color: fg }}>
                     {e.startDay === day ? `${timeLabel(e.startMin)} to ${timeLabel(e.endMin)}` : e.endDay === day ? `until ${timeLabel(e.endMin)}` : "all day"}
@@ -1319,7 +1319,7 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd, onPick 
                   return (
                     <div key={e.id} role="button" onClick={() => onPick?.(e)} className="absolute overflow-hidden rounded-md px-2 py-1" style={{ left: `calc(${(lane / of) * 100}% + ${lane ? 2 : 0}px)`, width: `calc(${100 / of}% - ${of > 1 ? 2 : 0}px)`, top: pct(s), height: `max(26px, calc(${pct(f)} - ${pct(s)} - 2px))`, background: bg, borderLeft: `4px solid ${fg}` }}>
                       <div className={of > 1 ? "line-clamp-2 text-[12px] font-semibold leading-[1.15]" : "truncate text-[14px] font-semibold"} style={{ color: theme.night ? fg : theme.ink }}>
-                        {e.title}{isSample(e.id) && <SampleTag />}
+                        {e.title}
                         <span className={`ml-2 text-[12px] font-normal ${of > 1 ? "hidden" : ""}`} style={{ color: fg }}>
                           {timeLabel(s)} to {timeLabel(f)}
                         </span>
@@ -1404,7 +1404,7 @@ const MonthView = memo(function MonthView({ data, placed, start, end, month, tod
                   const [bg, fg] = theme.cards[Math.min(memberIndex(data.members, e.member_id), theme.cards.length - 1)];
                   return (
                     <div key={e.id} className={`shrink-0 truncate rounded px-1 text-[11px] leading-[1.35] ${n >= small ? "hidden min-[1100px]:block" : ""}`} style={{ background: bg, borderLeft: `3px solid ${fg}`, color: theme.night ? fg : theme.ink }}>
-                      {e.title}{e.all_day ? "" : ` ${timeLabel(e.startMin)}`}{isSample(e.id) && <SampleTag />}
+                      {e.title}{e.all_day ? "" : ` ${timeLabel(e.startMin)}`}
                     </div>
                   );
                 })}
@@ -1523,7 +1523,7 @@ function Upcoming({ data, tz, now, theme, rows, holidays }: { data: DisplayData 
             return (
               <div key={e.id} className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2" style={{ borderColor: theme.line }}>
                 <div className="min-w-0">
-                  <div className="line-clamp-2 text-[15px] font-medium leading-snug min-[1100px]:text-[16px]">{e.title}{isSample(e.id) && <SampleTag />}</div>
+                  <div className="line-clamp-2 text-[15px] font-medium leading-snug min-[1100px]:text-[16px]">{e.title}</div>
                   <div className="text-[13px]" style={{ color: theme.muted }}>{e.when}</div>
                 </div>
                 {e.holiday ? <HolidayTag name="Holiday" night={theme.night} small /> : <span className="shrink-0 rounded-full px-2 py-0.5 text-[12px] font-semibold" style={{ background: bg, color: fg }}>{who?.name}</span>}
@@ -1563,7 +1563,7 @@ function ChoresColumn({ data, routines, ticks, onTick, theme }: {
         </span>
         <span className="min-w-0 flex-1">
           <span className={`line-clamp-2 text-[15px] font-medium leading-snug ${done ? "line-through opacity-55" : ""}`}>
-            {r.text}{isSample(r.id) && <SampleTag />} <span title="repeats" style={{ color: theme.muted }} className="text-[13px]">↻</span>
+            {r.text} <span title="repeats" style={{ color: theme.muted }} className="text-[13px]">↻</span>
           </span>
           <span className="block text-[12px] leading-snug" style={{ color: theme.muted }}>
             <span className="font-semibold" style={{ color: theme.night ? fg : who?.color ?? fg }}>{who?.name}</span>
@@ -1637,7 +1637,7 @@ function DueSoon({ data, items, ticks, today, onTick, theme }: {
           {done ? "✓" : ""}
         </span>
         <span className="min-w-0 flex-1">
-          <span className={`line-clamp-2 text-[15px] font-medium leading-snug ${done ? "line-through opacity-55" : ""}`}>{c.text}{isSample(c.id) && <SampleTag />}</span>
+          <span className={`line-clamp-2 text-[15px] font-medium leading-snug ${done ? "line-through opacity-55" : ""}`}>{c.text}</span>
           <span className="block text-[12px] leading-snug" style={{ color: theme.muted }}>
             {who?.is_group ? (
               <span className="mr-1 inline-block whitespace-nowrap rounded-full border px-1.5 font-semibold" style={{ borderColor: theme.night ? fg : who.color ?? fg, color: theme.night ? fg : who.color ?? fg }}>{who.name}</span>
