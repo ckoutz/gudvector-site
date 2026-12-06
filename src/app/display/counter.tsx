@@ -15,7 +15,7 @@ import { AddEvent, type Ask, type Edited } from "./add-event";
 import type { ScreenValues } from "@/lib/screen";
 import { isSample } from "./sample-tag";
 import { EventCard } from "./event-card";
-import { Board, liveChores, type Ticks } from "./board";
+import { Board, liveChores, type StickyEdit, type Ticks } from "./board";
 import { displayHref, dom, dow, FALLBACK_TZ, local, markScriptRuns, range, shift, SIDE_DAYS, sideRange, type InitialDisplay, type View } from "./shared";
 import { restore, useOwnScreen, usePairFromLink } from "./link-screen";
 import { shade, statusFill, tagOf, tagsOf } from "./status";
@@ -682,6 +682,33 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     return true;
   };
 
+  // The sticky's edit mode: delete (after a Yes), rewrite and add lines.
+  const editTodos = async (memberId: string, edit: StickyEdit): Promise<boolean> => {
+    touch();
+    let ok = true;
+    const send = async (id: string, init: RequestInit, query = "") => {
+      if (sample || isSample(id)) return true;
+      try {
+        const res = await fetch(`/display/chores/${encodeURIComponent(id)}${query}`, { ...init, cache: "no-store" });
+        return res.ok || (init.method === "DELETE" && res.status === 404);
+      } catch {
+        return false;
+      }
+    };
+    for (const id of edit.removed) {
+      if (await send(id, { method: "DELETE" }, "?edited=true")) setLocal((d) => ({ ...d, chores: (d.chores ?? []).filter((c) => c.id !== id) }));
+      else ok = false;
+    }
+    for (const [id, text] of edit.renamed) {
+      if (await send(id, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) }))
+        setLocal((d) => ({ ...d, chores: (d.chores ?? []).map((c) => (c.id === id ? { ...c, text } : c)) }));
+      else ok = false;
+    }
+    for (const text of edit.added) if (!(await addTodo(memberId, text))) ok = false;
+    if (!ok) setSaveFailed(++seq.current);
+    return ok;
+  };
+
   // Pin, unpin, take down or bring back a picture card; null means it worked.
   const cardAction = async (id: string, action: CardAction): Promise<string | null> => {
     setTouchedAt(Date.now());
@@ -828,6 +855,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     onTick={tick}
     onAdd={addTodo}
     onDelete={deleteTodo}
+    onEdit={editTodos}
     saveFailed={saveFailed > 0 || addNote}
     today={today}
     tz={tz}
