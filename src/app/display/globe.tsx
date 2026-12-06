@@ -133,15 +133,40 @@ export function Globe({ route, live, size = 300 }: { route: FlightRoute; live: L
       const vis = sl * Math.sin(la) + cl * Math.cos(la) * cd >= 0;
       return [size / 2 + R * Math.cos(la) * Math.sin(lo - lon0), size / 2 - R * (cl * Math.sin(la) - sl * Math.cos(la) * cd), vis];
     };
-    // Land on the far side is pushed out to the globe's edge, so a coast that
-    // crosses the horizon is filled along the rim instead of cut by a chord.
-    const rim = (pt: LL): [number, number, boolean] => {
-      const [x, y, vis] = proj(pt);
-      if (vis) return [x, y, vis];
-      const dx = x - size / 2;
-      const dy = y - size / 2;
-      const k = R / Math.max(1e-9, Math.hypot(dx, dy));
-      return [size / 2 + dx * k, size / 2 + dy * k, vis];
+    // A coast that runs behind the globe is closed along the rim, the short
+    // way round from where it leaves sight to where it comes back.
+    const outline = (g: CanvasRenderingContext2D, ring: ArrayLike<number>): boolean => {
+      const n = ring.length / 2;
+      const pts = Array.from({ length: n }, (_, k) => proj([ring[2 * k], ring[2 * k + 1]]));
+      const start = pts.findIndex((q) => q[2]);
+      if (start < 0) return false;
+      const c = size / 2;
+      let gone: number | null = null;
+      let prev = pts[start];
+      g.beginPath();
+      for (let j = 0; j <= n; j++) {
+        const q = pts[(start + j) % n];
+        if (q[2]) {
+          if (j === 0) g.moveTo(q[0], q[1]);
+          else {
+            if (gone !== null) {
+              const back = Math.atan2(q[1] - c, q[0] - c);
+              let turn = back - gone;
+              while (turn > Math.PI) turn -= 2 * Math.PI;
+              while (turn <= -Math.PI) turn += 2 * Math.PI;
+              g.arc(c, c, R, gone, back, turn < 0);
+              gone = null;
+            }
+            g.lineTo(q[0], q[1]);
+          }
+          prev = q;
+        } else if (gone === null) {
+          gone = Math.atan2(prev[1] - c, prev[0] - c);
+          g.lineTo(c + R * Math.cos(gone), c + R * Math.sin(gone));
+        }
+      }
+      g.closePath();
+      return true;
     };
     // The globe holds still, so ocean and land are drawn once and reused every frame.
     const bg = document.createElement("canvas");
@@ -161,16 +186,7 @@ export function Globe({ route, live, size = 300 }: { route: FlightRoute; live: L
       g.strokeStyle = "#5c8a6c";
       g.lineWidth = 0.7;
       for (const ring of land()) {
-        g.beginPath();
-        let any = false;
-        for (let i = 0; i < ring.length; i += 2) {
-          const [x, y, vis] = rim([ring[i], ring[i + 1]]);
-          any ||= vis;
-          if (i) g.lineTo(x, y);
-          else g.moveTo(x, y);
-        }
-        g.closePath();
-        if (any) {
+        if (outline(g, ring)) {
           g.fill();
           g.stroke();
         }
