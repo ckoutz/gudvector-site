@@ -1279,7 +1279,7 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd, onPick 
                 {strip.map((e) => {
                   const r = ringIndex(data, e);
                   return (
-                    <div key={e.id} role="button" onClick={() => onPick?.(e)} className="truncate rounded-md px-2 py-0.5 text-[13px] font-medium" style={r >= 0 ? { border: `2.5px solid ${theme.rings[r]}`, color: theme.rings[r] } : { background: theme.night ? "#2a2924" : "#ebe6da" }}>
+                    <div key={e.id} role="button" onClick={() => onPick?.(e)} className="truncate rounded-md px-2 py-0.5 text-[13px] font-medium" style={r >= 0 ? { border: `2.5px solid ${theme.rings[r]}`, color: theme.rings[r] } : { background: tint(e.title, theme.night, theme.night ? "#2a2924" : "#ebe6da") }}>
                       {r >= 0 ? ringLabel(data, e) : e.title}
                     </div>
                   );
