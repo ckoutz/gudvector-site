@@ -430,6 +430,45 @@ export async function deleteEvent(key: string, event: { member_id: string; ref: 
   }
 }
 
+export type StatusCleared = { status: number; undo?: string; title?: string; error?: string };
+
+// Takes a status (an all-day event) off a Family or allowed calendar in Google:
+// the whole range, or one day (GVAS shortens or splits it).
+export async function clearStatus(key: string, body: { member_id: string; ref: string; day: string | null }): Promise<StatusCleared> {
+  if (!gvasEnv.apiUrl) return { status: 503 };
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/events/clear-status`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      cache: "no-store",
+      signal: AbortSignal.timeout(20_000),
+    });
+    const json = (await res.json().catch(() => ({}))) as { undo?: unknown; title?: unknown; detail?: unknown };
+    if (res.ok && typeof json.undo === "string") return { status: 200, undo: json.undo, title: typeof json.title === "string" ? json.title : "" };
+    if (res.status === 422 && typeof json.detail === "string") return { status: 422, error: json.detail };
+    return { status: [401, 403, 404, 429].includes(res.status) ? res.status : 503 };
+  } catch {
+    return { status: 503 };
+  }
+}
+
+export async function undoClearStatus(key: string, token: string): Promise<number> {
+  if (!gvasEnv.apiUrl) return 503;
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/events/clear-status/${encodeURIComponent(token)}/undo`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (res.ok) return 204;
+    return [401, 404, 422].includes(res.status) ? res.status : 503;
+  } catch {
+    return 503;
+  }
+}
+
 export async function undoEvent(key: string, id: string): Promise<number> {
   if (!gvasEnv.apiUrl) return 503;
   try {

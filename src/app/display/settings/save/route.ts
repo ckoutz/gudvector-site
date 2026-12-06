@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { gvasEnv } from "@/lib/gvas";
 import { DISPLAY_COOKIE, saveBoardLayout } from "@/lib/household";
 import { SAMPLES_COOKIE, samplesState } from "@/lib/samples";
-import { addTag, editTag, fetchSettings, saveValues, setColor, type ScreenValues, type TagInput } from "@/lib/screen";
+import { addTag, deleteTag, editTag, fetchSettings, saveValues, setColor, type ScreenValues, type TagInput } from "@/lib/screen";
 
 const NO_STORE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
 const one = <T extends string>(v: FormDataEntryValue | null, allowed: readonly T[], fallback: T): T =>
@@ -10,7 +10,7 @@ const one = <T extends string>(v: FormDataEntryValue | null, allowed: readonly T
 const text = (v: FormDataEntryValue | null) => (typeof v === "string" ? v.slice(0, 60) : "");
 
 // Saves one Settings form (plain POST, so it works without scripts) and goes
-// back to Settings. `do` says which form: values, color, tag, new_tag, board_reset.
+// back to Settings. `do` says which form: values, color, tag, new_tag, delete_tag, board_reset.
 export async function POST(request: Request) {
   const origin = request.headers.get("origin");
   const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
@@ -73,6 +73,11 @@ export async function POST(request: Request) {
   if (action === "board_reset") {
     // Only clears saved spots; cards and stickies themselves are untouched.
     return back((await saveBoardLayout(key, {})) ? "Pinboard put back. Nothing was taken down." : "That didn't save.");
+  }
+  if (action === "delete_tag") {
+    // Only the rule goes; Google events stay, their days just lose this ring.
+    const result = await deleteTag(key, text(form.get("id")));
+    return back(result.ok ? "Status tag deleted. No calendar events were changed." : result.error);
   }
   if (action === "tag" || action === "new_tag") {
     const member = text(form.get("member_id"));

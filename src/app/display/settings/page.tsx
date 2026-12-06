@@ -145,7 +145,8 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
               <p className="mb-3 text-[15px] text-[#6b665c]">An all-day event whose title starts with the event title rings that person&apos;s day and fills it with the colour. Family-calendar tags go on everyone&apos;s day. For example &quot;Vacation: Tahoe&quot; or &quot;Working&quot;.</p>
               <div className="flex flex-col gap-3">
                 {[...s.tags.map((t) => ({ t, add: false })), { t: { id: "", name: "", trigger: "", member_id: null, color: "#2f7d4f", enabled: true, away: false }, add: true }].map(({ t, add }) => (
-                  <form key={t.id || "new"} method="post" action="/display/settings/save" data-setting className="flex flex-wrap items-center gap-2 rounded-xl border border-[#ece6d8] p-3" style={{ background: add ? "#faf8f2" : `${t.color}14` }}>
+                  <div key={t.id || "new"} className="flex flex-col gap-1">
+                  <form method="post" action="/display/settings/save" data-setting className="flex flex-wrap items-center gap-2 rounded-xl border border-[#ece6d8] p-3" style={{ background: add ? "#faf8f2" : `${t.color}14` }}>
                     <input type="hidden" name="do" value={add ? "new_tag" : "tag"} />
                     {!add && <input type="hidden" name="id" value={t.id} />}
                     <span className="h-6 w-6 rounded-md" style={{ border: `3px solid ${t.color}`, background: `${t.color}2e` }} aria-hidden />
@@ -161,6 +162,18 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
                     <button className={button}>{add ? "Add" : "Save"}</button>
                     {!add && <span className="sr-only">{whose(t.member_id)}</span>}
                   </form>
+                  {!add && (
+                    <details className="ml-3 text-[15px]">
+                      <summary className="inline-flex min-h-11 cursor-pointer items-center text-[#8a3b12]">Delete this tag…</summary>
+                      <form method="post" action="/display/settings/save" data-leave className="flex flex-wrap items-center gap-3 pb-2">
+                        <input type="hidden" name="do" value="delete_tag" />
+                        <input type="hidden" name="id" value={t.id} />
+                        <span>Delete &quot;{t.name}&quot;? Days with a &quot;{t.trigger}&quot; event just lose this ring; no calendar events change.</span>
+                        <button className="rounded-full px-5 py-2.5 text-[16px] font-semibold text-white" style={{ background: "#a3361f" }}>Yes, delete it</button>
+                      </form>
+                    </details>
+                  )}
+                </div>
                 ))}
               </div>
             </section>

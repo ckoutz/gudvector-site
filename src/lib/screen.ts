@@ -69,4 +69,5 @@ export const fetchSettings = (key: string) => call(key, "", "GET");
 export const saveValues = (key: string, values: ScreenValues) => call(key, "", "PUT", values);
 export const addTag = (key: string, tag: TagInput) => call(key, "/tags", "POST", tag);
 export const editTag = (key: string, id: string, tag: TagInput) => call(key, `/tags/${encodeURIComponent(id)}`, "PUT", tag);
+export const deleteTag = (key: string, id: string) => call(key, `/tags/${encodeURIComponent(id)}`, "DELETE");
 export const setColor = (key: string, memberId: string, color: string) => call(key, `/colors/${encodeURIComponent(memberId)}`, "PUT", { color });
