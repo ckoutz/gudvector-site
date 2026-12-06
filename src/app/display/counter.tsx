@@ -7,6 +7,8 @@ import { CloseX } from "./close-x";
 import { OmaVoice } from "./voice";
 import { FlightButton, FlightPanel, useFlight } from "./flight";
 import { useFlightSound } from "./flight-sound";
+import { HolidayTag, useShowHolidays } from "./holidays";
+import { holidayOn, holidaysBetween } from "@/lib/holidays";
 import { MonthPicker } from "./month-picker";
 import { type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayEvent, type DisplayMember, type DisplayRoutine, type DisplayWeather, type WeatherIcon } from "@/lib/household";
 import { AddEvent, type Ask, type Edited } from "./add-event";
@@ -558,6 +560,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   const flightSign = (upcoming ?? data)?.flight?.callsign ?? null;
   const flight = useFlight(flightSign, flightOpen);
   useFlightSound(flight.live);
+  const showHolidays = useShowHolidays();
   const planeShown = camWorking || !!flightSign;
   const weather = useMemo(() => inUnits(data?.weather ?? upcoming?.weather ?? null, celsius), [data, upcoming, celsius]);
   // Stable across clock ticks, so Week and Month don't redraw every 15 seconds.
@@ -896,6 +899,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
               <h1 className="text-[28px] font-bold leading-tight min-[1100px]:text-[34px]" style={SERIF}>
                 {DOW[heading.getUTCDay()] === "Sun" ? "Sunday" : heading.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" })}, {MONTHS[heading.getUTCMonth()]} {heading.getUTCDate()}
               </h1>
+              {showHolidays && holidayOn(today) && <HolidayTag name={holidayOn(today)!} night={theme.night} />}
             </div>
             <div className="flex items-center gap-2">
             {planeShown && !preview && <FlightButton theme={theme} airborne={!!flight.live?.found && flight.live.airborne} onOpen={() => setFlightOpen(true)} />}
@@ -1038,6 +1042,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                     <h2 className="text-[22px] font-bold min-[1100px]:text-[26px]" style={SERIF}>
                       {new Date(`${shown}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: shown.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric", timeZone: "UTC" })}
                     </h2>
+                    {showHolidays && shown !== today && holidayOn(shown) && <HolidayTag name={holidayOn(shown)!} night={theme.night} />}
                     {shown !== today && <TodayPill theme={theme} onClick={() => (touch(), setAnchor(null), setCameFrom(null))} />}
                   </div>
                 )}
@@ -1068,9 +1073,9 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                   </div>
                 </div>
                 {view === "week" ? (
-                  <WeekView data={shownData ?? data} placed={placed} start={start} today={today} theme={theme} weather={weather} who={who} onOpen={onOpen} />
+                  <WeekView data={shownData ?? data} placed={placed} start={start} today={today} theme={theme} weather={weather} who={who} onOpen={onOpen} holidays={showHolidays} />
                 ) : (
-                  <MonthView data={shownData ?? data} placed={placed} start={start} end={end} month={shown.slice(0, 7)} today={today} theme={theme} who={who} onOpen={onOpen} mon={mon} />
+                  <MonthView data={shownData ?? data} placed={placed} start={start} end={end} month={shown.slice(0, 7)} today={today} theme={theme} who={who} onOpen={onOpen} mon={mon} holidays={showHolidays} />
                 )}
               </>
             )}
@@ -1078,7 +1083,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
         </main>
 
         <aside className={`${fullBoard ? "hidden" : "flex"} min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain`}>
-          {boxes.coming && <Upcoming data={upcoming} tz={tz} now={now} theme={theme} rows={routines.length ? 2 : dueSoon.length ? 4 : 6} />}
+          {boxes.coming && <Upcoming data={upcoming} tz={tz} now={now} theme={theme} holidays={showHolidays} rows={routines.length ? 2 : dueSoon.length ? 4 : 6} />}
           {boxes.chores && routines.length > 0 && (
             <ChoresColumn
               data={(upcoming ?? data)!}
@@ -1334,7 +1339,7 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd, onPick 
 
 type OnOpen = (day: string, e: MouseEvent) => void;
 
-const WeekView = memo(function WeekView({ data, placed, start, today, theme, weather, who, onOpen }: { data: DisplayData; placed: Placed[]; start: string; today: string; theme: Theme; weather: DisplayWeather | null; who: string | null; onOpen: OnOpen }) {
+const WeekView = memo(function WeekView({ data, placed, start, today, theme, weather, who, onOpen, holidays }: { data: DisplayData; placed: Placed[]; start: string; today: string; theme: Theme; weather: DisplayWeather | null; who: string | null; onOpen: OnOpen; holidays: boolean }) {
   const days = Array.from({ length: 7 }, (_, i) => shift(start, i));
   return (
     <div className="grid min-h-0 flex-1 grid-cols-7 gap-2">
@@ -1351,6 +1356,7 @@ const WeekView = memo(function WeekView({ data, placed, start, today, theme, wea
                 <div className="text-[26px] font-bold leading-none" style={SERIF}>{dom(day)}</div>
                 <DayWeather weather={weather} day={day} theme={theme} />
               </div>
+              {holidays && holidayOn(day) && <div><HolidayTag name={holidayOn(day)!} night={theme.night} small wrap /></div>}
               {labels.map((l) => (
                 <div key={l.id} className="text-[12px] font-semibold leading-tight" style={{ color: theme.rings[l.i] }}>{l.text}</div>
               ))}
@@ -1365,7 +1371,7 @@ const WeekView = memo(function WeekView({ data, placed, start, today, theme, wea
   );
 });
 
-const MonthView = memo(function MonthView({ data, placed, start, end, month, today, theme, who, onOpen, mon }: { data: DisplayData; placed: Placed[]; start: string; end: string; month: string; today: string; theme: Theme; who: string | null; onOpen: OnOpen; mon: boolean }) {
+const MonthView = memo(function MonthView({ data, placed, start, end, month, today, theme, who, onOpen, mon, holidays }: { data: DisplayData; placed: Placed[]; start: string; end: string; month: string; today: string; theme: Theme; who: string | null; onOpen: OnOpen; mon: boolean; holidays: boolean }) {
   const days: string[] = [];
   for (let d = start; d < end; d = shift(d, 1)) days.push(d);
   return (
@@ -1379,8 +1385,9 @@ const MonthView = memo(function MonthView({ data, placed, start, end, month, tod
           const items = placed.filter((e) => onDay(e, day) && ringIndex(data, e) < 0).sort((a, b) => Number(b.all_day) - Number(a.all_day) || a.startMin - b.startMin);
           const inMonth = day.startsWith(month);
           // Snippets that fit under the ring labels: two at 1024 wide, three on larger iPads.
-          const small = Math.max(0, 2 - labels.length);
-          const large = Math.max(0, 3 - labels.length);
+          const holiday = holidays ? holidayOn(day) : null;
+          const small = Math.max(0, 2 - labels.length - (holiday ? 1 : 0));
+          const large = Math.max(0, 3 - labels.length - (holiday ? 1 : 0));
           return (
             <Rings key={day} colors={order.map((i) => theme.rings[i])} theme={theme} radius={10} style={{ background: filled(day === today ? theme.today : inMonth ? theme.panel : "transparent", order, theme), overflow: "hidden", opacity: inMonth ? 1 : 0.55 }}>
               <a href={displayHref("day", who)} onClick={(e) => onOpen(day, e)} aria-label={`Open ${MONTHS[Number(day.slice(5, 7)) - 1]} ${dom(day)}`} className="flex h-full flex-col gap-0.5 p-1.5">
@@ -1389,6 +1396,7 @@ const MonthView = memo(function MonthView({ data, placed, start, end, month, tod
                   {/* The count sits on the date row so it can never be pushed out of the cell. */}
                   {items.length > small && <span className={`text-[11px] ${items.length <= large ? "min-[1100px]:hidden" : ""}`} style={{ color: theme.muted }}><span className="min-[1100px]:hidden">+{items.length - small} more</span>{items.length > large && <span className="hidden min-[1100px]:inline">+{items.length - large} more</span>}</span>}
                 </div>
+                {holiday && <div className="shrink-0 leading-none"><HolidayTag name={holiday} night={theme.night} small /></div>}
                 {labels.map((l) => (
                   <div key={l.id} className="line-clamp-2 shrink-0 text-[11px] font-semibold leading-tight" style={{ color: theme.rings[l.i] }}>{l.text}</div>
                 ))}
@@ -1481,7 +1489,7 @@ function spanLabel(s: Stretch) {
   return last <= s.startDay ? dateLabel(s.startDay) : `${dateLabel(s.startDay)} to ${dateLabel(last)}`;
 }
 
-type UpcomingItem = { id: string; member_id: string; title: string; when: string; key: string };
+type UpcomingItem = { id: string; member_id: string; title: string; when: string; key: string; holiday?: boolean };
 
 function upcomingItems(data: DisplayData, tz: string, now: Date): UpcomingItem[] {
   const today = local(now, tz).day;
@@ -1497,8 +1505,12 @@ function upcomingItems(data: DisplayData, tz: string, now: Date): UpcomingItem[]
   return [...runs, ...plain].filter((i) => i.key.slice(0, 10) < horizon).sort((a, b) => a.key.localeCompare(b.key));
 }
 
-function Upcoming({ data, tz, now, theme, rows }: { data: DisplayData | null; tz: string; now: Date; theme: Theme; rows: number }) {
-  const items = data ? upcomingItems(data, tz, now).slice(0, rows) : [];
+function Upcoming({ data, tz, now, theme, rows, holidays }: { data: DisplayData | null; tz: string; now: Date; theme: Theme; rows: number; holidays: boolean }) {
+  const today = local(now, tz).day;
+  const days: UpcomingItem[] = holidays
+    ? holidaysBetween(today, shift(today, SIDE_DAYS)).map((h) => ({ id: `holiday-${h.day}`, member_id: "", title: h.name, when: dayLabel(h.day, today), key: `${h.day}0000`, holiday: true }))
+    : [];
+  const items = data ? [...days, ...upcomingItems(data, tz, now)].sort((a, b) => a.key.localeCompare(b.key)).slice(0, rows) : [];
   return (
     <div className="rounded-2xl border p-4" style={{ background: theme.panel, borderColor: theme.line }}>
       <h2 className="text-[20px] font-bold min-[1100px]:text-[22px]" style={SERIF}>Coming up</h2>
@@ -1514,7 +1526,7 @@ function Upcoming({ data, tz, now, theme, rows }: { data: DisplayData | null; tz
                   <div className="line-clamp-2 text-[15px] font-medium leading-snug min-[1100px]:text-[16px]">{e.title}{isSample(e.id) && <SampleTag />}</div>
                   <div className="text-[13px]" style={{ color: theme.muted }}>{e.when}</div>
                 </div>
-                <span className="shrink-0 rounded-full px-2 py-0.5 text-[12px] font-semibold" style={{ background: bg, color: fg }}>{who?.name}</span>
+                {e.holiday ? <HolidayTag name="Holiday" night={theme.night} small /> : <span className="shrink-0 rounded-full px-2 py-0.5 text-[12px] font-semibold" style={{ background: bg, color: fg }}>{who?.name}</span>}
               </div>
             );
           })}
