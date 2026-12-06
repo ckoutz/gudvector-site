@@ -27,14 +27,13 @@ export async function POST(request: Request) {
   }
   const store = await cookies();
   if (form.get("do") === "samples") {
-    // Only this screen's cookie changes; GVAS and Google never hold samples.
-    // Once cleared they can't be loaded again on this screen.
+    // Only this screen's cookie changes; GVAS and Google never hold the demo.
     const was = samplesState(store.get(SAMPLES_COOKIE)?.value);
     const want = form.get("samples");
-    const next = want === "load" && was === "off" ? "on" : want === "clear" && was === "on" ? "cleared" : null;
+    const next = want === "load" && was !== "on" ? "on" : want === "clear" && was === "on" ? "off" : null;
     if (!next) return back(null);
     store.set(SAMPLES_COOKIE, next, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/display", maxAge: 400 * 24 * 3600 });
-    return back(next === "on" ? "Samples loaded." : "Samples cleared. Your real items are untouched.");
+    return back(next === "on" ? "Demo calendar on." : "Demo events removed. Your real events are untouched.");
   }
   if (gvasEnv.mock) return back("Saved (sample screen).");
   const key = store.get(DISPLAY_COOKIE)?.value;

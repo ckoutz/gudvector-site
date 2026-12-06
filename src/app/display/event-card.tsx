@@ -5,7 +5,6 @@ import { useEffect, useState, type CSSProperties } from "react";
 import QRCode from "qrcode";
 import type { DisplayData, DisplayEvent } from "@/lib/household";
 import type { Theme } from "./counter";
-import { isSample, SampleTag } from "./sample-tag";
 
 export const appleMaps = (address: string) => `https://maps.apple.com/?q=${encodeURIComponent(address)}`;
 
@@ -61,7 +60,7 @@ export function EventCard({ data, e, when, theme, onClose, onEdit, onDeleted }: 
           <>
             <div className="flex items-start gap-4">
               <div className="min-w-0 flex-1">
-                <h2 className="text-[24px] font-semibold leading-tight">{e.title}{isSample(e.id) && <SampleTag />}</h2>
+                <h2 className="text-[24px] font-semibold leading-tight">{e.title}</h2>
                 <p className="mt-1 text-[17px]">{when}</p>
                 <p className="text-[15px]" style={{ color: theme.muted }}>{calendar}</p>
                 {address && (

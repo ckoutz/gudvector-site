@@ -172,24 +172,22 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
               <button className={`${button} mt-4`}>Put everything back</button>
             </form>
 
-            {samples !== "cleared" ? (
-              <form method="post" action="/display/settings/save" data-leave className={box}>
-                <input type="hidden" name="do" value="samples" />
-                <input type="hidden" name="samples" value={samples === "off" ? "load" : "clear"} />
-                <h2 className={h2}>Samples</h2>
-                {samples === "off" ? (
-                  <>
-                    <p className="text-[16px] text-[#6b665c]">Adds made-up events, chores, notes and an invitation, each marked Sample, so every feature shows. They are only on this screen: nothing goes to Google, phones or Oma.</p>
-                    <button className={`${button} mt-4`}>Load samples</button>
-                  </>
-                ) : (
-                  <>
-                    <p className="text-[16px] text-[#6b665c]">Samples are showing on this screen. Clear samples takes off only the made-up items; real events, to-dos, pictures and chores stay. This button then goes away for good.</p>
-                    <button className={`${button} mt-4`}>Clear samples</button>
-                  </>
-                )}
-              </form>
-            ) : null}
+            <form method="post" action="/display/settings/save" data-leave className={box}>
+              <input type="hidden" name="do" value="samples" />
+              <input type="hidden" name="samples" value={samples === "on" ? "clear" : "load"} />
+              <h2 className={h2}>Demo calendar: {samples === "on" ? "On" : "Off"}</h2>
+              {samples === "on" ? (
+                <>
+                  <p className="text-[16px] text-[#6b665c]">A made-up busy household is showing on Day, Week, Month and Coming up, next to your real events. It&apos;s on this screen only: nothing goes to Google, phones, reminders or the Pinboard. Removing it takes off only the demo events; everything real stays.</p>
+                  <button className={`${button} mt-4`}>Remove demo events</button>
+                </>
+              ) : (
+                <>
+                  <p className="text-[16px] text-[#6b665c]">Shows a made-up busy household (flights, work, walks, dinners and to-dos) next to your real events, to see what the calendar can look like. On this screen only: nothing goes to Google, phones, reminders or the Pinboard.</p>
+                  <button className={`${button} mt-4`}>Turn on the demo calendar</button>
+                </>
+              )}
+            </form>
 
             <section className={box}>
               <h2 className={h2}>Oma voice</h2>
