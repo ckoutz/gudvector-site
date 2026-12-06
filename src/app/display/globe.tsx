@@ -21,11 +21,24 @@ const HALF: [number, number][] = [
   [0, -13.5], [1.4, -11.5], [1.8, -7], [1.9, -2.5], [11.5, 3.2], [11.5, 4.6], [2, 2.6],
   [2, 5.2], [4.4, 5.4], [4.6, 9.2], [2, 9.4], [1.3, 11], [5.4, 12.6], [5.4, 13.6], [0, 13.2],
 ];
-// Plane colours, easy to change: white body, dark navy tail and engines.
+// Plane colours, easy to change: all white, light gray wing and tail edges,
+// thin red, gray and black stripes along the middle, and a dark outline so it
+// shows on land and ocean alike.
 const JET_BODY = "#ffffff";
-const JET_ACCENT = "#14254a";
-const TAIL: [number, number][] = [[-5.4, 12.6], [-1.3, 11], [0, 10], [1.3, 11], [5.4, 12.6], [5.4, 13.6], [-5.4, 13.6]];
-const ENGINE: [number, number][] = [[2, 5.2], [4.4, 5.4], [4.6, 9.2], [2, 9.4]];
+const JET_EDGE = "#c4c9cf";
+const JET_RED = "#d0202e";
+const JET_GRAY = "#a3a9b0";
+const JET_BLACK = "#16181b";
+const JET_OUTLINE = "#1a1d22";
+const WING_EDGE: [number, number][] = [[2, 1.5], [11.5, 3.9], [11.5, 4.6], [2, 2.6]];
+const TAIL_EDGE: [number, number][] = [[-5.4, 13], [5.4, 13], [5.4, 13.6], [-5.4, 13.6]];
+// Three thin parallel stripes nose to tail, the fin seen edge-on included.
+const stripe = (x0: number, x1: number): [number, number][] => [[x0, -10.8], [x1, -10.8], [x1, 13.2], [x0, 13.2]];
+const STRIPES: [string, [number, number][]][] = [
+  [JET_RED, stripe(-1.45, -0.6)],
+  [JET_GRAY, stripe(-0.45, 0.45)],
+  [JET_BLACK, stripe(0.6, 1.45)],
+];
 const JET: [number, number][] = [...HALF, ...HALF.slice(1, -1).reverse().map(([x, y]): [number, number] => [-x, y])];
 
 let rings: Float32Array[] | null = null;
@@ -251,16 +264,24 @@ export function Globe({ route, live, size = 300 }: { route: FlightRoute; live: L
           ctx.closePath();
         };
         ctx.fillStyle = JET_BODY;
-        ctx.strokeStyle = JET_ACCENT;
-        ctx.lineWidth = 1;
+        ctx.strokeStyle = JET_OUTLINE;
+        ctx.lineWidth = 1.2;
+        ctx.shadowColor = "#0008";
+        ctx.shadowBlur = 3;
         shape(JET);
         ctx.fill();
+        ctx.shadowBlur = 0;
         ctx.stroke();
-        ctx.fillStyle = JET_ACCENT;
-        shape(TAIL);
-        ctx.fill();
+        ctx.fillStyle = JET_EDGE;
         for (const side of [1, -1]) {
-          shape(ENGINE.map(([ex, ey]): [number, number] => [ex * side, ey]));
+          shape(WING_EDGE.map(([ex, ey]): [number, number] => [ex * side, ey]));
+          ctx.fill();
+        }
+        shape(TAIL_EDGE);
+        ctx.fill();
+        for (const [colour, pts] of STRIPES) {
+          ctx.fillStyle = colour;
+          shape(pts);
           ctx.fill();
         }
         ctx.restore();

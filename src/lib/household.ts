@@ -124,6 +124,8 @@ export type FlightRoute = {
   origin: FlightAirport | null;
   destination: FlightAirport | null;
   departed_at: string | null;
+  // Before it leaves: takeoff time, else gate departure (older routes: missing).
+  leaves_at?: string | null;
   flightaware_eta: string | null;
   updated_at: string | null;
   // Worked out from the free position when estimated, else FlightAware's.

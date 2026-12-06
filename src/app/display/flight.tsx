@@ -107,23 +107,29 @@ export function FlightPanel({
     setStrayed(true);
     setAsks((n) => n + 1);
   }
+  const [opened] = useState(() => Date.now());
   const time = (iso: string, zone: string) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: zone });
-  // "Pacific", "Eastern", "Japan": the zone's everyday name.
-  const named = (zone: string, iso: string) => {
+  const dayOf = (at: string | number, zone: string) => new Date(at).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: zone });
+  // "Sat Dec 5, " unless it's today at home.
+  const date = (iso: string) => (dayOf(iso, tz) === dayOf(opened, tz) ? "" : `${dayOf(iso, tz)}, `);
+  // "Pacific", "Eastern", "Japan": the zone's everyday name; a long one ("Mexican Pacific Standard") becomes "Los Cabos time".
+  const named = (zone: string, iso: string, city?: string | null) => {
+    let name = zone;
     try {
       const part = new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "longGeneric" }).formatToParts(new Date(iso)).find((p) => p.type === "timeZoneName");
-      return (part?.value ?? zone).replace(/ Time$/, "");
-    } catch {
-      return zone;
-    }
+      name = (part?.value ?? zone).replace(/ Time$/, "");
+    } catch {}
+    if (name.split(" ").length < 3 && !name.includes("/")) return name;
+    return `${city || zone.split("/").pop()?.replace(/_/g, " ")} time`;
   };
-  const clock = (iso: string | null) => (iso ? `${time(iso, tz)} ${named(tz, iso)}` : "");
+  const clock = (iso: string | null) => (iso ? `${date(iso)}${time(iso, tz)} ${named(tz, iso)}` : "");
   // Home time first, then the airport's own when it's in another zone: "9:20 PM Pacific (12:20 AM Eastern)".
   const both = (iso: string, at: FlightAirport | null) => {
     const there = at?.timezone;
     if (!there || named(there, iso) === named(tz, iso)) return clock(iso);
     try {
-      return `${clock(iso)} (${time(iso, there)} ${named(there, iso)})`;
+      const other = dayOf(iso, there) === dayOf(iso, tz) ? "" : `${dayOf(iso, there)}, `;
+      return `${clock(iso)} (${other}${time(iso, there)} ${named(there, iso, at.city)})`;
     } catch {
       return clock(iso); // a zone this iPad doesn't know: home time alone
     }
@@ -188,6 +194,7 @@ export function FlightPanel({
   );
 
   const seen = live?.found ? live : null;
+  const waiting = !!route?.origin && !route.departed_at && !route.landed;
   return (
     <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/40 p-4" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div role="dialog" aria-label="Cam's flight" className="max-h-[92vh] w-[min(560px,94vw)] overflow-y-auto rounded-2xl border p-5 shadow-2xl" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }}>
@@ -211,7 +218,7 @@ export function FlightPanel({
               <>
                 <p className="mb-2 text-[19px] font-bold" style={{ color: seen.airborne ? GLOW : theme.ink }}>
                   {seen.airborne ? "In the air" : "On the ground"}
-                  <span className="ml-2 text-[15px] font-normal" style={{ color: theme.muted }}>{live?.reachable === false ? "estimating · last seen" : "seen"} {ago(seen.seen_at)}</span>
+                  <span className="ml-2 text-[15px] font-normal" style={{ color: theme.muted }}>{live?.reachable === false ? `estimating · last seen ${clock(seen.seen_at)}` : `seen ${ago(seen.seen_at)}`}</span>
                 </p>
                 {seen.airborne && seen.altitude_ft !== null && row("Height", `${seen.altitude_ft.toLocaleString("en-US")} ft`)}
                 {seen.speed_kt !== null && row("Speed", `${seen.speed_kt} kt (${Math.round(seen.speed_kt * 1.15078)} mph)`)}
@@ -241,10 +248,13 @@ export function FlightPanel({
                 )}
               </>
             ) : (
-              <p className="text-[17px]">
-                {live?.reachable === false
-                  ? "The free flight trackers can't be reached right now. Trying again every few minutes."
-                  : "Not seen right now. The free trackers see the plane once its transponder is on and a receiver is in range, usually from taxi to landing."}
+              <p className="text-[19px] font-bold">
+                {waiting ? "Not in the air yet" : route?.departed_at && !route.landed ? "Not seen right now" : "Not in the air right now"}
+                {route?.landed && route.eta ? (
+                  <span className="ml-2 text-[15px] font-normal" style={{ color: theme.muted }}>Landed {both(route.eta, route.destination)}</span>
+                ) : waiting && route?.leaves_at ? (
+                  <span className="ml-2 text-[15px] font-normal" style={{ color: theme.muted }}>Leaves {both(route.leaves_at, route.origin)}</span>
+                ) : null}
               </p>
             )}
             {route?.origin && route.destination && (
@@ -259,6 +269,7 @@ export function FlightPanel({
                     <div className="h-full rounded-full" style={{ width: `${route.percent}%`, background: GLOW }} />
                   </div>
                 )}
+                {seen && !route.departed_at && route.leaves_at && row("Leaves", both(route.leaves_at, route.origin))}
                 {route.departed_at && row("Took off", both(route.departed_at, route.origin))}
                 {route.eta && row(route.landed ? "Landed" : route.estimated ? "Lands (estimated)" : "Lands", both(route.eta, route.destination))}
                 {route.percent !== null && row("Done", `${route.percent}%${route.estimated ? " (estimated)" : ""}`)}
