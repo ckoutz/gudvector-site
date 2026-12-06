@@ -84,13 +84,19 @@ export function FlightPanel({
   const [busy, setBusy] = useState(false);
   // FlightAware's route: asked for once each time the panel opens.
   const [route, setRoute] = useState<FlightRoute | null>(null);
+  // Whose flight the route is for, so a ✕ never hides a leg of the flight before.
+  const [routeFor, setRouteFor] = useState<string | null>(null);
   const [asks, setAsks] = useState(0);
   useEffect(() => {
     if (!callsign) return;
     let live = true;
     fetch("/display/flight/route", { cache: "no-store" })
       .then((r) => (r.ok ? (r.json() as Promise<FlightRoute>) : null))
-      .then((r) => live && setRoute(r))
+      .then((r) => {
+        if (!live) return;
+        setRoute(r);
+        setRouteFor(callsign);
+      })
       .catch(() => {});
     return () => {
       live = false;
@@ -273,31 +279,31 @@ export function FlightPanel({
                 {route.departed_at && row("Took off", both(route.departed_at, route.origin))}
                 {route.eta && row(route.landed ? "Landed" : route.estimated ? "Lands (estimated)" : "Lands", both(route.eta, route.destination))}
                 {route.percent !== null && row("Done", `${route.percent}%${route.estimated ? " (estimated)" : ""}`)}
-                {route.landed && route.next_leg && (
-                  <div className="flex items-center gap-2 border-b py-2 text-[17px]" style={{ borderColor: theme.line }}>
-                    <span className="flex-1">
-                      <span style={{ color: theme.muted }}>This plane next: </span>
-                      <span className="font-bold">
-                        {route.next_leg.origin} to {route.next_leg.destination}, {both(route.next_leg.leaves_at, { timezone: route.next_leg.timezone, city: "" })}
-                      </span>
-                    </span>
-                    <button
-                      type="button"
-                      aria-label="Remove this plane's next flight"
-                      onClick={() => {
-                        const id = route.next_leg?.id;
-                        setRoute({ ...route, next_leg: null });
-                        void fetch("/display/flight/next", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) })
-                          .catch(() => {})
-                          .finally(() => setAsks((n) => n + 1));
-                      }}
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-[15px]"
-                      style={{ borderColor: theme.line, color: theme.muted }}
-                    >
-                      ✕
-                    </button>
-                  </div>
-                )}
+              </div>
+            )}
+            {route?.landed && route.next_leg && routeFor === callsign && (
+              <div className="flex items-center gap-2 border-b py-2 text-[17px]" style={{ borderColor: theme.line }}>
+                <span className="flex-1">
+                  <span style={{ color: theme.muted }}>This plane next: </span>
+                  <span className="font-bold">
+                    {route.next_leg.origin} to {route.next_leg.destination}, {both(route.next_leg.leaves_at, { timezone: route.next_leg.timezone, city: "" })}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  aria-label="Remove this plane's next flight"
+                  onClick={() => {
+                    const id = route.next_leg?.id;
+                    setRoute({ ...route, next_leg: null });
+                    void fetch("/display/flight/next", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) })
+                      .catch(() => {})
+                      .finally(() => setAsks((n) => n + 1));
+                  }}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-[15px]"
+                  style={{ borderColor: theme.line, color: theme.muted }}
+                >
+                  ✕
+                </button>
               </div>
             )}
             <p className="mt-3 text-[15px]" style={{ color: theme.muted }}>
