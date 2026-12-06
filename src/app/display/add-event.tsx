@@ -83,11 +83,21 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo, onEdited, onC
   const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open || step === "saving") return;
-    const outside = (e: PointerEvent) => {
-      if (!panel.current?.contains(e.target as Node)) setOpen(false);
+    // Only a tap: a swipe across the calendar keeps the draft.
+    let down: { x: number; y: number } | null = null;
+    const press = (e: PointerEvent) => {
+      down = panel.current?.contains(e.target as Node) ? null : { x: e.clientX, y: e.clientY };
     };
-    document.addEventListener("pointerdown", outside, true);
-    return () => document.removeEventListener("pointerdown", outside, true);
+    const lift = (e: PointerEvent) => {
+      if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 10) setOpen(false);
+      down = null;
+    };
+    document.addEventListener("pointerdown", press, true);
+    document.addEventListener("pointerup", lift, true);
+    return () => {
+      document.removeEventListener("pointerdown", press, true);
+      document.removeEventListener("pointerup", lift, true);
+    };
   }, [open, step]);
   const [seen, setSeen] = useState(0);
   if (ask && ask.n !== seen && step !== "saving") {
