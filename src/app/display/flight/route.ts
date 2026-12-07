@@ -40,7 +40,8 @@ export async function PUT(request: Request) {
   const clean = typeof flight === "string" ? flight.trim() : "";
   if (clean.length < 2 || clean.length > 20) return Response.json({ ok: false, error: "Type a flight number like EJA917." }, { status: 422, headers: NO_STORE });
   if (gvasEnv.mock) {
-    const sign = clean.replace(/[\s-]/g, "").toUpperCase();
+    const typed = clean.replace(/[\s-]/g, "").toUpperCase();
+    const sign = /^\d{1,4}QS$/.test(typed) ? `N${typed}` : /^\d{1,4}$/.test(typed) ? `EJA${typed}` : typed;
     if (!/^(?:[A-Z]{3}\d{1,4}[A-Z]{0,2}|N\d{1,5}[A-Z]{0,2})$/.test(sign)) return Response.json({ ok: false, error: "That doesn't look like a flight number; try one like EJA917." }, { status: 422, headers: NO_STORE });
     mockFlight = sign;
     return Response.json({ callsign: sign, day: new Date().toISOString().slice(0, 10) }, { headers: NO_STORE });
