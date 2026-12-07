@@ -707,7 +707,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
                   <p className="mt-1 text-[14px]" style={{ color: theme.muted }}>
                     {mine.length === 0 ? "Text Oma a cut-out picture (or any picture with the word “sticker”) and it’s kept here." : `${mine.length} of 40 kept. Remove takes it out of Mine only.`}
                   </p>
-                  <div className="mt-3 grid grid-cols-4 gap-2 min-[1100px]:grid-cols-6">
+                  <div className="mt-3 grid max-h-[min(460px,calc(100dvh-220px))] grid-cols-4 gap-2 overflow-y-auto overscroll-contain min-[1100px]:grid-cols-6">
                     {mine.map((s) => (
                       <div key={s.id} className="flex flex-col items-stretch gap-1">
                         <button type="button" aria-label={`Put up the ${s.title.toLowerCase()}`} className="aspect-square rounded-xl border p-2" style={{ borderColor: theme.line }} onClick={() => putUp(MINE + s.id.replace(/-/g, ""))}>
