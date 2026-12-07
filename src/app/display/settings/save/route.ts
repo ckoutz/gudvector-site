@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { gvasEnv } from "@/lib/gvas";
 import { DISPLAY_COOKIE, saveBoardLayout } from "@/lib/household";
 import { SAMPLES_COOKIE, samplesState } from "@/lib/samples";
-import { addTag, deleteTag, editTag, fetchSettings, saveValues, setColor, type ScreenValues, type TagInput } from "@/lib/screen";
+import { addTag, deleteTag, editTag, fetchSettings, saveValues, setAskYes, setColor, type ScreenValues, type TagInput } from "@/lib/screen";
 
 const NO_STORE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
 const one = <T extends string>(v: FormDataEntryValue | null, allowed: readonly T[], fallback: T): T =>
@@ -69,6 +69,11 @@ export async function POST(request: Request) {
   if (action === "color") {
     const result = await setColor(key, text(form.get("member_id")), text(form.get("color")));
     return back(result.ok ? "Colour saved." : result.error);
+  }
+  if (action === "ask_yes") {
+    const on = form.get("ask_yes") === "on";
+    const result = await setAskYes(key, on);
+    return back(result.ok ? (on ? "Oma asks Yes first again." : "Oma does small changes right away, with undo.") : result.error);
   }
   if (action === "board_reset") {
     // Only clears saved spots; cards and stickies themselves are untouched.
