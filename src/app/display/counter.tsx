@@ -1197,6 +1197,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
               theme={theme}
             />
           )}
+          {data?.morning && !preview && <Morning text={data.morning} theme={theme} />}
           {boxes.oma && <MomBot data={upcoming} tz={tz} now={now} theme={theme} compact={routines.length > 0 && dueSoon.length > 0} />}
           {data && !preview && <Groceries server={data.groceries ?? []} theme={theme} onTouch={touch} onSaved={(f) => setLocal((d) => ({ ...d, groceries: f(d.groceries ?? []) }))} />}
         </aside>
@@ -1698,6 +1699,19 @@ function dueItems(chores: DisplayChore[], overrides: Record<string, { done_at: s
 function dueLabel(day: string, today: string) {
   if (day < today) return `Overdue, was due ${dateLabel(day)}`;
   return day === today ? "Due today" : day === shift(today, 1) ? "Due tomorrow" : `Due ${dateLabel(day)}`;
+}
+
+// Oma's 7 AM summary, as she texted it to Cam; the server stops sending it at noon.
+function Morning({ text, theme }: { text: string; theme: Theme }) {
+  const [first, ...rest] = text.split("\n");
+  return (
+    <div className="rounded-2xl border p-4" style={{ background: theme.panel, borderColor: theme.line }}>
+      <h2 className="text-[20px] font-bold min-[1100px]:text-[22px]" style={SERIF}>{first}</h2>
+      <div className="mt-2 flex flex-col gap-1.5 text-[15px] leading-snug">
+        {rest.map((line, i) => <p key={i}>{line}</p>)}
+      </div>
+    </div>
+  );
 }
 
 function DueSoon({ data, items, ticks, today, onTick, theme }: {
