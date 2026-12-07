@@ -41,6 +41,8 @@ export type ScreenSettings = {
   changes: { at: string; by: string; what: string }[];
   // Whether Oma asks Yes before small changes by text (Off: she just does them, with undo).
   ask_yes?: boolean;
+  // Oma's 7 AM text and her own nudges to Cam; On unless turned off.
+  morning_texts?: boolean;
 };
 
 export type SettingsResult = { ok: true; data: ScreenSettings } | { ok: false; status: number; error: string };
@@ -73,4 +75,5 @@ export const addTag = (key: string, tag: TagInput) => call(key, "/tags", "POST",
 export const editTag = (key: string, id: string, tag: TagInput) => call(key, `/tags/${encodeURIComponent(id)}`, "PUT", tag);
 export const deleteTag = (key: string, id: string) => call(key, `/tags/${encodeURIComponent(id)}`, "DELETE");
 export const setAskYes = (key: string, on: boolean) => call(key, "/ask-yes", "PUT", { on });
+export const setMorningTexts = (key: string, on: boolean) => call(key, "/morning-texts", "PUT", { on });
 export const setColor = (key: string, memberId: string, color: string) => call(key, `/colors/${encodeURIComponent(memberId)}`, "PUT", { color });
