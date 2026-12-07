@@ -46,17 +46,20 @@ function mark(y: Yearly, year: number): YearlyMark {
   return { id: y.id, day: dayIn(y, year), label: yearlyLabel(y, year), kind: yearlyKind(y.title) };
 }
 
+// Nothing shows before the year it began.
+const began = (y: Yearly, year: number) => !y.since || year >= y.since;
+
 // The yearly dates on a day ("2027-08-17").
 export function yearlyOn(list: Yearly[], day: string): YearlyMark[] {
   const year = Number(day.slice(0, 4));
-  return list.map((y) => mark(y, year)).filter((m) => m.day === day);
+  return list.filter((y) => began(y, year)).map((y) => mark(y, year)).filter((m) => m.day === day);
 }
 
 // Yearly dates from `start` up to (not including) `end`, in order.
 export function yearlyBetween(list: Yearly[], start: string, end: string): YearlyMark[] {
   const out: YearlyMark[] = [];
   for (let year = Number(start.slice(0, 4)); year <= Number(end.slice(0, 4)); year++)
-    for (const y of list) {
+    for (const y of list.filter((y) => began(y, year))) {
       const m = mark(y, year);
       if (m.day >= start && m.day < end) out.push(m);
     }
