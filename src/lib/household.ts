@@ -113,7 +113,8 @@ export type DisplayData = {
   cards?: DisplayCard[];
   // Stickers texted in (cut-out pictures), kept in the tray's Mine tab, newest first.
   my_stickers?: MySticker[];
-  // Birthdays and anniversaries Oma added (their Google events are left out of `events`).
+  // Birthdays and anniversaries Oma added that have a Google date in this range
+  // (those Google events are left out of `events`).
   yearly?: Yearly[];
   routines?: DisplayRoutine[];
   weather?: DisplayWeather | null;

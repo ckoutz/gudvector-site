@@ -581,8 +581,15 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   useFlightSound(flight.live);
   const showHolidays = useShowHolidays();
   const showYearly = useShowYearly();
-  const yearlyList = data?.yearly ?? upcoming?.yearly;
-  const yearly = useMemo(() => (showYearly ? yearlyList ?? [] : []), [showYearly, yearlyList]);
+  // Each fetch sends the ones with a Google date in its own range; together they cover the views and Coming up.
+  const shownYearly = data?.yearly;
+  const soonYearly = upcoming?.yearly;
+  const yearly = useMemo(() => {
+    if (!showYearly) return [];
+    const byId = new Map<string, Yearly>();
+    for (const y of [...(soonYearly ?? []), ...(shownYearly ?? [])]) byId.set(y.id, y);
+    return [...byId.values()];
+  }, [showYearly, shownYearly, soonYearly]);
   const planeShown = camWorking || !!flightSign;
   const weather = useMemo(() => inUnits(data?.weather ?? upcoming?.weather ?? null, celsius), [data, upcoming, celsius]);
   // Stable across clock ticks, so Week and Month don't redraw every 15 seconds.
