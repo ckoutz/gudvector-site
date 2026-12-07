@@ -63,7 +63,9 @@ export function DinnerSettings({ box, h2, members }: { box: string; h2: string; 
                 <label>Diet rules<input className={input} value={p.diet} maxLength={500} placeholder="e.g. no pork, vegetarian on Fridays" onChange={(e) => edit(m.id, { diet: e.target.value })} /></label>
                 <label>Dislikes<input className={input} value={p.dislikes} maxLength={500} placeholder="e.g. mushrooms, olives" onChange={(e) => edit(m.id, { dislikes: e.target.value })} /></label>
                 <label>Favourites<input className={input} value={p.favourites} maxLength={2000} placeholder="e.g. tacos, salmon bowls, chili" onChange={(e) => edit(m.id, { favourites: e.target.value })} /></label>
-                <label>Usual cooking time (minutes)<input className={input} type="number" min={10} max={240} value={p.minutes || ""} onChange={(e) => edit(m.id, { minutes: Number(e.target.value) || 0 })} onBlur={() => edit(m.id, { minutes: Math.max(10, Math.min(240, p.minutes || 45)) })} /></label>
+                <label>Usual cooking time (minutes)<input className={input} type="number" min={10} max={240} value={p.minutes || ""} onChange={(e) => edit(m.id, { minutes: Number(e.target.value) || 0 })} onBlur={() => {
+                  if (!(p.minutes >= 10 && p.minutes <= 240)) edit(m.id, { minutes: Math.max(10, Math.min(240, p.minutes || 45)) });
+                }} /></label>
               </div>
             )}
           </fieldset>
