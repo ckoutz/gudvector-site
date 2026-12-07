@@ -11,6 +11,8 @@ const input = "min-h-11 w-full rounded-lg border border-[#d8d1c2] bg-white px-3 
 export function DinnerSettings({ box, h2, members }: { box: string; h2: string; members: DisplayMember[] }) {
   const [setup, setSetup] = useState<DinnerSetup | null>(null);
   const [state, setState] = useState<"loading" | "off" | "ready" | "saving" | "saved" | "failed">("loading");
+  // Only the people changed here are sent, so newer notes saved elsewhere aren't overwritten.
+  const [touched, setTouched] = useState<string[]>([]);
   useEffect(() => {
     let live = true;
     fetch("/display/dinner/setup", { cache: "no-store" })
@@ -30,14 +32,16 @@ export function DinnerSettings({ box, h2, members }: { box: string; h2: string; 
   const edit = (id: string, change: Partial<DinnerPerson>) => {
     const base = person(id) ?? { member_id: id, diet: "", dislikes: "", favourites: "", minutes: 45 };
     setSetup({ ...setup, people: [...setup.people.filter((p) => p.member_id !== id), { ...base, ...change }] });
+    setTouched((t) => (t.includes(id) ? t : [...t, id]));
     setState("ready");
   };
   const save = async () => {
     setState("saving");
     try {
-      const res = await fetch("/display/dinner/setup", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(setup), cache: "no-store" });
+      const res = await fetch("/display/dinner/setup", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...setup, people: setup.people.filter((p) => touched.includes(p.member_id)) }), cache: "no-store" });
       if (!res.ok) return setState("failed");
       setSetup((await res.json()) as DinnerSetup);
+      setTouched([]);
       setState("saved");
     } catch {
       setState("failed");
@@ -59,7 +63,7 @@ export function DinnerSettings({ box, h2, members }: { box: string; h2: string; 
                 <label>Diet rules<input className={input} value={p.diet} maxLength={500} placeholder="e.g. no pork, vegetarian on Fridays" onChange={(e) => edit(m.id, { diet: e.target.value })} /></label>
                 <label>Dislikes<input className={input} value={p.dislikes} maxLength={500} placeholder="e.g. mushrooms, olives" onChange={(e) => edit(m.id, { dislikes: e.target.value })} /></label>
                 <label>Favourites<input className={input} value={p.favourites} maxLength={2000} placeholder="e.g. tacos, salmon bowls, chili" onChange={(e) => edit(m.id, { favourites: e.target.value })} /></label>
-                <label>Usual cooking time (minutes)<input className={input} type="number" min={10} max={240} value={p.minutes} onChange={(e) => edit(m.id, { minutes: Math.max(10, Math.min(240, Number(e.target.value) || 45)) })} /></label>
+                <label>Usual cooking time (minutes)<input className={input} type="number" min={10} max={240} value={p.minutes || ""} onChange={(e) => edit(m.id, { minutes: Number(e.target.value) || 0 })} onBlur={() => edit(m.id, { minutes: Math.max(10, Math.min(240, p.minutes || 45)) })} /></label>
               </div>
             )}
           </fieldset>
