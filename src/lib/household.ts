@@ -819,7 +819,7 @@ export async function dinnerCall(key: string, method: "GET" | "POST" | "PUT", pa
       cache: "no-store",
       signal: AbortSignal.timeout(20_000),
     });
-    if (!res.ok) return { ok: false, status: [401, 403, 404, 422].includes(res.status) ? res.status : 503 };
+    if (!res.ok) return { ok: false, status: [401, 403, 404, 409, 422].includes(res.status) ? res.status : 503 };
     return { ok: true, data: await res.json() };
   } catch {
     return { ok: false, status: 503 };

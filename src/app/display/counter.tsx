@@ -1712,8 +1712,9 @@ function Dinner({ plan, theme, onTouch, onVoted }: { plan: DisplayDinner; theme:
     setBusy(true);
     setFailed(false);
     try {
-      const res = await fetch("/display/dinner/vote", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ member_id: member, pick }), cache: "no-store" });
-      if (!res.ok) setFailed(true);
+      const res = await fetch("/display/dinner/vote", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ member_id: member, pick, round: plan.round }), cache: "no-store" });
+      // 409: the ideas changed (a text started a fresh round) before the tap; show the new ones.
+      if (!res.ok && res.status !== 409) setFailed(true);
     } catch {
       setFailed(true);
     }
