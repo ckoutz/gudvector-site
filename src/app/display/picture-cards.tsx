@@ -21,8 +21,8 @@ const KIND_LABEL: Record<DisplayCard["kind"], string> = { photo: "Photo", invite
 function Face({ card, big }: { card: DisplayCard; big: boolean }) {
   const polaroid = card.kind === "photo" && !card.paper;
   const tall = card.height > card.width;
-  // Paper cut to its own corners is pinned up as just the paper, no frame.
-  const bare = !!card.paper && card.has_image;
+  // Only photos get a frame; a card, invite or letter is pinned up as itself.
+  const bare = card.has_image && (!!card.paper || card.kind !== "photo");
   return (
     <div
       className="relative flex h-full w-full flex-col"
