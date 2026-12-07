@@ -193,6 +193,18 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
             </form>
 
             <form method="post" action="/display/settings/save" data-leave className={box}>
+              <input type="hidden" name="do" value="morning_texts" />
+              <input type="hidden" name="morning_texts" value={s.morning_texts === false ? "on" : "off"} />
+              <h2 className={h2}>Morning text and nudges: {s.morning_texts === false ? "Off" : "On"}</h2>
+              <p className="text-[16px] text-[#6b665c]">
+                {s.morning_texts === false
+                  ? "Oma doesn't text the morning summary or her nudges. The morning card still shows here, and reminders you set yourself still go out."
+                  : "Oma texts Cam the morning summary at 7 AM, a nudge an hour before appointments, and one at 5 PM for to-dos still open. At most 6 a day, none 9 PM to 7 AM."}
+              </p>
+              <button className={`${button} mt-4`}>{s.morning_texts === false ? "Turn on" : "Turn off"}</button>
+            </form>
+
+            <form method="post" action="/display/settings/save" data-leave className={box}>
               <input type="hidden" name="do" value="board_reset" />
               <h2 className={h2}>Pinboard</h2>
               <p className="text-[16px] text-[#6b665c]">Moves every card and sticky back to its automatic spot and size, on every screen. Nothing is taken down.</p>
