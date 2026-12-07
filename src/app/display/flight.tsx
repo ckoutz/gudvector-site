@@ -178,7 +178,7 @@ export function FlightPanel({
       <input
         value={text}
         onChange={(e) => setText(e.target.value)}
-        placeholder="Flight number, like EJA917"
+        placeholder="Flight or tail, like EJA629 or N629QS"
         autoCapitalize="characters"
         autoCorrect="off"
         spellCheck={false}
@@ -256,6 +256,9 @@ export function FlightPanel({
             ) : (
               <p className="text-[19px] font-bold">
                 {waiting ? "Not in the air yet" : route?.departed_at && !route.landed ? "Not seen right now" : "Not in the air right now"}
+                {!route?.landed && !!live.tried?.length && (
+                  <span className="block text-[15px] font-normal" style={{ color: theme.muted }}>Looked for {live.tried.join(" and ")}</span>
+                )}
                 {route?.landed && route.eta ? (
                   <span className="ml-2 text-[15px] font-normal" style={{ color: theme.muted }}>Landed {both(route.eta, route.destination)}</span>
                 ) : waiting && route?.leaves_at ? (

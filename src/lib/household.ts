@@ -174,6 +174,8 @@ export type LiveFlight = {
   found: boolean;
   // False when no free flight tracker answered (older GVAS: absent).
   reachable?: boolean;
+  // The names the plane was looked for under when it wasn't found (older GVAS: absent).
+  tried?: string[];
   airborne: boolean;
   altitude_ft: number | null;
   speed_kt: number | null;
