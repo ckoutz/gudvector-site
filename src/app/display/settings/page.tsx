@@ -10,7 +10,7 @@ import { tagsOf } from "../status";
 import { DraftGuard } from "./draft";
 import { HearIt } from "../voice";
 import { FlightSoundSettings } from "../flight-sound";
-import { HolidaySettings } from "../holidays";
+import { HolidaySettings, YearlySettings } from "../holidays";
 import { DinnerSettings } from "./dinner";
 import { SAMPLES_COOKIE, samplesState } from "@/lib/samples";
 
@@ -237,6 +237,8 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
             <FlightSoundSettings box={box} h2={h2} />
 
             <HolidaySettings box={box} h2={h2} />
+
+            <YearlySettings box={box} h2={h2} />
 
             <DinnerSettings box={box} h2={h2} members={s.members.filter((m) => !m.is_group)} />
 

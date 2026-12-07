@@ -1,6 +1,7 @@
 // Counter display (household calendar) client. Server-side only: the display
 // key lives in an httpOnly cookie and is sent to GVAS as a Bearer token.
 
+import type { Yearly } from "./yearly";
 import { gvasEnv } from "@/lib/gvas";
 import type { ScreenValues, StatusTag } from "@/lib/screen";
 
@@ -112,6 +113,8 @@ export type DisplayData = {
   cards?: DisplayCard[];
   // Stickers texted in (cut-out pictures), kept in the tray's Mine tab, newest first.
   my_stickers?: MySticker[];
+  // Birthdays and anniversaries Oma added (their Google events are left out of `events`).
+  yearly?: Yearly[];
   routines?: DisplayRoutine[];
   weather?: DisplayWeather | null;
   // Status tags, outer to inner, and this screen's own settings.
