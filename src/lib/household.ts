@@ -110,6 +110,8 @@ export type DisplayData = {
   chores?: DisplayChore[];
   // Pictures texted to Oma; board cards first, then the shelf.
   cards?: DisplayCard[];
+  // Stickers texted in (cut-out pictures), kept in the tray's Mine tab, newest first.
+  my_stickers?: MySticker[];
   routines?: DisplayRoutine[];
   weather?: DisplayWeather | null;
   // Status tags, outer to inner, and this screen's own settings.
@@ -117,7 +119,7 @@ export type DisplayData = {
   screen?: ScreenValues;
   // Where cork-board items were moved to, shared by every screen of the household.
   // order: items tapped to the front, front-most last.
-  // stickers: "k-…" key -> a drawing's name or an emoji, turned by `turn` degrees (spot in boxes).
+  // stickers: "k-…" key -> a drawing's name, an emoji or "mine:<id>" (texted in), turned by `turn` degrees (spot in boxes).
   layout?: { boxes: Record<string, BoardBox>; order?: string[]; stickers?: Record<string, BoardSticker> };
   // Kitchen timers counting down or ringing, soonest first.
   timers?: DisplayTimer[];
@@ -210,6 +212,39 @@ export type DisplayTimer = { id: string; label: string; seconds: number; ends_at
 // Left, top, width, height as fractions of the cork board.
 export type BoardBox = [number, number, number, number];
 export type BoardSticker = { kind: string; turn: number };
+
+export type MySticker = { id: string; title: string; width: number; height: number };
+
+// A texted-in sticker's transparent PNG (also once it's out of Mine: board copies stay up).
+export async function fetchMySticker(key: string, id: string): Promise<Response | null> {
+  if (!gvasEnv.apiUrl) return null;
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/stickers/${encodeURIComponent(id)}`, {
+      headers: { Authorization: `Bearer ${key}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
+    });
+    return res.ok ? res : null;
+  } catch {
+    return null;
+  }
+}
+
+// Takes a sticker out of Mine; copies on the board stay up.
+export async function removeMySticker(key: string, id: string): Promise<boolean> {
+  if (!gvasEnv.apiUrl) return false;
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/stickers/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${key}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
 
 // Save where everything on the cork board sits (replaces the whole arrangement).
 export async function saveBoardLayout(key: string, boxes: Record<string, BoardBox>, order: string[] = [], stickers?: Record<string, BoardSticker>, gone: string[] = []): Promise<boolean> {
