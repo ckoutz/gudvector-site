@@ -61,7 +61,22 @@ export function stickerTray(today: string): { season: string; now: string[]; mor
 
 export const stickerName = (kind: string) => ART[kind]?.name ?? "Sticker";
 
+// A sticker texted in: "mine:<id>" (its picture is kept by Oma).
+export const MINE = "mine:";
+
 export function StickerArt({ kind }: { kind: string }) {
+  if (kind.startsWith(MINE)) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- a private, cookie-gated PNG.
+      <img
+        src={`/display/stickers/${encodeURIComponent(kind.slice(MINE.length))}`}
+        alt=""
+        draggable={false}
+        className="h-full w-full object-contain"
+        style={{ filter: "drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff) drop-shadow(0 3px 4px rgba(0,0,0,.35))" }}
+      />
+    );
+  }
   const art = ART[kind];
   if (!art) {
     return (

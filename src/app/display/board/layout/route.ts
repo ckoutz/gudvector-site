@@ -27,7 +27,7 @@ function stickersOf(body: unknown): Record<string, BoardSticker> | null | undefi
   if (stickers === undefined) return undefined;
   if (!stickers || typeof stickers !== "object" || Array.isArray(stickers)) return null;
   const entries = Object.entries(stickers);
-  const ok = entries.length <= 30 && entries.every(([k, v]) => /^k-[A-Za-z0-9-]{1,40}$/.test(k) && typeof v === "object" && v !== null && typeof (v as BoardSticker).kind === "string" && (v as BoardSticker).kind.length > 0 && (v as BoardSticker).kind.length <= 24 && Number.isFinite((v as BoardSticker).turn));
+  const ok = entries.length <= 30 && entries.every(([k, v]) => /^k-[A-Za-z0-9-]{1,40}$/.test(k) && typeof v === "object" && v !== null && typeof (v as BoardSticker).kind === "string" && (v as BoardSticker).kind.length > 0 && (v as BoardSticker).kind.length <= 40 && Number.isFinite((v as BoardSticker).turn));
   return ok ? Object.fromEntries(entries.map(([k, v]) => [k, { kind: (v as BoardSticker).kind, turn: (v as BoardSticker).turn }])) : null;
 }
 

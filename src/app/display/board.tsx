@@ -4,7 +4,7 @@ import { CloseX } from "./close-x";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { type BoardBox, type BoardSticker, type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayMember, type DisplayPin } from "@/lib/household";
 import { ResizeHandle, useBoardMove } from "./board-move";
-import { StickerArt, stickerName, stickerTray } from "./stickers";
+import { MINE, StickerArt, stickerName, stickerTray } from "./stickers";
 import { PictureCards } from "./picture-cards";
 import { isSample } from "./sample-tag";
 import type { Theme } from "./counter";
@@ -391,6 +391,15 @@ type Item = { key: string; name: string; sticky?: { person: DisplayMember; slot:
 // Without JS, enlarging works through :target links.
 const noSubscribe = () => () => {};
 
+// A new sticker's key, slight turn and spot near the middle of the board.
+function freshSticker(): { key: string; turn: number; spot: [number, number, number, number] } {
+  return {
+    key: `k-${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`,
+    turn: Math.round(Math.random() * 20 - 10),
+    spot: [0.4 + Math.random() * 0.1, 0.35 + Math.random() * 0.1, 0.09, 0.14],
+  };
+}
+
 export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick, onAdd, onDelete, onEdit, saveFailed, today, tz, theme, full = false, onFull, onLayout }: {
   data: DisplayData; pins: DisplayPin[]; chores: DisplayChore[]; ticks: Ticks; onTick: (id: string, done: boolean) => void;
   pictures?: DisplayCard[]; onCard?: (id: string, action: CardAction) => Promise<string | null>;
@@ -480,8 +489,15 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
   useEffect(() => {
     stickersRef.current = stickers;
   }, [stickers]);
-  const [tray, setTray] = useState<"now" | "more" | null>(null);
+  const [tray, setTray] = useState<"now" | "more" | "mine" | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
+  // Mine: stickers texted in. One asked about (Remove from Mine), and ones removed here since the last refresh.
+  const [forgetting, setForgetting] = useState<string | null>(null);
+  const [forgot, setForgot] = useState<string[]>([]);
+  const [forgetFailed, setForgetFailed] = useState(false);
+  const mine = (data.my_stickers ?? []).filter((s) => !forgot.includes(s.id));
+  const titles = Object.fromEntries((data.my_stickers ?? []).map((s) => [MINE + s.id.replace(/-/g, ""), s.title]));
+  const nameOf = (kind: string) => titles[kind] ?? stickerName(kind);
   const [full30, setFull30] = useState(false);
   const turning = useRef<{ key: string; cx: number; cy: number; a0: number; t0: number } | null>(null);
   // With samples on the board every spot is shaped by them, so moves stay on this screen.
@@ -494,6 +510,15 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
     onLayout?.({ boxes, order, stickers: stickersRef.current }, put);
     return put;
   });
+  const putUp = (kind: string) => {
+    if (Object.keys(stickersRef.current).length >= 30) return setFull30(true);
+    const { key, turn, spot } = freshSticker();
+    const next = { ...stickersRef.current, [key]: { kind, turn } };
+    stickersRef.current = next;
+    setStickers(next);
+    mover.add(key, spot);
+    setTray(null);
+  };
   const anchor = (i: number) => `big-${i}`;
   // The enlarged item can drop off the board (a card expires, lines vanish).
   const open = items.some((item) => item.key === big) ? big : null;
@@ -603,7 +628,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
             setStickers(next);
           };
           return (
-            <div key={k} inert={open !== null} className="relative" style={at} {...mover.item(k, false)} data-sticker aria-label={stickerName(st.kind)}>
+            <div key={k} inert={open !== null} className="relative" style={at} {...mover.item(k, false)} data-sticker aria-label={nameOf(st.kind)}>
               <div className="pointer-events-none h-full w-full" style={{ transform: `rotate(${st.turn}deg)` }}><StickerArt kind={st.kind} /></div>
               {mover.held === k && (
                 <>
@@ -640,8 +665,9 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
         })}
         {removing && stickers[removing] && (
           <div className="fixed inset-0 z-[80] flex items-center justify-center" style={{ background: "#0006" }}>
-            <div className="rounded-2xl p-5 text-center shadow-xl" style={{ background: theme.panel, color: theme.ink }}>
-              <p className="text-[18px] font-semibold">Take down the {stickerName(stickers[removing].kind).toLowerCase()}?</p>
+            <div className="relative rounded-2xl p-5 pt-14 text-center shadow-xl" style={{ background: theme.panel, color: theme.ink }}>
+              <CloseX onClose={() => setRemoving(null)} label="Keep the sticker" className="absolute right-3 top-3" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }} />
+              <p className="text-[18px] font-semibold">Take down the {nameOf(stickers[removing].kind).toLowerCase()}?</p>
               <div className="mt-4 flex justify-center gap-3">
                 <button type="button" onClick={() => setRemoving(null)} className="min-h-11 rounded-xl border px-5 text-[16px] font-semibold" style={{ borderColor: theme.line }}>Keep it</button>
                 <button
@@ -669,34 +695,66 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
             <div className="relative m-3 w-full max-w-[760px] rounded-2xl p-4 shadow-xl" style={{ background: theme.panel, color: theme.ink }}>
               <CloseX onClose={() => setTray(null)} label="Close stickers" className="absolute right-3 top-3" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }} />
               <div className="flex gap-2">
-                {(["now", "more"] as const).map((t) => (
+                {(["now", "more", "mine"] as const).map((t) => (
                   <button key={t} type="button" aria-pressed={tray === t} onClick={() => setTray(t)} className="min-h-11 rounded-full border px-4 text-[15px] font-semibold" style={{ borderColor: theme.line, background: tray === t ? "#2f6b3a" : theme.panel, color: tray === t ? "#fff" : theme.ink }}>
-                    {t === "now" ? stickerTray(today).season : "More"}
+                    {t === "now" ? stickerTray(today).season : t === "more" ? "More" : "Mine"}
                   </button>
                 ))}
               </div>
               <p className="mt-2 text-[14px]" style={{ color: theme.muted }}>{full30 ? "The board has 30 stickers; take one down first." : "Tap one to put it up. Hold it to move it, drag the corner to resize, ⟳ to turn."}</p>
-              <div className="mt-3 grid grid-cols-6 gap-2 min-[1100px]:grid-cols-8">
-                {stickerTray(today)[tray].map((kind) => (
-                  <button
-                    key={kind}
-                    type="button"
-                    aria-label={`Put up the ${stickerName(kind).toLowerCase()}`}
-                    className="aspect-square rounded-xl border p-2"
-                    style={{ borderColor: theme.line }}
-                    onClick={() => {
-                      if (Object.keys(stickersRef.current).length >= 30) return setFull30(true);
-                      const key = `k-${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
-                      const next = { ...stickersRef.current, [key]: { kind, turn: Math.round(Math.random() * 20 - 10) } };
-                      stickersRef.current = next;
-                      setStickers(next);
-                      mover.add(key, [0.4 + Math.random() * 0.1, 0.35 + Math.random() * 0.1, 0.09, 0.14]);
-                      setTray(null);
-                    }}
-                  >
-                    <StickerArt kind={kind} />
-                  </button>
-                ))}
+              {tray === "mine" ? (
+                <>
+                  <p className="mt-1 text-[14px]" style={{ color: theme.muted }}>
+                    {mine.length === 0 ? "Text Oma a cut-out picture (or any picture with the word “sticker”) and it’s kept here." : `${mine.length} of 40 kept. Remove takes it out of Mine only.`}
+                  </p>
+                  <div className="mt-3 grid max-h-[min(460px,calc(100dvh-220px))] grid-cols-4 gap-2 overflow-y-auto overscroll-contain min-[1100px]:grid-cols-6">
+                    {mine.map((s) => (
+                      <div key={s.id} className="flex flex-col items-stretch gap-1">
+                        <button type="button" aria-label={`Put up the ${s.title.toLowerCase()}`} className="aspect-square rounded-xl border p-2" style={{ borderColor: theme.line }} onClick={() => putUp(MINE + s.id.replace(/-/g, ""))}>
+                          <StickerArt kind={MINE + s.id.replace(/-/g, "")} />
+                        </button>
+                        <button type="button" onClick={() => setForgetting(s.id)} className="min-h-11 rounded-full border text-[13px] font-semibold" style={{ borderColor: theme.line, color: "#8a3b12" }}>
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <div className="mt-3 grid grid-cols-6 gap-2 min-[1100px]:grid-cols-8">
+                  {stickerTray(today)[tray].map((kind) => (
+                    <button key={kind} type="button" aria-label={`Put up the ${stickerName(kind).toLowerCase()}`} className="aspect-square rounded-xl border p-2" style={{ borderColor: theme.line }} onClick={() => putUp(kind)}>
+                      <StickerArt kind={kind} />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+        {forgetting && (
+          <div className="fixed inset-0 z-[90] flex items-center justify-center" style={{ background: "#0006" }}>
+            <div className="relative m-3 max-w-[420px] rounded-2xl p-5 pt-14 text-center shadow-xl" style={{ background: theme.panel, color: theme.ink }}>
+              <CloseX onClose={() => setForgetting(null)} label="Keep it in Mine" className="absolute right-3 top-3" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }} />
+              <p className="text-[18px] font-semibold">Remove the {(mine.find((s) => s.id === forgetting)?.title ?? "sticker").toLowerCase()} from Mine?</p>
+              <p className="mt-1 text-[14px]" style={{ color: theme.muted }}>{forgetFailed ? "Couldn’t remove it, try again." : "Any copy on the board stays up. Texting it again brings it back."}</p>
+              <div className="mt-4 flex justify-center gap-3">
+                <button type="button" onClick={() => setForgetting(null)} className="min-h-11 rounded-xl border px-5 text-[16px] font-semibold" style={{ borderColor: theme.line }}>Keep it</button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const id = forgetting;
+                    const res = await fetch(`/display/stickers/${encodeURIComponent(id)}`, { method: "DELETE", cache: "no-store" }).catch(() => null);
+                    if (!res?.ok) return setForgetFailed(true);
+                    setForgetFailed(false);
+                    setForgot((f) => [...f, id]);
+                    setForgetting(null);
+                  }}
+                  className="min-h-11 rounded-xl px-5 text-[16px] font-semibold text-white"
+                  style={{ background: "#8a3b12" }}
+                >
+                  Yes
+                </button>
               </div>
             </div>
           </div>
