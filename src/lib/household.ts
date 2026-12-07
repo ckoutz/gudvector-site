@@ -10,6 +10,20 @@ export type Block = "vacation" | "working";
 
 // own_calendar is false while the person's events still go on the Family calendar.
 // does_chores is false for a pet: no chores or to-dos go to them.
+export type DisplayDinner = {
+  round: number;
+  state: "open" | "ask_choose" | "decided" | "lapsed";
+  options: { title: string; minutes: number; new: boolean }[];
+  // Member id -> 1..3, or 0 for none of them.
+  votes: Record<string, number>;
+  voters: Record<string, string>;
+  tonight: string | null;
+  said: string;
+};
+
+export type DinnerPerson = { member_id: string; diet: string; dislikes: string; favourites: string; minutes: number };
+export type DinnerSetup = { people: DinnerPerson[]; cooks: Record<string, string>; staples: string[] };
+
 export type DisplayMember = { id: string; name: string; color: string | null; is_group: boolean; own_calendar?: boolean; does_chores?: boolean };
 
 export type DisplayEvent = {
@@ -113,6 +127,8 @@ export type DisplayData = {
   flight?: DisplayFlight | null;
   // Oma's morning summary, from 7 AM until noon.
   morning?: string | null;
+  // Today's dinner vote, or what's for dinner once it's decided.
+  dinner?: DisplayDinner | null;
   sample?: boolean;
 };
 
@@ -787,6 +803,24 @@ export async function voiceCall(key: string, path: "" | "text" | "sample", body:
     if (!res.ok) return { ok: false, status: [401, 404, 413, 422, 429].includes(res.status) ? res.status : 503 };
     const data = (await res.json()) as Partial<VoiceReply>;
     return { ok: true, data: { heard: String(data.heard ?? ""), reply: String(data.reply ?? ""), audio: String(data.audio ?? "") } };
+  } catch {
+    return { ok: false, status: 503 };
+  }
+}
+
+// Dinner: a vote tapped on the screen, or the one-time setup from Settings.
+export async function dinnerCall(key: string, method: "GET" | "POST" | "PUT", path: "vote" | "setup", body?: unknown): Promise<{ ok: true; data: unknown } | { ok: false; status: number }> {
+  if (!gvasEnv.apiUrl) return { ok: false, status: 503 };
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/dinner/${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${key}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      cache: "no-store",
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!res.ok) return { ok: false, status: [401, 403, 404, 422].includes(res.status) ? res.status : 503 };
+    return { ok: true, data: await res.json() };
   } catch {
     return { ok: false, status: 503 };
   }

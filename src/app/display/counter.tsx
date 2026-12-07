@@ -11,7 +11,7 @@ import { useFlightSound } from "./flight-sound";
 import { HolidayTag, useShowHolidays } from "./holidays";
 import { holidayOn, holidaysBetween } from "@/lib/holidays";
 import { MonthPicker } from "./month-picker";
-import { type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayEvent, type DisplayMember, type DisplayRoutine, type DisplayWeather, type WeatherIcon } from "@/lib/household";
+import { type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayDinner, type DisplayEvent, type DisplayMember, type DisplayRoutine, type DisplayWeather, type WeatherIcon } from "@/lib/household";
 import { AddEvent, type Ask, type Edited } from "./add-event";
 import type { ScreenValues } from "@/lib/screen";
 import { isSample } from "./sample-tag";
@@ -1198,6 +1198,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
             />
           )}
           {data?.morning && !preview && <Morning text={data.morning} theme={theme} />}
+          {data?.dinner && !preview && <Dinner plan={data.dinner} theme={theme} onTouch={touch} onVoted={refreshNow} />}
           {boxes.oma && <MomBot data={upcoming} tz={tz} now={now} theme={theme} compact={routines.length > 0 && dueSoon.length > 0} />}
           {data && !preview && <Groceries server={data.groceries ?? []} theme={theme} onTouch={touch} onSaved={(f) => setLocal((d) => ({ ...d, groceries: f(d.groceries ?? []) }))} />}
         </aside>
@@ -1699,6 +1700,72 @@ function dueItems(chores: DisplayChore[], overrides: Record<string, { done_at: s
 function dueLabel(day: string, today: string) {
   if (day < today) return `Overdue, was due ${dateLabel(day)}`;
   return day === today ? "Due today" : day === shift(today, 1) ? "Due tomorrow" : `Due ${dateLabel(day)}`;
+}
+
+// Today's dinner ideas: anyone at the screen taps a vote for anyone (Cam can also text his).
+function Dinner({ plan, theme, onTouch, onVoted }: { plan: DisplayDinner; theme: Theme; onTouch: () => void; onVoted: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  if (plan.state === "lapsed" && !plan.tonight) return null;
+  const vote = async (member: string, pick: number) => {
+    onTouch();
+    setBusy(true);
+    setFailed(false);
+    try {
+      const res = await fetch("/display/dinner/vote", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ member_id: member, pick }), cache: "no-store" });
+      if (!res.ok) setFailed(true);
+    } catch {
+      setFailed(true);
+    }
+    setBusy(false);
+    onVoted();
+  };
+  const chip = "min-h-11 rounded-xl border px-3 text-[15px] font-semibold disabled:opacity-50";
+  return (
+    <div className="rounded-2xl border p-4" style={{ background: theme.panel, borderColor: theme.line }}>
+      {plan.tonight ? (
+        <>
+          <h2 className="text-[20px] font-bold min-[1100px]:text-[22px]" style={SERIF}>Tonight: {plan.tonight}</h2>
+          {plan.said && <p className="mt-1 text-[14px] leading-snug" style={{ color: theme.muted }}>{plan.said.replace(/^Tonight: [^.]*\.\s*/, "")}</p>}
+        </>
+      ) : (
+        <>
+          <h2 className="text-[20px] font-bold min-[1100px]:text-[22px]" style={SERIF}>Dinner?</h2>
+          <ol className="mt-2 flex flex-col gap-1 text-[15px] leading-snug">
+            {plan.options.map((o, i) => (
+              <li key={i}>
+                <b>{i + 1}.</b> {o.title} <span style={{ color: theme.muted }}>({o.minutes} min{o.new ? ", new" : ""})</span>
+              </li>
+            ))}
+          </ol>
+          {plan.state === "ask_choose" ? (
+            <div className="mt-3">
+              <p className="text-[15px]">Still no match. Want me to choose?</p>
+              <button type="button" disabled={busy} className={`${chip} mt-2`} style={{ borderColor: theme.line }} onClick={() => vote(Object.keys(plan.voters)[0], -1)}>Yes, pick for us</button>
+            </div>
+          ) : (
+            Object.entries(plan.voters).map(([id, name]) => (
+              <div key={id} className="mt-3">
+                <p className="text-[14px] font-semibold">
+                  {name}
+                  {id in plan.votes && <span style={{ color: theme.muted }}> · voted {plan.votes[id] ? plan.votes[id] : "none"}</span>}
+                </p>
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  {[1, 2, 3, 0].map((n) => (
+                    <button key={n} type="button" disabled={busy} aria-pressed={plan.votes[id] === n} className={chip} style={{ borderColor: theme.line, background: plan.votes[id] === n ? theme.line : "transparent" }} onClick={() => vote(id, n)}>
+                      {n || "None"}
+                    </button>
+                  ))}
+                  <button type="button" disabled={busy} className={chip} style={{ borderColor: theme.line }} onClick={() => vote(id, -1)}>Pick for us</button>
+                </div>
+              </div>
+            ))
+          )}
+          {failed && <p className="mt-2 text-[14px]">That didn&apos;t go through. Try again.</p>}
+        </>
+      )}
+    </div>
+  );
 }
 
 // Oma's 7 AM summary, as she texted it to Cam; the server stops sending it at noon.
