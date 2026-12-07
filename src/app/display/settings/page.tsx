@@ -11,6 +11,7 @@ import { DraftGuard } from "./draft";
 import { HearIt } from "../voice";
 import { FlightSoundSettings } from "../flight-sound";
 import { HolidaySettings } from "../holidays";
+import { DinnerSettings } from "./dinner";
 import { SAMPLES_COOKIE, samplesState } from "@/lib/samples";
 
 const built = () =>
@@ -224,6 +225,8 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
             <FlightSoundSettings box={box} h2={h2} />
 
             <HolidaySettings box={box} h2={h2} />
+
+            <DinnerSettings box={box} h2={h2} members={s.members.filter((m) => !m.is_group)} />
 
             <form method="post" action="/display/settings/save" data-setting className={box}>
               <input type="hidden" name="do" value="values" />
