@@ -179,6 +179,19 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
             </section>
 
             <form method="post" action="/display/settings/save" data-leave className={box}>
+              <input type="hidden" name="do" value="ask_yes" />
+              <input type="hidden" name="ask_yes" value={s.ask_yes ? "off" : "on"} />
+              <h2 className={h2}>Ask Yes before small changes: {s.ask_yes ? "On" : "Off"}</h2>
+              <p className="text-[16px] text-[#6b665c]">
+                {s.ask_yes
+                  ? "Oma asks for a Yes before every change she makes by text."
+                  : "Oma just adds shopping items, chores, to-dos, reminders, birthdays and new events, and pins cards, then says what she did. Text undo within 10 minutes to take it back."}{" "}
+                She always asks Yes before changing or deleting calendar events or statuses, texting anyone else, anything about Emily, and settings.
+              </p>
+              <button className={`${button} mt-4`}>{s.ask_yes ? "Turn off: just do small changes" : "Turn on: ask Yes first"}</button>
+            </form>
+
+            <form method="post" action="/display/settings/save" data-leave className={box}>
               <input type="hidden" name="do" value="board_reset" />
               <h2 className={h2}>Pinboard</h2>
               <p className="text-[16px] text-[#6b665c]">Moves every card and sticky back to its automatic spot and size, on every screen. Nothing is taken down.</p>
