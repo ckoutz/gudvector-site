@@ -111,6 +111,8 @@ export type DisplayData = {
   groceries?: DisplayGrocery[];
   // Cam's flight today, set by text (after YES) or typed in the plane panel.
   flight?: DisplayFlight | null;
+  // Oma's morning summary, from 7 AM until noon.
+  morning?: string | null;
   sample?: boolean;
 };
 
