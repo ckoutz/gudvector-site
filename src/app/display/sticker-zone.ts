@@ -24,9 +24,9 @@ export const PLUS = 44;
 // (pointer moves come in zoomed px). `plus`: where the + goes on an empty day.
 export type Zone = { left: number; top: number; width: number; height: number; scale: number; plus: { left: number; top: number } };
 
-// Month and Week: a day box's sticker sits pinned to the box's top-right corner at
-// one size (a share of the box's width), hanging partly out up and right, drawn
-// behind every word in the boxes.
+// Month and Week: a day box's sticker sits pinned to the box's top-right corner,
+// at most a share of the box's width (its size is a share of that, as in the Day
+// view), hanging partly out up and right, drawn behind every word in the boxes.
 export const BOX_SIZE = { month: 0.8, week: 0.8 };
 // The share of the sticker that may hang out of the box.
 export const BOX_OVER = 1 / 3;
@@ -49,12 +49,16 @@ export function measureBox(box: HTMLElement, view: "month" | "week"): Box {
   };
 }
 
-// The box's sticker at its one size, turned, pinned top-right.
-export function placeBox(box: Box, turn: number) {
-  const t = (turn * Math.PI) / 180;
-  const size = box.fit * (Math.abs(Math.cos(t)) + Math.abs(Math.sin(t)));
+// Never smaller than this in a box (px), so it can still be tapped.
+export const BOX_MIN = 44;
+
+// The box's sticker sized (a share of the box's biggest), turned, pinned top-right.
+export function placeBox(box: Box, look: { turn: number; size: number }) {
+  const t = (look.turn * Math.PI) / 180;
+  const px = Math.max(Math.min(BOX_MIN, box.fit), look.size * box.fit);
+  const size = px * (Math.abs(Math.cos(t)) + Math.abs(Math.sin(t)));
   const out = size * BOX_OVER;
-  return { px: box.fit, box: size, fit: box.fit, left: box.width - size + Math.min(out, box.right), top: -Math.min(out, box.up) };
+  return { px, box: size, fit: box.fit, left: box.width - size + Math.min(out, box.right), top: -Math.min(out, box.up) };
 }
 
 // `box` holds the Day view; inside it the day card is marked data-zone-card, its

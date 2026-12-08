@@ -82,7 +82,7 @@ const RING_NIGHT = ["#f0a06a", "#e58aa8", "#a58cf0", "#6cc4dc", "#9ca3af"];
 const CARD_DAY = [["#d6e8f0", "#1d4f6b"], ["#f5dbe4", "#7a2445"], ["#f5e3c3", "#7a4d10"], ["#ebe6da", "#3d3a33"]];
 const CARD_NIGHT = [["#17323d", "#9fd3e6"], ["#3a1b27", "#f0a9c2"], ["#3a2c14", "#f0c98a"], ["#2a2924", "#ddd7c8"]];
 
-type LocalStickers = { base: DisplayData | null; added: DaySticker[]; gone: string[]; skipped: { id: string; day: string }[]; kinds: Record<string, string | null>; looks: { id: string; day: string; look: DayLook }[] };
+type LocalStickers = { base: DisplayData | null; added: DaySticker[]; gone: string[]; skipped: { id: string; day: string }[]; kinds: Record<string, string | null>; looks: { id: string; day: string; look: DayLook; every?: boolean }[] };
 const NO_LOCAL: LocalStickers = { base: null, added: [], gone: [], skipped: [], kinds: {}, looks: [] };
 
 export type Theme = {
@@ -607,7 +607,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
       onGone: (id) => (change((l) => ({ gone: [...l.gone, id] })), refreshNow()),
       onSkipped: (id, day) => (change((l) => ({ skipped: [...l.skipped, { id, day }] })), refreshNow()),
       onYearly: (id, kind) => (change((l) => ({ kinds: { ...l.kinds, [id]: kind } })), refreshNow()),
-      onLook: (id, day, look) => change((l) => ({ looks: [...l.looks, { id, day, look }] })),
+      onLook: (id, day, look, every) => change((l) => ({ looks: [...l.looks, { id, day, look, every }] })),
     };
   }, [data, refreshNow]);
   const yearlyKinds = mineNow.kinds;
@@ -632,11 +632,16 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
         const off = daySkipped.filter((k) => k.id === s.id).map((k) => k.day);
         const looked = dayLooks.filter((k) => k.id === s.id);
         if (!off.length && !looked.length) return s;
-        return {
-          ...s,
-          skips: [...(s.skips ?? []), ...off],
-          looks: { ...s.looks, ...Object.fromEntries(looked.map((k) => [k.day, k.look])) },
-        };
+        let looks = { ...s.looks };
+        let every = s.every_look;
+        for (const { day, look, every: all } of looked) {
+          if (all) {
+            every = { turn: look.turn, size: look.size };
+            looks = Object.fromEntries(Object.entries(looks).map(([d, v]) => [d, { ...v, turn: look.turn, size: look.size }]));
+          }
+          if (!all || look.x != null || day in looks) looks[day] = look;
+        }
+        return { ...s, skips: [...(s.skips ?? []), ...off], looks, every_look: every };
       });
   }, [sentDayStickers, dayAdded, dayGone, daySkipped, dayLooks]);
   const planeShown = camWorking || !!flightSign;
@@ -1521,7 +1526,7 @@ type StickerActs = {
   onGone: (id: string) => void;
   onSkipped: (id: string, day: string) => void;
   onYearly: (id: string, kind: string | null) => void;
-  onLook: (id: string, day: string, look: DayLook) => void;
+  onLook: (id: string, day: string, look: DayLook, every: boolean) => void;
 };
 type BoxStickers = { view: "month" | "week"; list: DaySticker[]; mine: MySticker[]; today: string; theme: Theme; acts: StickerActs };
 
