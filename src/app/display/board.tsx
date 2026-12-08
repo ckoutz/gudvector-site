@@ -349,11 +349,13 @@ function SquareFit({ children }: { children: ReactNode }) {
         return next.w === g.w && next.h === g.h ? g : next;
       });
     };
-    const own = new ResizeObserver(check);
+    const own = new ResizeObserver(() => el.offsetParent && check());
     own.observe(el);
     // A new cell size (more items, rotation) starts again from a square.
     let cell = "";
     const parent = new ResizeObserver(([entry]) => {
+      // Hidden (another view is showing): keep the size it had.
+      if (!entry.contentRect.width) return;
       const size = `${Math.round(entry.contentRect.width)}x${Math.round(entry.contentRect.height)}`;
       if (cell && size !== cell) setGrow({ w: 0, h: 0 });
       cell = size;
