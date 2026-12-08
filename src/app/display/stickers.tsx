@@ -76,7 +76,7 @@ export function StickerArt({ kind }: { kind: string }) {
           alt=""
           draggable={false}
           decoding="async"
-          className="absolute max-w-none object-contain"
+          className="pointer-events-none absolute max-w-none object-contain"
           style={{ inset: "-18%", width: "136%", height: "136%" }}
         />
       </span>
