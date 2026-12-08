@@ -107,7 +107,7 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo, onEdited, onC
   // A tap on the calendar behind a typed form keeps what was typed.
   if (ask && ask.n !== seen && step !== "saving" && onAsk(open, draft) === "keep") {
     setSeen(ask.n);
-    setError(KEPT_NOTE);
+    setError((e) => e ?? KEPT_NOTE);
   } else if (ask && ask.n !== seen && step !== "saving") {
     setSeen(ask.n);
     setKind("event");
