@@ -1178,7 +1178,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
               // Positions the Day view's sticker zone (sticker-zone.ts).
               <div className="relative flex min-h-0 flex-1 flex-col">
                 {(
-                  <div data-zone-header className="mb-2 flex flex-wrap items-center gap-3">
+                  <div className="mb-2 flex flex-wrap items-center gap-3">
                     {cameFrom && (
                     <button
                       type="button"
@@ -1404,8 +1404,8 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd, onPick 
   }, [span]);
   const labelled = (h: number) => rowPx >= 18 || (h / 60) % 2 === 0;
   return (
-    <div className="flex min-h-0 flex-1 flex-col rounded-2xl border p-4" style={{ background: theme.panel, borderColor: theme.line }}>
-      <div data-zone-floor className="grid gap-3" style={{ gridTemplateColumns: `56px repeat(${people.length}, minmax(0, 1fr))` }}>
+    <div data-zone-card className="flex min-h-0 flex-1 flex-col rounded-2xl border p-4" style={{ background: theme.panel, borderColor: theme.line }}>
+      <div data-zone-names className="grid gap-3" style={{ gridTemplateColumns: `56px repeat(${people.length}, minmax(0, 1fr))` }}>
         <div />
         {people.map((p) => {
           const mine = todays.filter((e) => e.member_id === p.id || groups.has(e.member_id));
@@ -1458,7 +1458,7 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd, onPick 
           })}
         </div>
       )}
-      <div ref={gridRef} className="relative mt-2 min-h-0 flex-1">
+      <div ref={gridRef} data-zone-grid className="relative mt-2 min-h-0 flex-1">
         {hours.map((h) => (
           <div key={h} className="absolute left-0 right-0 flex items-start" style={{ top: pct(h) }}>
             <span className="w-[56px] -translate-y-2 text-[12px]" style={{ color: theme.muted }}>{labelled(h) ? timeLabel(h) : ""}</span>
