@@ -1,5 +1,6 @@
 "use client";
 
+import { notePinboardOpen } from "./pinboard-speed";
 import { tint } from "./event-kinds";
 import { KitchenTimers } from "./timers";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react";
@@ -603,6 +604,21 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   const offsets = [[0, 0], [2, 1], [3, -1], [1, -3], [-1, -2], [-3, 0], [-2, 2], [0, 3]];
   const [dx, dy] = offsets[nudge];
 
+  // How long the Pinboard takes to show, from the tap until every picture on it is
+  // drawn; Settings shows the recent times.
+  const boardAsked = useRef(0);
+  useEffect(() => {
+    if (view !== "board" || !boardAsked.current) return;
+    const asked = boardAsked.current;
+    boardAsked.current = 0;
+    let frame = 0;
+    const drawn = () => {
+      const waiting = [...document.querySelectorAll<HTMLImageElement>("#cork img")].some((img) => !img.complete);
+      frame = requestAnimationFrame(waiting ? drawn : () => notePinboardOpen(performance.now() - asked));
+    };
+    frame = requestAnimationFrame(drawn);
+    return () => cancelAnimationFrame(frame);
+  }, [view]);
   if (unlinked) {
     return (
       <div ref={own} className="fixed inset-0 z-[60] flex items-center justify-center p-8 text-center text-xl" style={{ background: theme.bg, color: theme.ink }}>
@@ -779,6 +795,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
       e.preventDefault();
       touch();
       if (v !== view) {
+        if (v === "board") boardAsked.current = performance.now();
         setView(v);
         setAnchor(null);
         setCameFrom(null);
@@ -1117,9 +1134,11 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
               <div className="flex flex-1 items-center justify-center text-xl" style={{ color: theme.muted }}>
                 Loading the calendar…
               </div>
-            ) : board ? (
-              boardView(data)
-            ) : view === "day" ? (
+            ) : (
+              <>
+              {/* Kept loaded while another view shows, so coming back is instant. */}
+              <div className={board ? "contents" : "hidden"}>{boardView(data)}</div>
+              {board ? null : view === "day" ? (
               <>
                 {(cameFrom || shown !== today) && (
                   <div className="mb-2 flex items-center gap-3">
@@ -1178,6 +1197,8 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                 ) : (
                   <MonthView data={shownData ?? data} placed={placed} start={start} end={end} month={shown.slice(0, 7)} today={today} theme={theme} who={who} onOpen={onOpen} onRing={pickEvent} mon={mon} holidays={showHolidays} yearly={yearly} />
                 )}
+              </>
+            )}
               </>
             )}
           </section>

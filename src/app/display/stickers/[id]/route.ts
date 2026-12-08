@@ -5,16 +5,19 @@ import { DISPLAY_COOKIE, fetchMySticker, removeMySticker } from "@/lib/household
 const NO_STORE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
 const ID = /^[0-9a-f]{32}$|^[0-9a-f-]{36}$/;
 
-// A sticker texted in (its transparent PNG), only for the paired screen.
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+// A sticker texted in (its transparent PNG), only for the paired screen. ?size=board
+// is its small copy for the board, outline and shadow drawn on. A sticker's picture
+// never changes, so the screen keeps it for good.
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  const size = new URL(request.url).searchParams.get("size") === "board" ? "board" : "full";
   if (!ID.test(id) || gvasEnv.mock) return new Response(null, { status: 404, headers: NO_STORE });
   const key = (await cookies()).get(DISPLAY_COOKIE)?.value;
   if (!key) return new Response(null, { status: 401, headers: NO_STORE });
-  const res = await fetchMySticker(key, id);
+  const res = await fetchMySticker(key, id, size);
   if (!res) return new Response(null, { status: 404, headers: NO_STORE });
   return new Response(res.body, {
-    headers: { "Content-Type": "image/png", "Cache-Control": "private, max-age=600", "X-Robots-Tag": "noindex" },
+    headers: { "Content-Type": size === "board" ? "image/webp" : "image/png", "Cache-Control": "private, max-age=31536000, immutable", "X-Robots-Tag": "noindex" },
   });
 }
 

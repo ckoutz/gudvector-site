@@ -220,10 +220,10 @@ export type BoardSticker = { kind: string; turn: number };
 export type MySticker = { id: string; title: string; width: number; height: number };
 
 // A texted-in sticker's transparent PNG (also once it's out of Mine: board copies stay up).
-export async function fetchMySticker(key: string, id: string): Promise<Response | null> {
+export async function fetchMySticker(key: string, id: string, size: "full" | "board" = "full"): Promise<Response | null> {
   if (!gvasEnv.apiUrl) return null;
   try {
-    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/stickers/${encodeURIComponent(id)}`, {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/stickers/${encodeURIComponent(id)}?size=${size}`, {
       headers: { Authorization: `Bearer ${key}` },
       cache: "no-store",
       signal: AbortSignal.timeout(15_000),
