@@ -1,7 +1,8 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import type { YearlyKind, YearlyMark } from "@/lib/yearly";
+import { YEARLY_STICKER, type YearlyKind, type YearlyMark } from "@/lib/yearly";
+import { StickerArt } from "./stickers";
 
 // This iPad's choice; holidays show unless turned off.
 const KEY = "oma.showHolidays";
@@ -58,16 +59,15 @@ export function useShowYearly() {
   return useSyncExternalStore(subscribe, () => localStorage.getItem(YEARLY_KEY) !== "off", () => true);
 }
 
-const MARK: Record<YearlyKind, string> = { birthday: "🎂", anniversary: "💍", date: "★" };
-
 // A small rose label like the holidays' gold one, never a person's colour.
-export function YearlyTag({ name, kind, night, small = false, wrap = false }: { name: string; kind: YearlyKind; night: boolean; small?: boolean; wrap?: boolean }) {
+// Its marker is a sticker: the cake (birthday) or heart (anniversary) unless changed.
+export function YearlyTag({ name, kind, sticker, night, small = false, wrap = false }: { name: string; kind: YearlyKind; sticker?: string; night: boolean; small?: boolean; wrap?: boolean }) {
   return (
     <span
       className={`inline-block max-w-full font-semibold leading-tight ${wrap ? "rounded-md" : "truncate rounded-full"} ${small ? "px-1.5 py-px text-[11px]" : "px-2 py-0.5 text-[13px]"}`}
       style={{ background: night ? "rgba(240,150,172,0.18)" : "#fbe1e7", color: night ? "#f3a6b8" : "#8a2440" }}
     >
-      <span aria-hidden="true">{MARK[kind]} </span>{name}
+      <span aria-hidden="true" className="mr-1 inline-block h-[1.2em] w-[1.2em] align-[-0.25em]"><StickerArt kind={sticker || YEARLY_STICKER[kind]} /></span>{name}
     </span>
   );
 }
@@ -77,7 +77,7 @@ export function YearlyTags({ marks, night, small, wrap }: { marks: YearlyMark[];
     <>
       {marks.map((m) => (
         <div key={m.id} className="shrink-0 leading-none">
-          <YearlyTag name={m.label} kind={m.kind} night={night} small={small} wrap={wrap} />
+          <YearlyTag name={m.label} kind={m.kind} sticker={m.sticker} night={night} small={small} wrap={wrap} />
         </div>
       ))}
     </>
@@ -95,7 +95,7 @@ export function YearlySettings({ box, h2 }: { box: string; h2: string }) {
   return (
     <section className={box}>
       <h2 className={h2}>Birthdays and anniversaries</h2>
-      <p className="text-[16px] text-[#6b665c]">The ones you text to Oma, as small rose labels on their day, with the age or the year count when the year is known. Surprises never show here. Turning this off only hides the labels: they stay on Google, and the reminders a week and a day before still go to Cam.</p>
+      <p className="text-[16px] text-[#6b665c]">The ones you text to Oma, as small rose labels on their day with a sticker (a cake or a heart, which you can change by opening the day), with the age or the year count when the year is known. Surprises never show here. Turning this off only hides the labels: they stay on Google, and the reminders a week and a day before still go to Cam.</p>
       <div className="mt-3 flex items-center gap-3">
         <span className="flex-1 text-[17px]">Show birthdays and anniversaries</span>
         <button type="button" aria-pressed={!on} onClick={() => set(false)} className={pill(!on)}>Off</button>

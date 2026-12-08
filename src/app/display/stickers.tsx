@@ -31,6 +31,7 @@ const ART: Record<string, Art> = {
   "washi-mint": { name: "Washi tape (mint)", svg: `<path d="M4 34 L8 30 L96 30 L92 34 L96 38 L96 70 L92 66 L96 62 L4 70 L8 66 L4 62 Z" fill="#a8e0cc" opacity=".9"/><path d="M14 30 L30 70 M34 30 L50 70 M54 30 L70 70 M74 30 L90 70" stroke="#ffffff" stroke-width="5" opacity=".6"/>` },
   "washi-gold": { name: "Washi tape (gold)", svg: `<path d="M4 30 L96 30 L92 40 L96 50 L92 60 L96 70 L4 70 L8 60 L4 50 L8 40 Z" fill="#f2d48a" opacity=".92"/><path d="M4 42 H96 M4 58 H96" stroke="#c9a54a" stroke-width="3" stroke-dasharray="6 6"/>` },
   balloon: { name: "Balloon", svg: `<ellipse cx="50" cy="38" rx="28" ry="34" fill="#e84a4a"/><path d="M46 72 l4-6 4 6z" fill="#c23030"/><path d="M50 72 q-8 10 2 18 q8 6 -2 10" stroke="#8a7a5c" stroke-width="2" fill="none"/><ellipse cx="40" cy="26" rx="6" ry="10" fill="#ffffff" opacity=".4"/>` },
+  cake: { name: "Birthday cake", svg: `<rect x="10" y="84" width="80" height="6" rx="3" fill="#d6d3cc"/><rect x="18" y="50" width="64" height="35" rx="6" fill="#f6c7d3"/><rect x="18" y="66" width="64" height="7" fill="#e86a8e"/><path d="M18 56 q8 9 16 0 t16 0 t16 0 t16 0 V50 H18 Z" fill="#ffffff"/><rect x="32" y="30" width="6" height="20" rx="2" fill="#5aa9e6"/><rect x="47" y="26" width="6" height="24" rx="2" fill="#f2c230"/><rect x="62" y="30" width="6" height="20" rx="2" fill="#7bc67b"/><path d="M35 20 q5 6 0 9 q-5-3 0-9z M50 16 q5 6 0 9 q-5-3 0-9z M65 20 q5 6 0 9 q-5-3 0-9z" fill="#f08a24"/>` },
   "pin-flag": { name: "Pin flag", svg: `<path d="M30 94 V12" stroke="#5c5446" stroke-width="5" stroke-linecap="round"/><path d="M32 14 L84 28 L32 44 Z" fill="#2f9a8a"/><circle cx="30" cy="12" r="6" fill="#e84a4a"/>` },
 };
 
@@ -46,7 +47,7 @@ const SETS: { name: string; kinds: string[]; from: string; to: string }[] = [
   { name: "Summer", kinds: ["sun", "flag", "balloon"], from: "06-01", to: "08-31" },
   { name: "Fall", kinds: ["leaf", "pumpkin"], from: "09-01", to: "10-31" },
 ];
-const EVERYDAY = ["star", "heart", "washi-pink", "washi-mint", "washi-gold", "balloon", "pin-flag", "flower", "sun"];
+const EVERYDAY = ["star", "heart", "cake", "washi-pink", "washi-mint", "washi-gold", "balloon", "pin-flag", "flower", "sun"];
 
 const within = (md: string, from: string, to: string) => (from <= to ? from <= md && md <= to : md >= from || md <= to);
 

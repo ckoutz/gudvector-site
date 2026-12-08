@@ -13,7 +13,8 @@ import { HolidayTag, YearlyTag, YearlyTags, useShowHolidays, useShowYearly } fro
 import { type Yearly, type YearlyMark, yearlyBetween, yearlyOn } from "@/lib/yearly";
 import { holidayOn, holidaysBetween } from "@/lib/holidays";
 import { MonthPicker } from "./month-picker";
-import { type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayDinner, type DisplayEvent, type DisplayMember, type DisplayRoutine, type DisplayWeather, type WeatherIcon } from "@/lib/household";
+import { DaySlot, DayStickers, stickersOn } from "./day-stickers";
+import { type CardAction, type DaySticker, type DisplayCard, type DisplayChore, type DisplayData, type DisplayDinner, type DisplayEvent, type DisplayMember, type DisplayRoutine, type DisplayWeather, type WeatherIcon } from "@/lib/household";
 import { AddEvent, type Ask, type Edited } from "./add-event";
 import type { ScreenValues } from "@/lib/screen";
 import { isSample } from "./sample-tag";
@@ -585,12 +586,23 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   // Each fetch sends the ones with a Google date in its own range; together they cover the views and Coming up.
   const shownYearly = data?.yearly;
   const soonYearly = upcoming?.yearly;
+  // Changed on this screen, until the next fetch brings it.
+  const [yearlyKinds, setYearlyKinds] = useState<Record<string, string | null>>({});
   const yearly = useMemo(() => {
     if (!showYearly) return [];
     const byId = new Map<string, Yearly>();
-    for (const y of [...(soonYearly ?? []), ...(shownYearly ?? [])]) byId.set(y.id, y);
+    for (const y of [...(soonYearly ?? []), ...(shownYearly ?? [])]) byId.set(y.id, y.id in yearlyKinds ? { ...y, sticker: yearlyKinds[y.id] } : y);
     return [...byId.values()];
-  }, [showYearly, shownYearly, soonYearly]);
+  }, [showYearly, shownYearly, soonYearly, yearlyKinds]);
+  // Stickers on days: every fetch sends them all; ones put on or taken down here show at once.
+  const [dayAdded, setDayAdded] = useState<DaySticker[]>([]);
+  const [dayGone, setDayGone] = useState<string[]>([]);
+  const sentDayStickers = data?.day_stickers ?? upcoming?.day_stickers;
+  const dayStickers = useMemo(() => {
+    const sent = sentDayStickers ?? [];
+    const ids = new Set(sent.map((s) => s.id));
+    return [...sent, ...dayAdded.filter((s) => !ids.has(s.id))].filter((s) => !dayGone.includes(s.id));
+  }, [sentDayStickers, dayAdded, dayGone]);
   const planeShown = camWorking || !!flightSign;
   const weather = useMemo(() => inUnits(data?.weather ?? upcoming?.weather ?? null, celsius), [data, upcoming, celsius]);
   // Stable across clock ticks, so Week and Month don't redraw every 15 seconds.
@@ -1140,8 +1152,8 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
               <div className={board ? "contents" : "hidden"}>{boardView(data)}</div>
               {board ? null : view === "day" ? (
               <>
-                {(cameFrom || shown !== today) && (
-                  <div className="mb-2 flex items-center gap-3">
+                {(
+                  <div className="mb-2 flex flex-wrap items-center gap-3">
                     {cameFrom && (
                     <button
                       type="button"
@@ -1164,6 +1176,20 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                     {showHolidays && shown !== today && holidayOn(shown) && <HolidayTag name={holidayOn(shown)!} night={theme.night} />}
                     {shown !== today && <YearlyTags marks={yearlyOn(yearly, shown)} night={theme.night} />}
                     {shown !== today && <TodayPill theme={theme} onClick={() => (touch(), setAnchor(null), setCameFrom(null))} />}
+                    <div className="ml-auto">
+                      <DayStickers
+                        day={shown}
+                        today={today}
+                        list={dayStickers}
+                        marks={yearlyOn(yearly, shown)}
+                        mine={data.my_stickers ?? []}
+                        theme={theme}
+                        onTouch={touch}
+                        onAdded={(s) => (setDayAdded((a) => [...a, s]), refreshNow())}
+                        onGone={(id) => (setDayGone((g) => [...g, id]), refreshNow())}
+                        onYearly={(id, kind) => (setYearlyKinds((k) => ({ ...k, [id]: kind })), refreshNow())}
+                      />
+                    </div>
                   </div>
                 )}
                 {shown === today && weather && <WeatherStrip weather={weather} tz={tz} now={now} theme={theme} />}
@@ -1193,9 +1219,9 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                   </div>
                 </div>
                 {view === "week" ? (
-                  <WeekView data={shownData ?? data} placed={placed} start={start} today={today} theme={theme} weather={weather} who={who} onOpen={onOpen} onRing={pickEvent} holidays={showHolidays} yearly={yearly} />
+                  <WeekView data={shownData ?? data} placed={placed} start={start} today={today} theme={theme} weather={weather} who={who} onOpen={onOpen} onRing={pickEvent} holidays={showHolidays} yearly={yearly} dayStickers={dayStickers} />
                 ) : (
-                  <MonthView data={shownData ?? data} placed={placed} start={start} end={end} month={shown.slice(0, 7)} today={today} theme={theme} who={who} onOpen={onOpen} onRing={pickEvent} mon={mon} holidays={showHolidays} yearly={yearly} />
+                  <MonthView data={shownData ?? data} placed={placed} start={start} end={end} month={shown.slice(0, 7)} today={today} theme={theme} who={who} onOpen={onOpen} onRing={pickEvent} mon={mon} holidays={showHolidays} yearly={yearly} dayStickers={dayStickers} />
                 )}
               </>
             )}
@@ -1463,7 +1489,7 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd, onPick 
 
 type OnOpen = (day: string, e: MouseEvent) => void;
 
-const WeekView = memo(function WeekView({ data, placed, start, today, theme, weather, who, onOpen, onRing, holidays, yearly }: { onRing?: (e: Placed, day: string) => void; data: DisplayData; placed: Placed[]; start: string; today: string; theme: Theme; weather: DisplayWeather | null; who: string | null; onOpen: OnOpen; holidays: boolean; yearly: Yearly[] }) {
+const WeekView = memo(function WeekView({ data, placed, start, today, theme, weather, who, onOpen, onRing, holidays, yearly, dayStickers }: { onRing?: (e: Placed, day: string) => void; data: DisplayData; placed: Placed[]; start: string; today: string; theme: Theme; weather: DisplayWeather | null; who: string | null; onOpen: OnOpen; holidays: boolean; yearly: Yearly[]; dayStickers: DaySticker[] }) {
   const days = Array.from({ length: 7 }, (_, i) => shift(start, i));
   return (
     <div className="grid min-h-0 flex-1 grid-cols-7 gap-2">
@@ -1476,8 +1502,13 @@ const WeekView = memo(function WeekView({ data, placed, start, today, theme, wea
           <Rings key={day} colors={order.map((i) => theme.rings[i])} theme={theme} radius={14} style={{ background: filled(day === today ? theme.today : theme.panel, order, theme), overflow: "hidden" }}>
             <a href={displayHref("day", who)} onClick={(e) => onOpen(day, e)} aria-label={`Open ${DOW[dow(day)]} ${dom(day)}`} className="flex h-full flex-col gap-1.5 p-2">
               <div>
-                <div className="text-[14px]" style={{ color: theme.muted }}>{DOW[dow(day)]}</div>
-                <div className="text-[26px] font-bold leading-none" style={SERIF}>{dom(day)}</div>
+                <div className="flex items-start justify-between gap-1">
+                  <div>
+                    <div className="text-[14px]" style={{ color: theme.muted }}>{DOW[dow(day)]}</div>
+                    <div className="text-[26px] font-bold leading-none" style={SERIF}>{dom(day)}</div>
+                  </div>
+                  <DaySlot list={dayStickers} day={day} px={26} />
+                </div>
                 <DayWeather weather={weather} day={day} theme={theme} />
               </div>
               {holidays && holidayOn(day) && <div><HolidayTag name={holidayOn(day)!} night={theme.night} small wrap /></div>}
@@ -1496,7 +1527,7 @@ const WeekView = memo(function WeekView({ data, placed, start, today, theme, wea
   );
 });
 
-const MonthView = memo(function MonthView({ data, placed, start, end, month, today, theme, who, onOpen, onRing, mon, holidays, yearly }: { onRing?: (e: Placed, day: string) => void; data: DisplayData; placed: Placed[]; start: string; end: string; month: string; today: string; theme: Theme; who: string | null; onOpen: OnOpen; mon: boolean; holidays: boolean; yearly: Yearly[] }) {
+const MonthView = memo(function MonthView({ data, placed, start, end, month, today, theme, who, onOpen, onRing, mon, holidays, yearly, dayStickers }: { onRing?: (e: Placed, day: string) => void; data: DisplayData; placed: Placed[]; start: string; end: string; month: string; today: string; theme: Theme; who: string | null; onOpen: OnOpen; mon: boolean; holidays: boolean; yearly: Yearly[]; dayStickers: DaySticker[] }) {
   const days: string[] = [];
   for (let d = start; d < end; d = shift(d, 1)) days.push(d);
   return (
@@ -1513,14 +1544,19 @@ const MonthView = memo(function MonthView({ data, placed, start, end, month, tod
           const holiday = holidays ? holidayOn(day) : null;
           const dates = yearlyOn(yearly, day);
           const small = Math.max(0, 2 - labels.length - (holiday ? 1 : 0) - dates.length);
+          // With stickers by the date, the count is shorter so it stays on one line.
+          const more = stickersOn(dayStickers, day).length ? "" : " more";
           const large = Math.max(0, 3 - labels.length - (holiday ? 1 : 0) - dates.length);
           return (
             <Rings key={day} colors={order.map((i) => theme.rings[i])} theme={theme} radius={10} style={{ background: filled(day === today ? theme.today : inMonth ? theme.panel : "transparent", order, theme), overflow: "hidden", opacity: inMonth ? 1 : 0.55 }}>
               <a href={displayHref("day", who)} onClick={(e) => onOpen(day, e)} aria-label={`Open ${MONTHS[Number(day.slice(5, 7)) - 1]} ${dom(day)}`} className="flex h-full flex-col gap-0.5 p-1.5">
                 <div className="flex shrink-0 items-baseline justify-between gap-1">
-                  <span className="text-[14px] font-bold">{dom(day)}</span>
+                  <span className="flex items-center gap-1">
+                    <span className="text-[14px] font-bold">{dom(day)}</span>
+                    <DaySlot list={dayStickers} day={day} px={18} />
+                  </span>
                   {/* The count sits on the date row so it can never be pushed out of the cell. */}
-                  {items.length > small && <span className={`text-[11px] ${items.length <= large ? "min-[1100px]:hidden" : ""}`} style={{ color: theme.muted }}><span className="min-[1100px]:hidden">+{items.length - small} more</span>{items.length > large && <span className="hidden min-[1100px]:inline">+{items.length - large} more</span>}</span>}
+                  {items.length > small && <span className={`whitespace-nowrap text-[11px] ${items.length <= large ? "min-[1100px]:hidden" : ""}`} style={{ color: theme.muted }}><span className="min-[1100px]:hidden">+{items.length - small}{more}</span>{items.length > large && <span className="hidden min-[1100px]:inline">+{items.length - large}{more}</span>}</span>}
                 </div>
                 {holiday && <div className="shrink-0 leading-none"><HolidayTag name={holiday} night={theme.night} small /></div>}
                 <YearlyTags marks={dates} night={theme.night} small />
@@ -1654,7 +1690,7 @@ function Upcoming({ data, tz, now, theme, rows, holidays, yearly, onRun }: { dat
                   <div className="line-clamp-2 text-[15px] font-medium leading-snug min-[1100px]:text-[16px]">{e.title}</div>
                   <div className="text-[13px]" style={{ color: theme.muted }}>{e.when}</div>
                 </div>
-                {e.yearly ? <YearlyTag name={e.yearly.kind === "birthday" ? "Birthday" : e.yearly.kind === "anniversary" ? "Anniversary" : "Yearly"} kind={e.yearly.kind} night={theme.night} small /> : e.holiday ? <HolidayTag name="Holiday" night={theme.night} small /> : <span className="shrink-0 rounded-full px-2 py-0.5 text-[12px] font-semibold" style={{ background: bg, color: fg }}>{who?.name}</span>}
+                {e.yearly ? <YearlyTag name={e.yearly.kind === "birthday" ? "Birthday" : e.yearly.kind === "anniversary" ? "Anniversary" : "Yearly"} kind={e.yearly.kind} sticker={e.yearly.sticker} night={theme.night} small /> : e.holiday ? <HolidayTag name="Holiday" night={theme.night} small /> : <span className="shrink-0 rounded-full px-2 py-0.5 text-[12px] font-semibold" style={{ background: bg, color: fg }}>{who?.name}</span>}
               </div>
             );
           })}

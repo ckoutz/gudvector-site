@@ -116,6 +116,8 @@ export type DisplayData = {
   // Birthdays and anniversaries Oma added that have a Google date in this range
   // (those Google events are left out of `events`).
   yearly?: Yearly[];
+  // Stickers on calendar days (Oma's own, never in Google); year null is every year.
+  day_stickers?: DaySticker[];
   routines?: DisplayRoutine[];
   weather?: DisplayWeather | null;
   // Status tags, outer to inner, and this screen's own settings.
@@ -218,6 +220,59 @@ export type BoardBox = [number, number, number, number];
 export type BoardSticker = { kind: string; turn: number };
 
 export type MySticker = { id: string; title: string; width: number; height: number };
+export type DaySticker = { id: string; year: number | null; month: number; day: number; kind: string };
+
+// Puts a sticker on a calendar day (GVAS refuses a third on one day, saying why).
+export async function putDaySticker(key: string, body: { day: string; kind: string; every_year: boolean }): Promise<{ status: number; sticker?: DaySticker; error?: string }> {
+  if (!gvasEnv.apiUrl) return { status: 503 };
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/day-stickers`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (res.ok) return { status: 201, sticker: (await res.json()) as DaySticker };
+    const said = (await res.json().catch(() => ({}))) as { detail?: unknown };
+    return { status: res.status === 422 ? 422 : res.status === 401 ? 401 : 503, error: res.status === 422 && typeof said.detail === "string" ? said.detail : undefined };
+  } catch {
+    return { status: 503 };
+  }
+}
+
+// Takes a sticker off its day (every year, for one that repeats).
+export async function takeDownDaySticker(key: string, id: string): Promise<boolean> {
+  if (!gvasEnv.apiUrl) return false;
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/day-stickers/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${key}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+// The sticker a birthday's or anniversary's label shows (null: the cake or heart again).
+export async function setYearlySticker(key: string, id: string, kind: string | null): Promise<boolean> {
+  if (!gvasEnv.apiUrl) return false;
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/yearly/${encodeURIComponent(id)}/sticker`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ kind }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
 
 // A texted-in sticker's transparent PNG (also once it's out of Mine: board copies stay up).
 export async function fetchMySticker(key: string, id: string, size: "full" | "board" = "full"): Promise<Response | null> {
@@ -734,6 +789,10 @@ export function sampleDisplay(start: string, end: string, today: string): Displa
     routines,
     weather: sampleWeather(today),
     cards: sampleCards(today, m),
+    yearly: [
+      { id: "5a0e0000-0000-4000-8000-000000000001", title: "Grandma's birthday", month: 12, day: 12, since: 1950 },
+      { id: "5a0e0000-0000-4000-8000-000000000002", title: "Wedding anniversary", month: 12, day: 19, since: 2015 },
+    ],
     sample: true,
   };
 }
