@@ -37,7 +37,7 @@ function Face({ card, big }: { card: DisplayCard; big: boolean }) {
         <img
           src={`/display/pictures/${encodeURIComponent(card.id)}/${big ? "large" : "small"}`}
           alt={card.title || KIND_LABEL[card.kind]}
-          loading="lazy"
+          loading={big ? "lazy" : undefined}
           className="min-h-0 w-full flex-1"
           style={
             bare

@@ -67,14 +67,19 @@ export const MINE = "mine:";
 export function StickerArt({ kind }: { kind: string }) {
   if (kind.startsWith(MINE)) {
     return (
-      // eslint-disable-next-line @next/next/no-img-element -- a private, cookie-gated PNG.
-      <img
-        src={`/display/stickers/${encodeURIComponent(kind.slice(MINE.length))}`}
-        alt=""
-        draggable={false}
-        className="h-full w-full object-contain"
-        style={{ filter: "drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff) drop-shadow(0 3px 4px rgba(0,0,0,.35))" }}
-      />
+      // The board's small copy has its outline and shadow drawn on, in 18% of room on
+      // every side, so the sticker itself fills the same spot as before.
+      <span className="relative block h-full w-full">
+        {/* eslint-disable-next-line @next/next/no-img-element -- a private, cookie-gated picture. */}
+        <img
+          src={`/display/stickers/${encodeURIComponent(kind.slice(MINE.length))}?size=board`}
+          alt=""
+          draggable={false}
+          decoding="async"
+          className="pointer-events-none absolute max-w-none object-contain"
+          style={{ inset: "-18%", width: "136%", height: "136%" }}
+        />
+      </span>
     );
   }
   const art = ART[kind];

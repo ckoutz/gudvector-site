@@ -12,6 +12,7 @@ import { HearIt } from "../voice";
 import { FlightSoundSettings } from "../flight-sound";
 import { HolidaySettings, YearlySettings } from "../holidays";
 import { DinnerSettings } from "./dinner";
+import { PinboardSpeed } from "../pinboard-speed";
 import { SAMPLES_COOKIE, samplesState } from "@/lib/samples";
 
 const built = () =>
@@ -209,6 +210,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
               <h2 className={h2}>Pinboard</h2>
               <p className="text-[16px] text-[#6b665c]">Moves every card and sticky back to its automatic spot and size, on every screen. Nothing is taken down.</p>
               <button className={`${button} mt-4`}>Put everything back</button>
+              <PinboardSpeed />
             </form>
 
             <form method="post" action="/display/settings/save" data-leave className={box}>
