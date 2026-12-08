@@ -16,12 +16,25 @@ const FULL = "This day has 2 stickers, the most a day holds. Take one down first
 const dayLabel = (day: string) => `${MONTHS[Number(day.slice(5, 7)) - 1]} ${Number(day.slice(8, 10))}`;
 const mineKind = (s: MySticker) => MINE + s.id.replace(/-/g, "");
 
-// The stickers on a day ("2027-12-24"): that date's own and every year's.
+type Repeat = "once" | "month" | "year";
+const repeatOf = (s: DaySticker): Repeat => (s.repeat === "month" ? "month" : s.year === null ? "year" : "once");
+const lastDay = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th")}`;
+
+// The stickers on a day ("2027-12-24"): that date's own, every year's, and every
+// month's (on the last day in shorter months), less days taken off just once.
 export function stickersOn(list: DaySticker[], day: string): DaySticker[] {
   const y = Number(day.slice(0, 4));
   const m = Number(day.slice(5, 7));
   const d = Number(day.slice(8, 10));
-  return list.filter((s) => s.month === m && s.day === d && (s.year === null || s.year === y)).slice(0, DAY_MAX);
+  return list
+    .filter((s) => {
+      if (s.skips?.includes(day)) return false;
+      const r = repeatOf(s);
+      if (r === "month") return y * 12 + m >= (s.year ?? 0) * 12 + s.month && Math.min(s.day, lastDay(y, m)) === d;
+      return s.month === m && s.day === d && (r === "year" || s.year === y);
+    })
+    .slice(0, DAY_MAX);
 }
 
 export function DaySlot({ list, day, px }: { list: DaySticker[]; day: string; px: number }) {
@@ -47,7 +60,7 @@ type Picking = { mark: YearlyMark | null };
 
 // On an opened day: its stickers (tap one to take it down, with Yes), Add sticker,
 // and a birthday's or anniversary's own sticker to change.
-export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onAdded, onGone, onYearly }: {
+export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onAdded, onGone, onSkipped, onYearly }: {
   day: string;
   today: string;
   list: DaySticker[];
@@ -57,13 +70,16 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
   onTouch: () => void;
   onAdded: (s: DaySticker) => void;
   onGone: (id: string) => void;
+  onSkipped: (id: string, day: string) => void;
   onYearly: (id: string, kind: string | null) => void;
 }) {
   const on = stickersOn(list, day);
   const [picking, setPicking] = useState<Picking | null>(null);
   const [tray, setTray] = useState<"now" | "more" | "mine">("now");
-  const [every, setEvery] = useState(false);
+  const [every, setEvery] = useState<Repeat>("once");
   const [taking, setTaking] = useState<DaySticker | null>(null);
+  // Taking a repeating one down: every time (true) or just this day.
+  const [whole, setWhole] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const pill = (active: boolean) => ({ borderColor: theme.line, background: active ? "#2f6b3a" : theme.panel, color: active ? "#fff" : theme.ink });
@@ -72,7 +88,7 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
     onTouch();
     setNote(null);
     if (!mark && on.length >= DAY_MAX) return setNote(FULL);
-    setEvery(false);
+    setEvery("once");
     setTray("now");
     setPicking({ mark });
   };
@@ -90,7 +106,7 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
         onYearly(picking.mark.id, kind);
       } else {
         const res = await fetch("/display/day-stickers", {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ day, kind, every_year: every }), cache: "no-store",
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ day, kind, every_year: every === "year", every_month: every === "month" }), cache: "no-store",
         }).catch(() => null);
         const body = (await res?.json().catch(() => ({}))) as Partial<DaySticker> & { error?: string };
         if (res?.status === 422) return setNote(body.error ?? FULL);
@@ -108,10 +124,13 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
     if (!taking || busy) return;
     onTouch();
     setBusy(true);
-    const res = await fetch(`/display/day-stickers/${encodeURIComponent(taking.id)}`, { method: "DELETE", cache: "no-store" }).catch(() => null);
+    const once = repeatOf(taking) !== "once" && !whole;
+    const just = once ? `?only=${day}` : "";
+    const res = await fetch(`/display/day-stickers/${encodeURIComponent(taking.id)}${just}`, { method: "DELETE", cache: "no-store" }).catch(() => null);
     setBusy(false);
     if (!res?.ok) return setNote("Couldn’t take it down, try again.");
-    onGone(taking.id);
+    if (once) onSkipped(taking.id, day);
+    else onGone(taking.id);
     setNote(null);
     setTaking(null);
   };
@@ -120,7 +139,7 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
   return (
     <div className="flex flex-wrap items-center gap-2">
       {on.map((s) => (
-        <button key={s.id} type="button" onClick={() => (onTouch(), setNote(null), setTaking(s))} aria-label={`The ${nameOf(s.kind, mine)} sticker; tap to take it down`} className="h-11 w-11 rounded-xl p-1">
+        <button key={s.id} type="button" onClick={() => (onTouch(), setNote(null), setWhole(false), setTaking(s))} aria-label={`The ${nameOf(s.kind, mine)} sticker; tap to take it down`} className="h-11 w-11 rounded-xl p-1">
           <StickerArt kind={s.kind} />
         </button>
       ))}
@@ -154,13 +173,16 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
                 </button>
               ) : (
                 <>
-                  <button type="button" aria-pressed={!every} onClick={() => setEvery(false)} className="min-h-11 rounded-full border px-4 text-[15px] font-semibold" style={pill(!every)}>Just this day</button>
-                  <button type="button" aria-pressed={every} onClick={() => setEvery(true)} className="min-h-11 rounded-full border px-4 text-[15px] font-semibold" style={pill(every)}>Every year</button>
+                  {(["once", "month", "year"] as const).map((r) => (
+                    <button key={r} type="button" aria-pressed={every === r} onClick={() => setEvery(r)} className="min-h-11 rounded-full border px-4 text-[15px] font-semibold" style={pill(every === r)}>
+                      {r === "once" ? "Just this day" : r === "month" ? "Every month" : "Every year"}
+                    </button>
+                  ))}
                 </>
               )}
             </div>
             <p className="mt-2 text-[14px]" style={{ color: note ? "#8a3b12" : theme.muted }}>
-              {note ?? (tray === "mine" && mine.length === 0 ? "Stickers you text to Oma are kept in Mine." : picking.mark ? "Tap one to use it on the label." : `Tap one to put it on ${dayLabel(day)}. A day holds two.`)}
+              {note ?? (tray === "mine" && mine.length === 0 ? "Stickers you text to Oma are kept in Mine." : picking.mark ? "Tap one to use it on the label." : every === "month" ? `Tap one to put it on the ${ordinal(Number(day.slice(8, 10)))} of every month from ${dayLabel(day)}${Number(day.slice(8, 10)) >= 29 ? " (the last day in shorter months)" : ""}. A day holds two.` : `Tap one to put it on ${dayLabel(day)}${every === "year" ? " every year" : ""}. A day holds two.`)}
             </p>
             <div className="mt-3 grid max-h-[min(420px,calc(100dvh-260px))] grid-cols-6 gap-2 overflow-y-auto overscroll-contain min-[1100px]:grid-cols-8">
               {kinds.map((kind) => (
@@ -179,8 +201,22 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
             <CloseX onClose={() => setTaking(null)} label="Keep it on" className="absolute right-3 top-3" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }} />
             <span className="mx-auto mb-2 block h-14 w-14" aria-hidden><StickerArt kind={taking.kind} /></span>
             <p className="text-[18px] font-semibold">Take the {nameOf(taking.kind, mine)} sticker off {dayLabel(day)}?</p>
-            <p className="mt-1 text-[14px]" style={{ color: note ? "#8a3b12" : theme.muted }}>
-              {note ?? (taking.year === null ? `It’s on ${dayLabel(day)} every year; this takes it off every year.` : "It stays in Stickers to put on again.")}
+            {repeatOf(taking) !== "once" && (
+              <div className="mt-3 flex justify-center gap-2">
+                {[false, true].map((w) => (
+                  <button key={String(w)} type="button" aria-pressed={whole === w} onClick={() => (onTouch(), setWhole(w))} className="min-h-11 rounded-full border px-4 text-[15px] font-semibold" style={pill(whole === w)}>
+                    {w ? (repeatOf(taking) === "month" ? "Every month" : "Every year") : "Just this day"}
+                  </button>
+                ))}
+              </div>
+            )}
+            <p className="mt-2 text-[14px]" style={{ color: note ? "#8a3b12" : theme.muted }}>
+              {note ??
+                (repeatOf(taking) === "once"
+                  ? "It stays in Stickers to put on again."
+                  : whole
+                    ? `It comes off every ${repeatOf(taking) === "month" ? "month" : "year"}.`
+                    : `It comes off ${dayLabel(day)} only and stays on the other ${repeatOf(taking) === "month" ? "months" : "years"}.`)}
             </p>
             <div className="mt-4 flex justify-center gap-3">
               <button type="button" onClick={() => setTaking(null)} className="min-h-11 rounded-xl border px-5 text-[16px] font-semibold" style={{ borderColor: theme.line }}>Keep it</button>

@@ -220,10 +220,12 @@ export type BoardBox = [number, number, number, number];
 export type BoardSticker = { kind: string; turn: number };
 
 export type MySticker = { id: string; title: string; width: number; height: number };
-export type DaySticker = { id: string; year: number | null; month: number; day: number; kind: string };
+// repeat "month": on `day` of every month from year/month (the last day in shorter months);
+// "year" (year null): every year; skips: days a repeating one was taken off just that day.
+export type DaySticker = { id: string; year: number | null; month: number; day: number; kind: string; repeat?: "month" | "year" | null; skips?: string[] };
 
 // Puts a sticker on a calendar day (GVAS refuses a third on one day, saying why).
-export async function putDaySticker(key: string, body: { day: string; kind: string; every_year: boolean }): Promise<{ status: number; sticker?: DaySticker; error?: string }> {
+export async function putDaySticker(key: string, body: { day: string; kind: string; every_year: boolean; every_month: boolean }): Promise<{ status: number; sticker?: DaySticker; error?: string }> {
   if (!gvasEnv.apiUrl) return { status: 503 };
   try {
     const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/day-stickers`, {
@@ -241,11 +243,12 @@ export async function putDaySticker(key: string, body: { day: string; kind: stri
   }
 }
 
-// Takes a sticker off its day (every year, for one that repeats).
-export async function takeDownDaySticker(key: string, id: string): Promise<boolean> {
+// Takes a sticker off its day (every time, for one that repeats, unless `only` names the one day).
+export async function takeDownDaySticker(key: string, id: string, only?: string): Promise<boolean> {
   if (!gvasEnv.apiUrl) return false;
   try {
-    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/day-stickers/${encodeURIComponent(id)}`, {
+    const just = only ? `?only=${encodeURIComponent(only)}` : "";
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/day-stickers/${encodeURIComponent(id)}${just}`, {
       method: "DELETE",
       headers: { Authorization: `Bearer ${key}` },
       cache: "no-store",
