@@ -304,10 +304,13 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
                     type="button"
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={() => (onTouch(), setNote(null), setWhole(false), setPicked(null), setTaking(s))}
-                    className={`pointer-events-auto absolute left-1/2 z-50 min-h-11 -translate-x-1/2 whitespace-nowrap rounded-full px-4 text-[15px] font-semibold text-white shadow-lg ${view ? "top-1/2 -translate-y-1/2" : "top-full"}`}
-                    style={{ marginTop: view ? 0 : off < -12 ? 48 : 16, background: "#8a3b12" }}
+                    aria-label="Take down sticker"
+                    className="pointer-events-auto absolute z-50 flex h-11 w-11 items-center justify-center"
+                    style={view ? { right: 0, top: 0 } : { right: off, top: off }}
                   >
-                    Take down
+                    <span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-white text-[16px] font-bold leading-none text-white shadow-lg" style={{ background: "#d0342c" }}>
+                      ✕
+                    </span>
                   </button>
                 </>
               )}
