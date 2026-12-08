@@ -23,6 +23,8 @@ import { Board, liveChores, type StickyEdit, type Ticks } from "./board";
 import { displayHref, dom, dow, FALLBACK_TZ, local, markScriptRuns, range, shift, SIDE_DAYS, sideRange, type InitialDisplay, type View } from "./shared";
 import { restore, useOwnScreen, usePairFromLink } from "./link-screen";
 import { shade, statusFill, tagOf, tagsOf } from "./status";
+import { useScreenFit } from "./screen-fit";
+import { USUAL_SIZE } from "./sticker-zone";
 
 const SERIF: CSSProperties = { fontFamily: 'Georgia, "Times New Roman", serif' };
 // Changes made by text (after YES) show within this; changes made on this screen show at once.
@@ -82,7 +84,7 @@ const RING_NIGHT = ["#f0a06a", "#e58aa8", "#a58cf0", "#6cc4dc", "#9ca3af"];
 const CARD_DAY = [["#d6e8f0", "#1d4f6b"], ["#f5dbe4", "#7a2445"], ["#f5e3c3", "#7a4d10"], ["#ebe6da", "#3d3a33"]];
 const CARD_NIGHT = [["#17323d", "#9fd3e6"], ["#3a1b27", "#f0a9c2"], ["#3a2c14", "#f0c98a"], ["#2a2924", "#ddd7c8"]];
 
-type LocalStickers = { base: DisplayData | null; added: DaySticker[]; gone: string[]; skipped: { id: string; day: string }[]; kinds: Record<string, string | null>; looks: { id: string; day: string; look: DayLook; every?: boolean }[] };
+type LocalStickers = { base: DisplayData | null; added: DaySticker[]; gone: string[]; skipped: { id: string; day: string }[]; kinds: Record<string, string | null>; looks: { id: string; day: string; look: Partial<DayLook>; every?: boolean }[] };
 const NO_LOCAL: LocalStickers = { base: null, added: [], gone: [], skipped: [], kinds: {}, looks: [] };
 
 export type Theme = {
@@ -264,6 +266,7 @@ function Saver({ cards, onWake }: { cards: DisplayCard[]; onWake: () => void }) 
 // ---- the screen ------------------------------------------------------------
 
 export function Counter({ sample, initial, addFailed = false }: { sample: boolean; initial: InitialDisplay | null; addFailed?: boolean }) {
+  useScreenFit();
   const [now, setNow] = useState(() => (initial ? new Date(initial.now) : new Date()));
   const [tz, setTz] = useState(initial?.tz ?? FALLBACK_TZ);
   const [view, setView] = useState<View>(initial?.view ?? "day");
@@ -636,10 +639,9 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
         let every = s.every_look;
         for (const { day, look, every: all } of looked) {
           if (all) {
-            every = { turn: look.turn, size: look.size };
-            looks = Object.fromEntries(Object.entries(looks).map(([d, v]) => [d, { ...v, turn: look.turn, size: look.size }]));
-          }
-          if (!all || look.x != null || day in looks) looks[day] = look;
+            every = { turn: 0, size: USUAL_SIZE, ...every, ...look };
+            looks = Object.fromEntries(Object.entries(looks).map(([d, v]) => [d, { ...v, ...look }]));
+          } else looks[day] = { ...(looks[day] ?? every ?? { turn: 0, size: USUAL_SIZE }), ...look };
         }
         return { ...s, skips: [...(s.skips ?? []), ...off], looks, every_look: every };
       });
@@ -1547,7 +1549,7 @@ type StickerActs = {
   onGone: (id: string) => void;
   onSkipped: (id: string, day: string) => void;
   onYearly: (id: string, kind: string | null) => void;
-  onLook: (id: string, day: string, look: DayLook, every: boolean) => void;
+  onLook: (id: string, day: string, look: Partial<DayLook>, every: boolean) => void;
 };
 type BoxStickers = { view: "month" | "week"; list: DaySticker[]; mine: MySticker[]; today: string; theme: Theme; acts: StickerActs };
 

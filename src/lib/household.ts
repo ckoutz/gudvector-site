@@ -224,8 +224,9 @@ export type MySticker = { id: string; title: string; width: number; height: numb
 // "year" (year null): every year; skips: days a repeating one was taken off just that day.
 // looks: how it sits on a day in the Day view's sticker zone: turn in degrees, size a share
 // of the biggest that fits, x/y 0-1 across the room left (none: its usual spot).
-export type DayLook = { turn: number; size: number; x?: number | null; y?: number | null };
-// every_look: a repeating one's turn and size on its days without their own look.
+// nx/ny: Month and Week nudge it from the box corner (shares of its biggest there).
+export type DayLook = { turn: number; size: number; x?: number | null; y?: number | null; nx?: number | null; ny?: number | null };
+// every_look: a repeating one's look on its days without their own.
 export type DaySticker = { id: string; year: number | null; month: number; day: number; kind: string; repeat?: "month" | "year" | null; skips?: string[]; looks?: Record<string, DayLook>; every_look?: DayLook | null };
 
 // Puts a sticker on a calendar day (GVAS refuses a third on one day, saying why).
@@ -249,7 +250,7 @@ export async function putDaySticker(key: string, body: { day: string; kind: stri
 
 // Saves how a sticker sits on one day (turned and sized); `every`: a repeating
 // one's turn and size on all its days.
-export async function setDayStickerLook(key: string, id: string, body: { day: string; every: boolean } & DayLook): Promise<boolean> {
+export async function setDayStickerLook(key: string, id: string, body: { day: string; every: boolean } & Partial<DayLook>): Promise<boolean> {
   if (!gvasEnv.apiUrl) return false;
   try {
     const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/day-stickers/${encodeURIComponent(id)}/look`, {
