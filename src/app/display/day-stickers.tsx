@@ -70,7 +70,7 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
   onGone: (id: string) => void;
   onSkipped: (id: string, day: string) => void;
   onYearly: (id: string, kind: string | null) => void;
-  onLook: (id: string, day: string, look: DayLook, every: boolean) => void;
+  onLook: (id: string, day: string, look: Partial<DayLook>, every: boolean) => void;
 }) {
   const on = stickersOn(list, day);
   const [picking, setPicking] = useState<Picking | null>(null);
@@ -187,13 +187,13 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
   const saveLook = async (id: string, look: DayLook, every: boolean, mode: Drag["mode"]) => {
     setAsking(null);
     // On all its days only what changed goes: a move its spot (this view's kind), else turn and size.
-    const sent: DayLook = !every
+    const sent: Partial<DayLook> = !every
       ? look
       : mode !== "move"
         ? { turn: look.turn, size: look.size }
         : view
-          ? { turn: look.turn, size: look.size, nx: look.nx, ny: look.ny }
-          : { turn: look.turn, size: look.size, x: look.x, y: look.y };
+          ? { nx: look.nx, ny: look.ny }
+          : { x: look.x, y: look.y };
     const res = await fetch(`/display/day-stickers/${encodeURIComponent(id)}/look`, {
       method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ day, ...sent, every }), cache: "no-store",
     }).catch(() => null);
@@ -277,6 +277,8 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
           const room = view ? (at as ReturnType<typeof placeBox>) : null;
           const keepTop = (o: number) => (room ? Math.max(o, -room.roomUp - at.top) : o);
           const keepRight = (o: number) => (room && boxed ? Math.max(o, at.left + at.box - boxed.width - room.roomRight) : o);
+          // Pushed in over the middle at the calendar's edge, the ✕ goes to the free bottom-left corner instead.
+          const xAt = keepTop(xOff) === xOff && keepRight(xOff) === xOff ? { right: xOff, top: xOff } : { left: xOff, bottom: xOff };
           return (
             <div
               key={s.id}
@@ -326,7 +328,7 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
                     onClick={() => (onTouch(), setNote(null), setWhole(false), setPicked(null), setTaking(s))}
                     aria-label="Take down sticker"
                     className="pointer-events-auto absolute z-50 flex h-11 w-11 items-center justify-center"
-                    style={{ right: keepRight(xOff), top: keepTop(xOff) }}
+                    style={xAt}
                   >
                     <span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-white text-[16px] font-bold leading-none text-white shadow-lg" style={{ background: "#d0342c" }}>
                       ✕

@@ -250,7 +250,7 @@ export async function putDaySticker(key: string, body: { day: string; kind: stri
 
 // Saves how a sticker sits on one day (turned and sized); `every`: a repeating
 // one's turn and size on all its days.
-export async function setDayStickerLook(key: string, id: string, body: { day: string; every: boolean } & DayLook): Promise<boolean> {
+export async function setDayStickerLook(key: string, id: string, body: { day: string; every: boolean } & Partial<DayLook>): Promise<boolean> {
   if (!gvasEnv.apiUrl) return false;
   try {
     const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/day-stickers/${encodeURIComponent(id)}/look`, {
