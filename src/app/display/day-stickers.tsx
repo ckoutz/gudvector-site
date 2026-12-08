@@ -306,7 +306,7 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
                     onClick={() => (onTouch(), setNote(null), setWhole(false), setPicked(null), setTaking(s))}
                     aria-label="Take down sticker"
                     className="pointer-events-auto absolute z-50 flex h-11 w-11 items-center justify-center"
-                    style={{ right: off, top: off }}
+                    style={view ? { right: 0, top: 0 } : { right: off, top: off }}
                   >
                     <span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-white text-[16px] font-bold leading-none text-white shadow-lg" style={{ background: "#d0342c" }}>
                       ✕
