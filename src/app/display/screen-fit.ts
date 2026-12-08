@@ -8,7 +8,8 @@ const KEY = "oma-screen-fit";
 // still sized for the old way round: the page lays out portrait-wide on a
 // landscape screen, the rest black and the bottom cut off. Then the page is
 // taller (or wider) than the screen can be that way round, so it reloads, at
-// most once a minute. Split View and the keyboard only ever make it smaller.
+// most once a minute, and not while something typed is unsaved (it tries again on
+// the next turn or wake). Split View and the keyboard only ever make it smaller.
 export function useScreenFit() {
   useEffect(() => {
     const standalone = matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
@@ -26,11 +27,15 @@ export function useScreenFit() {
       if (l === null || !short) return false;
       return (l ? window.innerHeight : window.innerWidth) > short + 20;
     };
+    const typing = () =>
+      [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")].some(
+        (el) => !["hidden", "checkbox", "radio", "button", "submit", "range", "color"].includes(el.type) && el.value.trim() !== "" && el.value !== el.defaultValue,
+      );
     const check = () => {
       window.clearTimeout(timer);
       // After the turn has settled.
       timer = window.setTimeout(() => {
-        if (document.visibilityState !== "visible" || !stale()) return;
+        if (document.visibilityState !== "visible" || !stale() || typing()) return;
         const last = Number(sessionStorage.getItem(KEY) ?? 0);
         if (Date.now() - last < 60_000) return;
         sessionStorage.setItem(KEY, String(Date.now()));
