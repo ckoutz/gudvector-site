@@ -1383,13 +1383,18 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd, onPick 
   const groups = new Set(data.members.filter((m) => m.is_group).map((m) => m.id));
   const todays = placed.filter((e) => onDay(e, day));
   const timed = todays.filter((e) => !e.all_day && !groups.has(e.member_id));
-  // Family events belong to everyone: one strip above the grid, not a copy per column.
-  const shared = todays
-    .filter((e) => groups.has(e.member_id) && !(e.all_day && ringIndex(data, e) >= 0))
-    .sort((a, b) => Number(b.all_day) - Number(a.all_day) || a.startMin - b.startMin);
+  // Family events belong to everyone, not a copy per column: all-day ones in a row
+  // above the grid, timed ones as one band across the columns, behind the people's own.
+  const shared = todays.filter((e) => groups.has(e.member_id) && e.all_day && ringIndex(data, e) < 0);
+  const band = todays
+    .filter((e) => !e.all_day && groups.has(e.member_id))
+    .map((e) => ({ e, s: e.startDay === day ? e.startMin : 0, f: e.endDay === day ? e.endMin : 24 * 60 }));
+  const bandLanes = lanes(band.map(({ e, s, f }) => ({ id: e.id, s, f })));
+  // One person's column: a band would sit wholly behind their cards, so Family's go beside them.
+  const solo = people.length === 1;
   // An hour of room around anything outside 7 AM to 9 PM.
-  const first = Math.min(7 * 60, ...timed.map((e) => (e.startDay === day ? e.startMin - 60 : 0)));
-  const last = Math.max(21 * 60, ...timed.map((e) => (e.endDay === day ? e.endMin + 60 : 24 * 60)));
+  const first = Math.min(7 * 60, ...band.map(({ s }) => (s ? s - 60 : 0)), ...timed.map((e) => (e.startDay === day ? e.startMin - 60 : 0)));
+  const last = Math.max(21 * 60, ...band.map(({ f }) => (f < 24 * 60 ? f + 60 : f)), ...timed.map((e) => (e.endDay === day ? e.endMin + 60 : 24 * 60)));
   const from = Math.max(0, Math.floor(first / 60) * 60);
   const to = Math.min(24 * 60, Math.ceil(last / 60) * 60);
   const span = to - from;
@@ -1451,11 +1456,6 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd, onPick 
             return (
               <div key={e.id} role="button" onClick={() => onPick?.(e)} className="min-w-0 shrink truncate rounded-md px-2 py-0.5 text-[13px] font-semibold" style={{ background: tint(e.title, theme.night, bg), borderLeft: `4px solid ${fg}`, color: theme.night ? fg : theme.ink }}>
                 {e.title}
-                {!e.all_day && (
-                  <span className="ml-1.5 font-normal" style={{ color: fg }}>
-                    {e.startDay === day ? `${timeLabel(e.startMin)} to ${timeLabel(e.endMin)}` : e.endDay === day ? `until ${timeLabel(e.endMin)}` : "all day"}
-                  </span>
-                )}
               </div>
             );
           })}
@@ -1490,15 +1490,18 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd, onPick 
               }
             >
               {(() => {
-                const column = timed
-                  .filter((e) => e.member_id === p.id)
-                  .map((e) => ({ e, s: e.startDay === day ? e.startMin : 0, f: e.endDay === day ? e.endMin : 24 * 60 }));
+                const column = [
+                  ...timed
+                    .filter((e) => e.member_id === p.id)
+                    .map((e) => ({ e, s: e.startDay === day ? e.startMin : 0, f: e.endDay === day ? e.endMin : 24 * 60 })),
+                  ...(solo ? band : []),
+                ];
                 const placedLanes = lanes(column.map(({ e, s, f }) => ({ id: e.id, s, f })));
                 return column.map(({ e, s, f }) => {
                   const { lane, of } = placedLanes.get(e.id) ?? { lane: 0, of: 1 };
                   const [bg, fg] = theme.cards[Math.min(memberIndex(data.members, e.member_id), theme.cards.length - 1)];
                   return (
-                    <div key={e.id} role="button" onClick={() => onPick?.(e)} className="absolute overflow-hidden rounded-md px-2 py-1" style={{ left: `calc(${(lane / of) * 100}% + ${lane ? 2 : 0}px)`, width: `calc(${100 / of}% - ${of > 1 ? 2 : 0}px)`, top: pct(s), height: `max(26px, calc(${pct(f)} - ${pct(s)} - 2px))`, background: tint(e.title, theme.night, bg), borderLeft: `4px solid ${fg}` }}>
+                    <div key={e.id} role="button" onClick={() => onPick?.(e)} className="absolute z-[2] overflow-hidden rounded-md px-2 py-1" style={{ left: `calc(${(lane / of) * 100}% + ${lane ? 2 : 0}px)`, width: `calc(${100 / of}% - ${of > 1 ? 2 : 0}px)`, top: pct(s), height: `max(26px, calc(${pct(f)} - ${pct(s)} - 2px))`, background: tint(e.title, theme.night, bg), borderLeft: `4px solid ${fg}` }}>
                       <div className={of > 1 ? "line-clamp-2 text-[12px] font-semibold leading-[1.15]" : "truncate text-[14px] font-semibold"} style={{ color: theme.night ? fg : theme.ink }}>
                         {e.title}
                         <span className={`ml-2 text-[12px] font-normal ${of > 1 ? "hidden" : ""}`} style={{ color: fg }}>
@@ -1513,6 +1516,24 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd, onPick 
             </div>
           ))}
         </div>
+        {band.length > 0 && !solo && (
+          <div className="pointer-events-none absolute inset-0 left-[68px] z-[1]" aria-label="Family, at its times">
+            {band.map(({ e, s, f }) => {
+              const { lane, of } = bandLanes.get(e.id) ?? { lane: 0, of: 1 };
+              const [bg, fg] = theme.cards[Math.min(memberIndex(data.members, e.member_id), theme.cards.length - 1)];
+              return (
+                <div key={e.id} role="button" onClick={() => onPick?.(e)} className="pointer-events-auto absolute overflow-hidden rounded-md px-2 py-1" style={{ left: `calc(${(lane / of) * 100}% + ${lane ? 2 : 0}px)`, width: `calc(${100 / of}% - ${of > 1 ? 2 : 0}px)`, top: pct(s), height: `max(26px, calc(${pct(f)} - ${pct(s)} - 2px))`, background: tint(e.title, theme.night, bg), borderLeft: `4px solid ${fg}` }}>
+                  <div className="truncate text-[14px] font-semibold" style={{ color: theme.night ? fg : theme.ink }}>
+                    {e.title}
+                    <span className="ml-2 text-[12px] font-normal" style={{ color: fg }}>
+                      {timeLabel(s)} to {timeLabel(f)}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );
