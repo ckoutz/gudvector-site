@@ -146,7 +146,7 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
     const at = d && spots.find((p) => p.s.id === d.id)?.at;
     if (!d || !zone || !at) return;
     e.stopPropagation();
-    const dx = e.clientX - d.x0, dy = e.clientY - d.y0;
+    const dx = (e.clientX - d.x0) / zone.scale, dy = (e.clientY - d.y0) / zone.scale;
     if (!d.moved && Math.hypot(dx, dy) < 6) return;
     d.moved = true;
     const now = { ...d.from };

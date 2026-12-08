@@ -12,7 +12,9 @@ export const STICKER_GAP = 8;
 export const SMALLEST = 0.3;
 export const USUAL_SIZE = 0.9;
 
-export type Zone = { left: number; top: number; width: number; height: number };
+// In the screen's own px; `scale` is how much the Text size setting zooms them
+// (pointer moves come in zoomed px).
+export type Zone = { left: number; top: number; width: number; height: number; scale: number };
 
 // `box` holds the Day view; its header row is marked data-zone-header (the stickers'
 // own corner inside it data-stickers, things there to keep clear data-zone-keep) and
@@ -22,6 +24,7 @@ export function measureZone(box: HTMLElement): Zone | null {
   const floor = box.querySelector<HTMLElement>("[data-zone-floor]");
   if (!header || !floor) return null;
   const b = box.getBoundingClientRect();
+  const scale = box.offsetWidth > 0 ? b.width / box.offsetWidth : 1;
   let left = 0;
   for (const el of header.querySelectorAll<HTMLElement>(":scope > :not([data-stickers]), [data-zone-keep]")) {
     const r = el.getBoundingClientRect();
@@ -31,7 +34,7 @@ export function measureZone(box: HTMLElement): Zone | null {
   if (last) left = Math.max(left, last.getBoundingClientRect().left - b.left);
   const top = header.getBoundingClientRect().top - b.top;
   const bottom = floor.getBoundingClientRect().top - b.top;
-  return { left, top, width: Math.max(0, b.width - left), height: Math.max(0, bottom - top) };
+  return { left: left / scale, top: top / scale, width: Math.max(0, b.width - left) / scale, height: Math.max(0, bottom - top) / scale, scale };
 }
 
 // Where a sticker sits: its turned box (`box` px square) inside the zone, `x`/`y`
