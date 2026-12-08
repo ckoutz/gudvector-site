@@ -1178,6 +1178,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                     {shown !== today && <TodayPill theme={theme} onClick={() => (touch(), setAnchor(null), setCameFrom(null))} />}
                     <div className="ml-auto">
                       <DayStickers
+                        key={shown}
                         day={shown}
                         today={today}
                         list={dayStickers}
