@@ -222,8 +222,9 @@ export type BoardSticker = { kind: string; turn: number };
 export type MySticker = { id: string; title: string; width: number; height: number };
 // repeat "month": on `day` of every month from year/month (the last day in shorter months);
 // "year" (year null): every year; skips: days a repeating one was taken off just that day.
-// looks: how it sits on a day (turn in degrees, size a share of the Day view's header strip).
-export type DayLook = { turn: number; size: number };
+// looks: how it sits on a day in the Day view's sticker zone: turn in degrees, size a share
+// of the biggest that fits, x/y 0-1 across the room left (none: its usual spot).
+export type DayLook = { turn: number; size: number; x?: number | null; y?: number | null };
 export type DaySticker = { id: string; year: number | null; month: number; day: number; kind: string; repeat?: "month" | "year" | null; skips?: string[]; looks?: Record<string, DayLook> };
 
 // Puts a sticker on a calendar day (GVAS refuses a third on one day, saying why).

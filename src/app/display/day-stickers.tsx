@@ -1,19 +1,18 @@
 "use client";
 
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { DayLook, DaySticker, MySticker } from "@/lib/household";
 import { YEARLY_STICKER, type YearlyMark } from "@/lib/yearly";
 import { CloseX } from "./close-x";
 import type { Theme } from "./counter";
 import { MINE, StickerArt, stickerName, stickerTray } from "./stickers";
+import { measureZone, placeIn, SMALLEST, USUAL_SIZE, usualSpot, type Zone } from "./sticker-zone";
 
 // Stickers on calendar days: a fixed small slot (Month: by the date; Week: in
-// the day's header), never over event text; big in the Day view's header strip,
-// which grows to fit them (up to STRIP px). Kept by Oma, never in Google.
+// the day's header), never over event text; bigger in the Day view's sticker zone
+// (sticker-zone.ts). Kept by Oma, never in Google.
 export const DAY_MAX = 2;
-const STRIP = 100;
-const SIZES = [0.3, 1] as const;
-const LOOK: DayLook = { turn: 0, size: 0.75 };
+const LOOK: DayLook = { turn: 0, size: USUAL_SIZE };
 export const lookOf = (s: DaySticker, day: string): DayLook => s.looks?.[day] ?? LOOK;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const FULL = "This day has 2 stickers, the most a day holds. Take one down first.";
@@ -63,11 +62,11 @@ function nameOf(kind: string, mine: MySticker[]): string {
 
 type Picking = { mark: YearlyMark | null };
 
-type Drag = { id: string; mode: "turn" | "size"; cx: number; cy: number; a0: number; x0: number; y0: number; from: DayLook; now: DayLook };
+type Drag = { id: string; mode: "turn" | "size" | "move"; cx: number; cy: number; a0: number; x0: number; y0: number; from: DayLook; now: DayLook; moved: boolean };
 
-// On an opened day: its stickers, big in the header strip (tap one to turn, size or
-// take it down, with Yes), a small + while the day has room, and a birthday's or
-// anniversary's own sticker to change.
+// On an opened day: its stickers in the sticker zone (tap one to move, turn, size or
+// take it down, with Yes), a small + in the corner while the day has room, and a
+// birthday's or anniversary's own sticker to change.
 export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onAdded, onGone, onSkipped, onYearly, onLook }: {
   day: string;
   today: string;
@@ -91,51 +90,88 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
   const [whole, setWhole] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // The sticker tapped to turn, size or take down, and a turn or resize under way.
+  // The sticker tapped to move, turn, size or take down, and a change under way.
   const [picked, setPicked] = useState<string | null>(null);
   const [live, setLive] = useState<{ id: string; look: DayLook } | null>(null);
   const drag = useRef<Drag | null>(null);
-  const strip = useRef<HTMLDivElement>(null);
+  const justMoved = useRef(false);
+  const layer = useRef<HTMLDivElement>(null);
+  const [zone, setZone] = useState<Zone | null>(null);
+  useLayoutEffect(() => {
+    const box = layer.current?.offsetParent as HTMLElement | null;
+    if (!box) return;
+    const measure = () => setZone(measureZone(box));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(box);
+    for (const el of box.querySelectorAll("[data-zone-header], [data-zone-header] > *, [data-zone-floor]")) ro.observe(el);
+    return () => ro.disconnect();
+  }, [marks.length, note]);
   useEffect(() => {
     if (!picked) return;
     const away = (e: PointerEvent) => {
-      if (!strip.current?.contains(e.target as Node)) setPicked(null);
+      if (!layer.current?.contains(e.target as Node)) setPicked(null);
     };
     document.addEventListener("pointerdown", away);
     return () => document.removeEventListener("pointerdown", away);
   }, [picked]);
 
-  const grab = (s: DaySticker, mode: Drag["mode"]) => (e: ReactPointerEvent<HTMLSpanElement>) => {
+  // Each sticker's spot in the zone: its usual spot (the second beside where a
+  // new first one goes) unless it was moved.
+  const spots = zone
+    ? on.map((s, i) => {
+        const look = live?.id === s.id ? live.look : lookOf(s, day);
+        return { s, look, at: placeIn(zone, look, usualSpot(zone, i, placeIn(zone, LOOK, { x: 1, y: 0 }).box, on.length < DAY_MAX)) };
+      })
+    : [];
+
+  const grab = (s: DaySticker, mode: Drag["mode"]) => (e: ReactPointerEvent<HTMLElement>) => {
     e.stopPropagation();
     onTouch();
-    const r = (e.currentTarget.parentElement as HTMLElement).getBoundingClientRect();
+    const r = (mode === "move" ? e.currentTarget : (e.currentTarget.parentElement as HTMLElement)).getBoundingClientRect();
     const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-    // A turn still saving is the one showing, so resizing next keeps it.
-    const from = live?.id === s.id ? live.look : lookOf(s, day);
-    drag.current = { id: s.id, mode, cx, cy, a0: Math.atan2(e.clientY - cy, e.clientX - cx), x0: e.clientX, y0: e.clientY, from, now: from };
+    // A change still saving is the one showing, so the next one keeps it.
+    let from = live?.id === s.id ? live.look : lookOf(s, day);
+    const spot = spots.find((p) => p.s.id === s.id);
+    if (mode === "move" && zone && spot && (from.x == null || from.y == null)) {
+      // Moving from its usual spot: start from where it shows.
+      const roomX = zone.width - spot.at.box, roomY = zone.height - spot.at.box;
+      from = { ...from, x: roomX > 0 ? (spot.at.left - zone.left) / roomX : 0, y: roomY > 0 ? (spot.at.top - zone.top) / roomY : 0 };
+    }
+    drag.current = { id: s.id, mode, cx, cy, a0: Math.atan2(e.clientY - cy, e.clientX - cx), x0: e.clientX, y0: e.clientY, from, now: from, moved: false };
     e.currentTarget.setPointerCapture?.(e.pointerId);
   };
-  const move = (e: ReactPointerEvent<HTMLSpanElement>) => {
+  const move = (e: ReactPointerEvent<HTMLElement>) => {
     const d = drag.current;
-    if (!d) return;
+    const at = d && spots.find((p) => p.s.id === d.id)?.at;
+    if (!d || !zone || !at) return;
     e.stopPropagation();
-    let { turn, size } = d.from;
+    const dx = (e.clientX - d.x0) / zone.scale, dy = (e.clientY - d.y0) / zone.scale;
+    if (!d.moved && Math.hypot(dx, dy) < 6) return;
+    d.moved = true;
+    const now = { ...d.from };
     if (d.mode === "turn") {
-      turn = Math.round(d.from.turn + ((Math.atan2(e.clientY - d.cy, e.clientX - d.cx) - d.a0) * 180) / Math.PI);
-      turn = ((((turn + 180) % 360) + 360) % 360) - 180;
+      const turn = Math.round(d.from.turn + ((Math.atan2(e.clientY - d.cy, e.clientX - d.cx) - d.a0) * 180) / Math.PI);
+      now.turn = ((((turn + 180) % 360) + 360) % 360) - 180;
+    } else if (d.mode === "size") {
+      now.size = Math.round(Math.min(1, Math.max(SMALLEST, d.from.size + (dx + dy) / 2 / at.fit)) * 100) / 100;
     } else {
-      const grew = (e.clientX - d.x0 + (e.clientY - d.y0)) / 2;
-      size = Math.round(Math.min(SIZES[1], Math.max(SIZES[0], d.from.size + grew / STRIP)) * 100) / 100;
+      // Kept inside the zone: x and y run 0-1 across the room left.
+      const roomX = zone.width - at.box, roomY = zone.height - at.box;
+      const clamp = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
+      now.x = roomX > 0 ? clamp((d.from.x ?? 0) + dx / roomX) : 0;
+      now.y = roomY > 0 ? clamp((d.from.y ?? 0) + dy / roomY) : 0;
     }
-    d.now = { turn, size };
-    setLive({ id: d.id, look: d.now });
+    d.now = now;
+    setLive({ id: d.id, look: now });
   };
-  const drop = async (e: ReactPointerEvent<HTMLSpanElement>) => {
+  const drop = async (e: ReactPointerEvent<HTMLElement>) => {
     const d = drag.current;
     drag.current = null;
     if (!d) return;
     e.stopPropagation();
-    if (d.now.turn === d.from.turn && d.now.size === d.from.size) return setLive(null);
+    if (!d.moved) return setLive(null);
+    if (d.mode === "move") justMoved.current = true;
     const res = await fetch(`/display/day-stickers/${encodeURIComponent(d.id)}/look`, {
       method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ day, ...d.now }), cache: "no-store",
     }).catch(() => null);
@@ -205,69 +241,84 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
 
   const kinds = tray === "mine" ? mine.map(mineKind) : stickerTray(today)[tray];
   return (
-    <div ref={strip} className="flex flex-auto flex-wrap items-center justify-end gap-2">
+    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+      {/* On top, inside the sticker zone only. */}
+      <div ref={layer} className="pointer-events-none absolute inset-0 z-[5]">
+        {spots.map(({ s, look, at }) => {
+          const name = nameOf(s.kind, mine);
+          const chosen = picked === s.id;
+          // On a small sticker the handles sit off its corners, leaving it to drag.
+          const off = at.box < 80 ? -40 : -12;
+          return (
+            <div
+              key={s.id}
+              className="pointer-events-auto absolute"
+              style={{ left: at.left, top: at.top, width: at.box, height: at.box, touchAction: chosen ? "none" : undefined }}
+              {...(chosen ? handle(s, "move") : {})}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  if (justMoved.current) return void (justMoved.current = false);
+                  onTouch();
+                  setNote(null);
+                  setPicked(chosen ? null : s.id);
+                }}
+                aria-label={`The ${name} sticker; tap to move, turn, size or take it down`}
+                aria-pressed={chosen}
+                className="absolute rounded-lg"
+                style={{ left: (at.box - at.px) / 2, top: (at.box - at.px) / 2, width: at.px, height: at.px, transform: `rotate(${look.turn}deg)`, outline: chosen ? "2px dashed #2f6b3a" : undefined, outlineOffset: 3 }}
+              >
+                <StickerArt kind={s.kind} />
+              </button>
+              {chosen && (
+                <>
+                  <span
+                    role="button"
+                    aria-label="Turn the sticker"
+                    className="absolute z-50 flex h-11 w-11 items-center justify-center rounded-full border-2 bg-white text-[20px] shadow-lg"
+                    style={{ left: off, top: off, borderColor: "#2f6b3a", color: "#2f6b3a", touchAction: "none" }}
+                    {...handle(s, "turn")}
+                  >
+                    ⟳
+                  </span>
+                  <span
+                    role="button"
+                    aria-label="Make the sticker bigger or smaller"
+                    className="absolute z-50 flex h-11 w-11 items-center justify-center rounded-full border-2 bg-white text-[18px] shadow-lg"
+                    style={{ right: off, bottom: off, borderColor: "#2f6b3a", color: "#2f6b3a", touchAction: "none" }}
+                    {...handle(s, "size")}
+                  >
+                    ⤡
+                  </span>
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={() => (onTouch(), setNote(null), setWhole(false), setPicked(null), setTaking(s))}
+                    className="absolute left-1/2 top-full z-50 min-h-11 -translate-x-1/2 whitespace-nowrap rounded-full px-4 text-[15px] font-semibold text-white shadow-lg"
+                    style={{ marginTop: off < -12 ? 48 : 16, background: "#8a3b12" }}
+                  >
+                    Take down
+                  </button>
+                </>
+              )}
+            </div>
+          );
+        })}
+      </div>
       {marks.map((m) => (
-        <button key={m.id} type="button" onClick={() => open(m)} className="flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-[14px] font-semibold" style={{ borderColor: theme.line, background: theme.panel }}>
+        <button key={m.id} data-zone-keep type="button" onClick={() => open(m)} className="flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-[14px] font-semibold" style={{ borderColor: theme.line, background: theme.panel }}>
           <span className="block h-6 w-6" aria-hidden><StickerArt kind={m.sticker} /></span>
           Change {m.kind === "birthday" ? "birthday" : m.kind === "anniversary" ? "anniversary" : "its"} sticker
         </button>
       ))}
-      {on.map((s) => {
-        const look = live?.id === s.id ? live.look : lookOf(s, day);
-        const px = Math.round(look.size * STRIP);
-        const name = nameOf(s.kind, mine);
-        return (
-          // A turned square reaches about a fifth past its box; the margin keeps it in the strip.
-          <div key={s.id} className="relative shrink-0" style={{ width: px, height: px, margin: Math.round(px * 0.11) }}>
-            <button
-              type="button"
-              onClick={() => (onTouch(), setNote(null), setPicked(picked === s.id ? null : s.id))}
-              aria-label={`The ${name} sticker; tap to turn, size or take it down`}
-              aria-pressed={picked === s.id}
-              className="block h-full w-full rounded-lg"
-              style={{ transform: `rotate(${look.turn}deg)`, outline: picked === s.id ? "2px dashed #2f6b3a" : undefined, outlineOffset: 3 }}
-            >
-              <StickerArt kind={s.kind} />
-            </button>
-            {picked === s.id && (
-              <>
-                <span
-                  role="button"
-                  aria-label="Turn the sticker"
-                  className="absolute -left-3 -top-3 z-50 flex h-11 w-11 items-center justify-center rounded-full border-2 bg-white text-[20px] shadow-lg"
-                  style={{ borderColor: "#2f6b3a", color: "#2f6b3a", touchAction: "none" }}
-                  {...handle(s, "turn")}
-                >
-                  ⟳
-                </span>
-                <span
-                  role="button"
-                  aria-label="Make the sticker bigger or smaller"
-                  className="absolute -bottom-3 -right-3 z-50 flex h-11 w-11 items-center justify-center rounded-full border-2 bg-white text-[18px] shadow-lg"
-                  style={{ borderColor: "#2f6b3a", color: "#2f6b3a", touchAction: "none" }}
-                  {...handle(s, "size")}
-                >
-                  ⤡
-                </span>
-                <button
-                  type="button"
-                  onClick={() => (onTouch(), setNote(null), setWhole(false), setPicked(null), setTaking(s))}
-                  className="absolute left-1/2 top-full z-50 mt-4 min-h-11 -translate-x-1/2 whitespace-nowrap rounded-full px-4 text-[15px] font-semibold text-white shadow-lg"
-                  style={{ background: "#8a3b12" }}
-                >
-                  Take down
-                </button>
-              </>
-            )}
-          </div>
-        );
-      })}
+      {note && !picking && !taking && <span data-zone-keep role="status" className="text-[14px]" style={{ color: "#8a3b12" }}>{note}</span>}
+      <span className="flex-1" />
       {on.length < DAY_MAX && (
-        <button type="button" onClick={() => open(null)} aria-label="Add a sticker to this day" className="flex h-11 w-11 shrink-0 items-start justify-end self-start">
+        <button type="button" onClick={() => open(null)} aria-label="Add a sticker to this day" className="relative z-[4] flex h-11 w-11 shrink-0 items-center justify-center">
           <span className="flex h-8 w-8 items-center justify-center rounded-full border text-[20px] leading-none" style={{ borderColor: theme.line, background: theme.panel, color: theme.ink }}>+</span>
         </button>
       )}
-      {note && !picking && !taking && <span role="status" className="text-[14px]" style={{ color: "#8a3b12" }}>{note}</span>}
 
       {picking && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center" style={{ background: "#0005" }} onClick={(e) => e.target === e.currentTarget && setPicking(null)}>

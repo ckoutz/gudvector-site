@@ -1175,9 +1175,10 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
               {/* Kept loaded while another view shows, so coming back is instant. */}
               <div className={board ? "contents" : "hidden"}>{boardView(data)}</div>
               {board ? null : view === "day" ? (
-              <>
+              // Positions the Day view's sticker zone (sticker-zone.ts).
+              <div className="relative flex min-h-0 flex-1 flex-col">
                 {(
-                  <div className="mb-2 flex flex-wrap items-center gap-3">
+                  <div data-zone-header className="mb-2 flex flex-wrap items-center gap-3">
                     {cameFrom && (
                     <button
                       type="button"
@@ -1200,7 +1201,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                     {showHolidays && shown !== today && holidayOn(shown) && <HolidayTag name={holidayOn(shown)!} night={theme.night} />}
                     {shown !== today && <YearlyTags marks={yearlyOn(yearly, shown)} night={theme.night} />}
                     {shown !== today && <TodayPill theme={theme} onClick={() => (touch(), setAnchor(null), setCameFrom(null))} />}
-                    <div className="ml-auto flex flex-auto justify-end">
+                    <div data-stickers className="flex flex-auto">
                       <DayStickers
                         key={shown}
                         day={shown}
@@ -1221,7 +1222,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                 )}
                 {shown === today && weather && <WeatherStrip weather={weather} tz={tz} now={now} theme={theme} />}
                 <DayView data={data} placed={placed} day={shown} theme={theme} nowMin={shown === today ? here.minutes : null} focus={focus} pick={pick} onAdd={shown >= today ? addFor : undefined} onPick={(e) => pickEvent(e, shown)} />
-              </>
+              </div>
             ) : (
               <>
                 <div className="mb-2 flex items-center justify-between gap-3">
@@ -1404,7 +1405,7 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd, onPick 
   const labelled = (h: number) => rowPx >= 18 || (h / 60) % 2 === 0;
   return (
     <div className="flex min-h-0 flex-1 flex-col rounded-2xl border p-4" style={{ background: theme.panel, borderColor: theme.line }}>
-      <div className="grid gap-3" style={{ gridTemplateColumns: `56px repeat(${people.length}, minmax(0, 1fr))` }}>
+      <div data-zone-floor className="grid gap-3" style={{ gridTemplateColumns: `56px repeat(${people.length}, minmax(0, 1fr))` }}>
         <div />
         {people.map((p) => {
           const mine = todays.filter((e) => e.member_id === p.id || groups.has(e.member_id));
