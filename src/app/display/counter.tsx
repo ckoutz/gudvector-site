@@ -82,8 +82,8 @@ const RING_NIGHT = ["#f0a06a", "#e58aa8", "#a58cf0", "#6cc4dc", "#9ca3af"];
 const CARD_DAY = [["#d6e8f0", "#1d4f6b"], ["#f5dbe4", "#7a2445"], ["#f5e3c3", "#7a4d10"], ["#ebe6da", "#3d3a33"]];
 const CARD_NIGHT = [["#17323d", "#9fd3e6"], ["#3a1b27", "#f0a9c2"], ["#3a2c14", "#f0c98a"], ["#2a2924", "#ddd7c8"]];
 
-type LocalStickers = { base: DisplayData | null; added: DaySticker[]; gone: string[]; kinds: Record<string, string | null> };
-const NO_LOCAL: LocalStickers = { base: null, added: [], gone: [], kinds: {} };
+type LocalStickers = { base: DisplayData | null; added: DaySticker[]; gone: string[]; skipped: { id: string; day: string }[]; kinds: Record<string, string | null> };
+const NO_LOCAL: LocalStickers = { base: null, added: [], gone: [], skipped: [], kinds: {} };
 
 export type Theme = {
   night: boolean;
@@ -608,12 +608,18 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   // Stickers on days: every fetch sends them all; ones put on or taken down here show at once.
   const dayAdded = mineNow.added;
   const dayGone = mineNow.gone;
+  const daySkipped = mineNow.skipped;
   const sentDayStickers = data?.day_stickers ?? upcoming?.day_stickers;
   const dayStickers = useMemo(() => {
     const sent = sentDayStickers ?? [];
     const ids = new Set(sent.map((s) => s.id));
-    return [...sent, ...dayAdded.filter((s) => !ids.has(s.id))].filter((s) => !dayGone.includes(s.id));
-  }, [sentDayStickers, dayAdded, dayGone]);
+    return [...sent, ...dayAdded.filter((s) => !ids.has(s.id))]
+      .filter((s) => !dayGone.includes(s.id))
+      .map((s) => {
+        const off = daySkipped.filter((k) => k.id === s.id).map((k) => k.day);
+        return off.length ? { ...s, skips: [...(s.skips ?? []), ...off] } : s;
+      });
+  }, [sentDayStickers, dayAdded, dayGone, daySkipped]);
   const planeShown = camWorking || !!flightSign;
   const weather = useMemo(() => inUnits(data?.weather ?? upcoming?.weather ?? null, celsius), [data, upcoming, celsius]);
   // Stable across clock ticks, so Week and Month don't redraw every 15 seconds.
@@ -1199,6 +1205,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                         onTouch={touch}
                         onAdded={(s) => (changeLocal((l) => ({ added: [...l.added, s] })), refreshNow())}
                         onGone={(id) => (changeLocal((l) => ({ gone: [...l.gone, id] })), refreshNow())}
+                        onSkipped={(id, day) => (changeLocal((l) => ({ skipped: [...l.skipped, { id, day }] })), refreshNow())}
                         onYearly={(id, kind) => (changeLocal((l) => ({ kinds: { ...l.kinds, [id]: kind } })), refreshNow())}
                       />
                     </div>
