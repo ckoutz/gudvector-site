@@ -251,7 +251,7 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
           return (
             <div
               key={s.id}
-              className="pointer-events-auto absolute"
+              className={`${view ? "pointer-events-none" : "pointer-events-auto"} absolute`}
               style={{ left: at.left, top: at.top, width: at.box, height: at.box, touchAction: chosen ? "none" : undefined }}
               {...(chosen && !view ? handle(s, "move") : {})}
             >
@@ -265,7 +265,7 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
                 }}
                 aria-label={`The ${name} sticker; tap to ${view ? "turn" : "move, turn, size"} or take it down`}
                 aria-pressed={chosen}
-                className="absolute rounded-lg"
+                className="pointer-events-auto absolute rounded-lg"
                 style={{ left: (at.box - at.px) / 2, top: (at.box - at.px) / 2, width: at.px, height: at.px, transform: `rotate(${look.turn}deg)`, outline: chosen ? "2px dashed #2f6b3a" : undefined, outlineOffset: 3 }}
               >
                 <StickerArt kind={s.kind} />
@@ -275,7 +275,7 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
                   <span
                     role="button"
                     aria-label="Turn the sticker"
-                    className="absolute z-50 flex h-11 w-11 items-center justify-center rounded-full border-2 bg-white text-[20px] shadow-lg"
+                    className="pointer-events-auto absolute z-50 flex h-11 w-11 items-center justify-center rounded-full border-2 bg-white text-[20px] shadow-lg"
                     style={{ left: off, top: off, borderColor: "#2f6b3a", color: "#2f6b3a", touchAction: "none" }}
                     {...handle(s, "turn")}
                   >
@@ -285,7 +285,7 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
                   <span
                     role="button"
                     aria-label="Make the sticker bigger or smaller"
-                    className="absolute z-50 flex h-11 w-11 items-center justify-center rounded-full border-2 bg-white text-[18px] shadow-lg"
+                    className="pointer-events-auto absolute z-50 flex h-11 w-11 items-center justify-center rounded-full border-2 bg-white text-[18px] shadow-lg"
                     style={{ right: off, bottom: off, borderColor: "#2f6b3a", color: "#2f6b3a", touchAction: "none" }}
                     {...handle(s, "size")}
                   >
@@ -296,8 +296,8 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
                     type="button"
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={() => (onTouch(), setNote(null), setWhole(false), setPicked(null), setTaking(s))}
-                    className="absolute left-1/2 top-full z-50 min-h-11 -translate-x-1/2 whitespace-nowrap rounded-full px-4 text-[15px] font-semibold text-white shadow-lg"
-                    style={{ marginTop: off < -12 ? 48 : 16, background: "#8a3b12" }}
+                    className={`pointer-events-auto absolute left-1/2 z-50 min-h-11 -translate-x-1/2 whitespace-nowrap rounded-full px-4 text-[15px] font-semibold text-white shadow-lg ${view ? "top-1/2 -translate-y-1/2" : "top-full"}`}
+                    style={{ marginTop: view ? 0 : off < -12 ? 48 : 16, background: "#8a3b12" }}
                   >
                     Take down
                   </button>
