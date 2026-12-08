@@ -1200,7 +1200,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                     {showHolidays && shown !== today && holidayOn(shown) && <HolidayTag name={holidayOn(shown)!} night={theme.night} />}
                     {shown !== today && <YearlyTags marks={yearlyOn(yearly, shown)} night={theme.night} />}
                     {shown !== today && <TodayPill theme={theme} onClick={() => (touch(), setAnchor(null), setCameFrom(null))} />}
-                    <div className="ml-auto flex min-w-0 flex-1 justify-end">
+                    <div className="ml-auto flex flex-auto justify-end">
                       <DayStickers
                         key={shown}
                         day={shown}

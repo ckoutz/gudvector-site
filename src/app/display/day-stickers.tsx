@@ -205,7 +205,7 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
 
   const kinds = tray === "mine" ? mine.map(mineKind) : stickerTray(today)[tray];
   return (
-    <div ref={strip} className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
+    <div ref={strip} className="flex flex-auto flex-wrap items-center justify-end gap-2">
       {marks.map((m) => (
         <button key={m.id} type="button" onClick={() => open(m)} className="flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-[14px] font-semibold" style={{ borderColor: theme.line, background: theme.panel }}>
           <span className="block h-6 w-6" aria-hidden><StickerArt kind={m.sticker} /></span>
