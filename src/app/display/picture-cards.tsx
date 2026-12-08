@@ -106,6 +106,12 @@ export function PictureCards({ cards, theme, onAction, mover }: {
   };
   const button: CSSProperties = { borderColor: "#0003", background: "#fffdf8", color: "#222" };
   const all = [...board, ...shelf];
+  // A card nobody has moved yet comes in front of the moved ones, so a new
+  // picture never lands hidden under them.
+  const place = (key: string, pinned: boolean, i: number) => {
+    const at = mover?.place(key, pinned ? 40 : 10 + Math.min(i, 9));
+    return at?.position || pinned ? at : mover?.place(key, 30 + Math.min(i, 9));
+  };
   return (
     <div className={`${mover?.free ? "" : "relative "}min-h-0 flex-1`}>
       {board.map((card, i) => {
@@ -130,7 +136,7 @@ export function PictureCards({ cards, theme, onAction, mover }: {
             }}
             className="absolute block"
             {...mover?.item(key, false)}
-            style={spotted(mover?.place(key, card.pinned ? 40 : 10 + Math.min(i, 9)), tilt, {
+            style={spotted(place(key, card.pinned, i), tilt, {
               left: `${left}%`,
               top: `${top}%`,
               height: `${(100 / rowsN) * 0.92}%`,

@@ -89,7 +89,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
           </span>
         </div>
         <p className="flex flex-wrap items-center gap-3 text-[14px] text-[#6b665c]">
-          Version {process.env.DISPLAY_BUILD} · {built()}
+          Screen software from {built()} (version {process.env.DISPLAY_BUILD}). The calendar itself updates every 30 seconds.
           {/* A full page load, so the screen picks up the newest version; pairing is kept. */}
           <a href="/display" data-leave className="flex min-h-11 items-center rounded-xl border border-[#e7e1d4] bg-white px-4 text-[15px] font-semibold text-[#24211c]">Refresh now</a>
         </p>
