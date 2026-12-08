@@ -106,11 +106,12 @@ export function PictureCards({ cards, theme, onAction, mover }: {
   };
   const button: CSSProperties = { borderColor: "#0003", background: "#fffdf8", color: "#222" };
   const all = [...board, ...shelf];
-  // A card nobody has moved yet comes in front of the moved ones, so a new
-  // picture never lands hidden under them.
+  // A card nobody has moved yet sits just under the front-most moved item, so
+  // a new picture never lands hidden under the rest, a tap still raises what
+  // it covers above it, and the Shelf button (z-30) stays on top.
   const place = (key: string, pinned: boolean, i: number) => {
     const at = mover?.place(key, pinned ? 40 : 10 + Math.min(i, 9));
-    return at?.position || pinned ? at : mover?.place(key, 30 + Math.min(i, 9));
+    return at?.position || pinned ? at : mover?.place(key, 28);
   };
   return (
     <div className={`${mover?.free ? "" : "relative "}min-h-0 flex-1`}>
