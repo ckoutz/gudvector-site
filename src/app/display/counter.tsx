@@ -82,6 +82,9 @@ const RING_NIGHT = ["#f0a06a", "#e58aa8", "#a58cf0", "#6cc4dc", "#9ca3af"];
 const CARD_DAY = [["#d6e8f0", "#1d4f6b"], ["#f5dbe4", "#7a2445"], ["#f5e3c3", "#7a4d10"], ["#ebe6da", "#3d3a33"]];
 const CARD_NIGHT = [["#17323d", "#9fd3e6"], ["#3a1b27", "#f0a9c2"], ["#3a2c14", "#f0c98a"], ["#2a2924", "#ddd7c8"]];
 
+type LocalStickers = { base: DisplayData | null; added: DaySticker[]; gone: string[]; kinds: Record<string, string | null> };
+const NO_LOCAL: LocalStickers = { base: null, added: [], gone: [], kinds: {} };
+
 export type Theme = {
   night: boolean;
   bg: string;
@@ -586,8 +589,16 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   // Each fetch sends the ones with a Google date in its own range; together they cover the views and Coming up.
   const shownYearly = data?.yearly;
   const soonYearly = upcoming?.yearly;
-  // Changed on this screen, until the next fetch brings it.
-  const [yearlyKinds, setYearlyKinds] = useState<Record<string, string | null>>({});
+  // Sticker changes made on this screen show at once and last until the next fetch,
+  // which then speaks for every screen.
+  const [placedHere, setPlacedHere] = useState<LocalStickers>(NO_LOCAL);
+  const mineNow = placedHere.base === (data ?? null) ? placedHere : NO_LOCAL;
+  const changeLocal = (f: (l: LocalStickers) => Partial<LocalStickers>) =>
+    setPlacedHere((l) => {
+      const now = l.base === (data ?? null) ? l : NO_LOCAL;
+      return { ...now, ...f(now), base: data ?? null };
+    });
+  const yearlyKinds = mineNow.kinds;
   const yearly = useMemo(() => {
     if (!showYearly) return [];
     const byId = new Map<string, Yearly>();
@@ -595,8 +606,8 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     return [...byId.values()];
   }, [showYearly, shownYearly, soonYearly, yearlyKinds]);
   // Stickers on days: every fetch sends them all; ones put on or taken down here show at once.
-  const [dayAdded, setDayAdded] = useState<DaySticker[]>([]);
-  const [dayGone, setDayGone] = useState<string[]>([]);
+  const dayAdded = mineNow.added;
+  const dayGone = mineNow.gone;
   const sentDayStickers = data?.day_stickers ?? upcoming?.day_stickers;
   const dayStickers = useMemo(() => {
     const sent = sentDayStickers ?? [];
@@ -1186,9 +1197,9 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                         mine={data.my_stickers ?? []}
                         theme={theme}
                         onTouch={touch}
-                        onAdded={(s) => (setDayAdded((a) => [...a, s]), refreshNow())}
-                        onGone={(id) => (setDayGone((g) => [...g, id]), refreshNow())}
-                        onYearly={(id, kind) => (setYearlyKinds((k) => ({ ...k, [id]: kind })), refreshNow())}
+                        onAdded={(s) => (changeLocal((l) => ({ added: [...l.added, s] })), refreshNow())}
+                        onGone={(id) => (changeLocal((l) => ({ gone: [...l.gone, id] })), refreshNow())}
+                        onYearly={(id, kind) => (changeLocal((l) => ({ kinds: { ...l.kinds, [id]: kind } })), refreshNow())}
                       />
                     </div>
                   </div>
