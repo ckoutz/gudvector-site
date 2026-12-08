@@ -24,6 +24,39 @@ export const PLUS = 44;
 // (pointer moves come in zoomed px). `plus`: where the + goes on an empty day.
 export type Zone = { left: number; top: number; width: number; height: number; scale: number; plus: { left: number; top: number } };
 
+// Month and Week: a day box's sticker sits pinned to the box's top-right corner at
+// one size (a share of the box's width), hanging partly out up and right, drawn
+// behind every word in the boxes.
+export const BOX_SIZE = { month: 0.8, week: 0.8 };
+// The share of the sticker that may hang out of the box.
+export const BOX_OVER = 1 / 3;
+// How far it may reach past the calendar's own edges (px), so it's never cut off.
+export const BOX_EDGE = 12;
+
+export type Box = { width: number; scale: number; fit: number; right: number; up: number };
+
+// `box` is the day box; the calendar around it is marked data-box-edge.
+export function measureBox(box: HTMLElement, view: "month" | "week"): Box {
+  const b = box.getBoundingClientRect();
+  const scale = box.offsetWidth > 0 ? b.width / box.offsetWidth : 1;
+  const edge = box.closest<HTMLElement>("[data-box-edge]")?.getBoundingClientRect();
+  return {
+    width: box.offsetWidth,
+    scale,
+    fit: BOX_SIZE[view] * box.offsetWidth,
+    right: edge ? (edge.right - b.right) / scale + BOX_EDGE : BOX_EDGE,
+    up: edge ? (b.top - edge.top) / scale + BOX_EDGE : BOX_EDGE,
+  };
+}
+
+// The box's sticker at its one size, turned, pinned top-right.
+export function placeBox(box: Box, turn: number) {
+  const t = (turn * Math.PI) / 180;
+  const size = box.fit * (Math.abs(Math.cos(t)) + Math.abs(Math.sin(t)));
+  const out = size * BOX_OVER;
+  return { px: box.fit, box: size, fit: box.fit, left: box.width - size + Math.min(out, box.right), top: -Math.min(out, box.up) };
+}
+
 // `box` holds the Day view; inside it the day card is marked data-zone-card, its
 // person names row data-zone-names and the schedule data-zone-grid.
 export function measureZone(box: HTMLElement): Zone | null {
