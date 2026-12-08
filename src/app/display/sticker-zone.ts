@@ -52,13 +52,30 @@ export function measureBox(box: HTMLElement, view: "month" | "week"): Box {
 // Never smaller than this in a box (px), so it can still be tapped.
 export const BOX_MIN = 44;
 
-// The box's sticker sized (a share of the box's biggest), turned, pinned top-right.
-export function placeBox(box: Box, look: { turn: number; size: number }) {
+// How far it may be nudged from the corner, each way (a share of the box's biggest).
+export const BOX_NUDGE = 0.3;
+export const BOX_NUDGE_OUT = 1 / 2;
+
+// The box's sticker sized (a share of the box's biggest), turned, pinned top-right
+// and nudged, never further out than the corner allows. `roomUp`/`roomRight`: from
+// the box's top and right to the calendar's edges, for handles kept inside it.
+export function placeBox(box: Box, look: { turn: number; size: number; nx?: number | null; ny?: number | null }) {
   const t = (look.turn * Math.PI) / 180;
   const px = Math.max(Math.min(BOX_MIN, box.fit), look.size * box.fit);
   const size = px * (Math.abs(Math.cos(t)) + Math.abs(Math.sin(t)));
   const out = size * BOX_OVER;
-  return { px, box: size, fit: box.fit, left: box.width - size + Math.min(out, box.right), top: -Math.min(out, box.up) };
+  // Nudged up or right, it may hang out up to half, still not past the calendar's edges.
+  const most = size * BOX_NUDGE_OUT;
+  const nudge = (v: number | null | undefined) => Math.max(-BOX_NUDGE, Math.min(BOX_NUDGE, v ?? 0)) * box.fit;
+  return {
+    px,
+    box: size,
+    fit: box.fit,
+    left: Math.min(box.width - size + Math.min(most, box.right), box.width - size + Math.min(out, box.right) + nudge(look.nx)),
+    top: Math.max(-Math.min(most, box.up), -Math.min(out, box.up) + nudge(look.ny)),
+    roomUp: box.up - BOX_EDGE,
+    roomRight: box.right - BOX_EDGE,
+  };
 }
 
 // `box` holds the Day view; inside it the day card is marked data-zone-card, its

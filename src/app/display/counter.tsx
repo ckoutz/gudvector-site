@@ -23,6 +23,7 @@ import { Board, liveChores, type StickyEdit, type Ticks } from "./board";
 import { displayHref, dom, dow, FALLBACK_TZ, local, markScriptRuns, range, shift, SIDE_DAYS, sideRange, type InitialDisplay, type View } from "./shared";
 import { restore, useOwnScreen, usePairFromLink } from "./link-screen";
 import { shade, statusFill, tagOf, tagsOf } from "./status";
+import { useScreenFit } from "./screen-fit";
 
 const SERIF: CSSProperties = { fontFamily: 'Georgia, "Times New Roman", serif' };
 // Changes made by text (after YES) show within this; changes made on this screen show at once.
@@ -264,6 +265,7 @@ function Saver({ cards, onWake }: { cards: DisplayCard[]; onWake: () => void }) 
 // ---- the screen ------------------------------------------------------------
 
 export function Counter({ sample, initial, addFailed = false }: { sample: boolean; initial: InitialDisplay | null; addFailed?: boolean }) {
+  useScreenFit();
   const [now, setNow] = useState(() => (initial ? new Date(initial.now) : new Date()));
   const [tz, setTz] = useState(initial?.tz ?? FALLBACK_TZ);
   const [view, setView] = useState<View>(initial?.view ?? "day");
@@ -636,10 +638,9 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
         let every = s.every_look;
         for (const { day, look, every: all } of looked) {
           if (all) {
-            every = { turn: look.turn, size: look.size };
-            looks = Object.fromEntries(Object.entries(looks).map(([d, v]) => [d, { ...v, turn: look.turn, size: look.size }]));
-          }
-          if (!all || look.x != null || day in looks) looks[day] = look;
+            every = { ...every, ...look };
+            looks = Object.fromEntries(Object.entries(looks).map(([d, v]) => [d, { ...v, ...look }]));
+          } else looks[day] = { ...(looks[day] ?? every), ...look };
         }
         return { ...s, skips: [...(s.skips ?? []), ...off], looks, every_look: every };
       });
