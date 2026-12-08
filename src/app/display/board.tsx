@@ -479,9 +479,11 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
   const stickersKey = JSON.stringify(savedStickers ?? {});
   const [prevStickers, setPrevStickers] = useState(stickersKey);
   const [stickers, setStickers] = useState<Record<string, BoardSticker>>(savedStickers ?? {});
+  // Taken down here: one never comes back from a copy of the board that predates the save.
+  const [goneKeys, setGoneKeys] = useState<string[]>([]);
   if (stickersKey !== prevStickers) {
     setPrevStickers(stickersKey);
-    setStickers(savedStickers ?? {});
+    setStickers(Object.fromEntries(Object.entries(savedStickers ?? {}).filter(([k]) => !goneKeys.includes(k))));
   }
   const stickersRef = useRef(stickers);
   // Stickers taken down here, so the save can tell them from ones texted in since.
@@ -502,13 +504,21 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
   const turning = useRef<{ key: string; cx: number; cy: number; a0: number; t0: number } | null>(null);
   // With samples on the board every spot is shaped by them, so moves stay on this screen.
   const samplesShown = [...chores, ...(data.pins ?? []), ...(data.cards ?? [])].some((x) => isSample(x.id));
+  const retryRef = useRef(() => {});
   const mover = useBoardMove(boardRef, data.layout, async (boxes, order) => {
     if (samplesShown) return true;
     const put = fetch("/display/board/layout", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ boxes, order, stickers: stickersRef.current, gone: [...goneRef.current] }), cache: "no-store" })
       .then((res) => res.ok)
       .catch(() => false);
+    // A take-down that didn't save is tried again until it does.
+    void put.then((ok) => {
+      if (!ok && goneRef.current.size) setTimeout(() => retryRef.current(), 20_000);
+    });
     onLayout?.({ boxes, order, stickers: stickersRef.current }, put);
     return put;
+  });
+  useEffect(() => {
+    retryRef.current = () => mover.save();
   });
   const putUp = (kind: string) => {
     if (Object.keys(stickersRef.current).length >= 30) return setFull30(true);
@@ -676,6 +686,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
                     const next = { ...stickersRef.current };
                     delete next[removing];
                     goneRef.current.add(removing);
+                    setGoneKeys((g) => [...g, removing]);
                     stickersRef.current = next;
                     setStickers(next);
                     mover.remove(removing);
