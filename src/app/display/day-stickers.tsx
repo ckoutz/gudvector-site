@@ -277,8 +277,9 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
           const room = view ? (at as ReturnType<typeof placeBox>) : null;
           const keepTop = (o: number) => (room ? Math.max(o, -room.roomUp - at.top) : o);
           const keepRight = (o: number) => (room && boxed ? Math.max(o, at.left + at.box - boxed.width - room.roomRight) : o);
-          // Pushed in over the middle at the calendar's edge, the ✕ goes to the free bottom-left corner instead.
-          const xAt = keepTop(xOff) === xOff && keepRight(xOff) === xOff ? { right: xOff, top: xOff } : { left: xOff, bottom: xOff };
+          // Pushed in over the middle at the calendar's edge, the ✕ goes out on the left side
+          // instead, below ⟳ and within the sticker's own height (never off the bottom).
+          const xAt = keepTop(xOff) === xOff && keepRight(xOff) === xOff ? { right: xOff, top: xOff } : { left: -56, top: Math.max(keepTop(off) + 48, (at.box - 44) / 2) };
           return (
             <div
               key={s.id}
