@@ -117,11 +117,11 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
   }, [picked]);
 
   // Each sticker's spot in the zone: its usual spot (the second beside where a
-  // new first one goes, so it never jumps) unless it was moved.
+  // new first one goes) unless it was moved.
   const spots = zone
     ? on.map((s, i) => {
         const look = live?.id === s.id ? live.look : lookOf(s, day);
-        return { s, look, at: placeIn(zone, look, usualSpot(zone, i, placeIn(zone, LOOK, { x: 1, y: 0 }).box)) };
+        return { s, look, at: placeIn(zone, look, usualSpot(zone, i, placeIn(zone, LOOK, { x: 1, y: 0 }).box, on.length < DAY_MAX)) };
       })
     : [];
 

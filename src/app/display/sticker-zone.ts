@@ -53,10 +53,10 @@ export function placeIn(zone: Zone, look: { turn: number; size: number; x?: numb
 
 // A new sticker's spot: the first in the top-right corner beside the +, a second
 // beside it, or below when there isn't room beside, or else at the zone's far left.
-// The + keeps its corner when there's room beside it.
-export function usualSpot(zone: Zone, i: number, box: number): { x: number; y: number } {
+// The + (shown while the day has room for another) keeps its corner when there's room beside it.
+export function usualSpot(zone: Zone, i: number, box: number, plus: boolean): { x: number; y: number } {
   const room = zone.width - box;
-  const right = zone.width >= box + PLUS_ROOM ? zone.width - PLUS_ROOM : zone.width;
+  const right = plus && zone.width >= box + PLUS_ROOM ? zone.width - PLUS_ROOM : zone.width;
   if (i === 0) return { x: room > 0 ? (right - box) / room : 0, y: 0 };
   if (right >= 2 * box + STICKER_GAP) return { x: room > 0 ? (right - 2 * box - STICKER_GAP) / room : 0, y: 0 };
   if (zone.height >= 2 * box + STICKER_GAP) return { x: room > 0 ? (right - box) / room : 0, y: 1 };
