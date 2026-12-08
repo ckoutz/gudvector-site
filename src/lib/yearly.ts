@@ -1,9 +1,10 @@
 // Birthdays and anniversaries Oma added by text, shown in their own look
 // every year (never as a person's event).
 
-export type Yearly = { id: string; title: string; month: number; day: number; since?: number | null };
+// sticker: the one its label shows; none is the cake (birthday), heart (anniversary) or star.
+export type Yearly = { id: string; title: string; month: number; day: number; since?: number | null; sticker?: string | null };
 export type YearlyKind = "birthday" | "anniversary" | "date";
-export type YearlyMark = { id: string; day: string; label: string; kind: YearlyKind };
+export type YearlyMark = { id: string; day: string; label: string; kind: YearlyKind; sticker: string };
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -42,8 +43,11 @@ function dayIn(y: Yearly, year: number): string {
   return `${year}-${pad(y.month)}-${pad(d)}`;
 }
 
+export const YEARLY_STICKER: Record<YearlyKind, string> = { birthday: "cake", anniversary: "heart", date: "star" };
+
 function mark(y: Yearly, year: number): YearlyMark {
-  return { id: y.id, day: dayIn(y, year), label: yearlyLabel(y, year), kind: yearlyKind(y.title) };
+  const kind = yearlyKind(y.title);
+  return { id: y.id, day: dayIn(y, year), label: yearlyLabel(y, year), kind, sticker: y.sticker || YEARLY_STICKER[kind] };
 }
 
 // Nothing shows before the year it began.
