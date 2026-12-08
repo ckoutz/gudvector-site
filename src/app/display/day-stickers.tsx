@@ -313,7 +313,7 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
       {note && !picking && !taking && <span data-zone-keep role="status" className="text-[14px]" style={{ color: "#8a3b12" }}>{note}</span>}
       <span className="flex-1" />
       {on.length < DAY_MAX && (
-        <button type="button" onClick={() => open(null)} aria-label="Add a sticker to this day" className="relative z-[6] flex h-11 w-11 shrink-0 items-center justify-center">
+        <button type="button" onClick={() => open(null)} aria-label="Add a sticker to this day" className="relative z-[4] flex h-11 w-11 shrink-0 items-center justify-center">
           <span className="flex h-8 w-8 items-center justify-center rounded-full border text-[20px] leading-none" style={{ borderColor: theme.line, background: theme.panel, color: theme.ink }}>+</span>
         </button>
       )}

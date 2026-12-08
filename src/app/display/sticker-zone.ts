@@ -8,6 +8,8 @@
 export const ZONE_GAP = 12;
 // Between two stickers in their usual spots (px).
 export const STICKER_GAP = 8;
+// Kept clear for the + in the zone's top-right corner by a new sticker's usual spot (px).
+export const PLUS_ROOM = 48;
 // The smallest a sticker gets, and a new one's size: shares of the biggest that fits.
 export const SMALLEST = 0.3;
 export const USUAL_SIZE = 0.9;
@@ -49,11 +51,13 @@ export function placeIn(zone: Zone, look: { turn: number; size: number; x?: numb
   return { px, box, fit, left: zone.left + x * Math.max(0, zone.width - box), top: zone.top + y * Math.max(0, zone.height - box) };
 }
 
-// A new sticker's spot: the first in the top-right corner, a second beside it
-// (or below, when there isn't room beside).
+// A new sticker's spot: the first in the top-right corner beside the +, a second
+// beside it (or below, when there isn't room beside).
+// The + keeps its corner when there's room beside it.
 export function usualSpot(zone: Zone, i: number, box: number): { x: number; y: number } {
-  if (i === 0) return { x: 1, y: 0 };
   const room = zone.width - box;
-  if (zone.width >= 2 * box + STICKER_GAP) return { x: room > 0 ? (zone.width - 2 * box - STICKER_GAP) / room : 0, y: 0 };
+  const right = zone.width >= box + PLUS_ROOM ? zone.width - PLUS_ROOM : zone.width;
+  if (i === 0) return { x: room > 0 ? (right - box) / room : 0, y: 0 };
+  if (right >= 2 * box + STICKER_GAP) return { x: room > 0 ? (right - 2 * box - STICKER_GAP) / room : 0, y: 0 };
   return { x: 0, y: 1 };
 }
