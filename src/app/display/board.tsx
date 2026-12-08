@@ -506,6 +506,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
   const samplesShown = [...chores, ...(data.pins ?? []), ...(data.cards ?? [])].some((x) => isSample(x.id));
   const retryRef = useRef(() => {});
   const retryTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const leftRef = useRef(false);
   const mover = useBoardMove(boardRef, data.layout, async (boxes, order) => {
     if (samplesShown) return true;
     const put = fetch("/display/board/layout", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ boxes, order, stickers: stickersRef.current, gone: [...goneRef.current] }), cache: "no-store" })
@@ -513,9 +514,13 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
       .catch(() => false);
     // A take-down that didn't save is tried again until it does.
     void put.then((ok) => {
-      if (ok || !goneRef.current.size) return;
       clearTimeout(retryTimer.current);
-      retryTimer.current = setTimeout(() => retryRef.current(), 20_000);
+      retryTimer.current = undefined;
+      if (ok || !goneRef.current.size || leftRef.current) return;
+      retryTimer.current = setTimeout(() => {
+        retryTimer.current = undefined;
+        retryRef.current();
+      }, 20_000);
     });
     onLayout?.({ boxes, order, stickers: stickersRef.current }, put);
     return put;
@@ -523,8 +528,16 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
   useEffect(() => {
     retryRef.current = () => mover.save();
   });
-  // A Pinboard that's been left must not save its older layout over a newer one.
-  useEffect(() => () => clearTimeout(retryTimer.current), []);
+  // Leaving with a take-down unsaved: try once more now, while this layout is still the newest.
+  useEffect(
+    () => () => {
+      leftRef.current = true;
+      if (retryTimer.current === undefined) return;
+      clearTimeout(retryTimer.current);
+      retryRef.current();
+    },
+    [],
+  );
   const putUp = (kind: string) => {
     if (Object.keys(stickersRef.current).length >= 30) return setFull30(true);
     const { key, turn, spot } = freshSticker();
