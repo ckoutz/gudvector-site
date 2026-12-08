@@ -14,7 +14,7 @@ import { type Yearly, type YearlyMark, yearlyBetween, yearlyOn } from "@/lib/yea
 import { holidayOn, holidaysBetween } from "@/lib/holidays";
 import { MonthPicker } from "./month-picker";
 import { DaySlot, DayStickers, stickersOn } from "./day-stickers";
-import { type CardAction, type DaySticker, type DisplayCard, type DisplayChore, type DisplayData, type DisplayDinner, type DisplayEvent, type DisplayMember, type DisplayRoutine, type DisplayWeather, type WeatherIcon } from "@/lib/household";
+import { type CardAction, type DayLook, type DaySticker, type DisplayCard, type DisplayChore, type DisplayData, type DisplayDinner, type DisplayEvent, type DisplayMember, type DisplayRoutine, type DisplayWeather, type WeatherIcon } from "@/lib/household";
 import { AddEvent, type Ask, type Edited } from "./add-event";
 import type { ScreenValues } from "@/lib/screen";
 import { isSample } from "./sample-tag";
@@ -82,8 +82,8 @@ const RING_NIGHT = ["#f0a06a", "#e58aa8", "#a58cf0", "#6cc4dc", "#9ca3af"];
 const CARD_DAY = [["#d6e8f0", "#1d4f6b"], ["#f5dbe4", "#7a2445"], ["#f5e3c3", "#7a4d10"], ["#ebe6da", "#3d3a33"]];
 const CARD_NIGHT = [["#17323d", "#9fd3e6"], ["#3a1b27", "#f0a9c2"], ["#3a2c14", "#f0c98a"], ["#2a2924", "#ddd7c8"]];
 
-type LocalStickers = { base: DisplayData | null; added: DaySticker[]; gone: string[]; skipped: { id: string; day: string }[]; kinds: Record<string, string | null> };
-const NO_LOCAL: LocalStickers = { base: null, added: [], gone: [], skipped: [], kinds: {} };
+type LocalStickers = { base: DisplayData | null; added: DaySticker[]; gone: string[]; skipped: { id: string; day: string }[]; kinds: Record<string, string | null>; looks: { id: string; day: string; look: DayLook }[] };
+const NO_LOCAL: LocalStickers = { base: null, added: [], gone: [], skipped: [], kinds: {}, looks: [] };
 
 export type Theme = {
   night: boolean;
@@ -609,6 +609,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   const dayAdded = mineNow.added;
   const dayGone = mineNow.gone;
   const daySkipped = mineNow.skipped;
+  const dayLooks = mineNow.looks;
   const sentDayStickers = data?.day_stickers ?? upcoming?.day_stickers;
   const dayStickers = useMemo(() => {
     const sent = sentDayStickers ?? [];
@@ -617,9 +618,15 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
       .filter((s) => !dayGone.includes(s.id))
       .map((s) => {
         const off = daySkipped.filter((k) => k.id === s.id).map((k) => k.day);
-        return off.length ? { ...s, skips: [...(s.skips ?? []), ...off] } : s;
+        const looked = dayLooks.filter((k) => k.id === s.id);
+        if (!off.length && !looked.length) return s;
+        return {
+          ...s,
+          skips: [...(s.skips ?? []), ...off],
+          looks: { ...s.looks, ...Object.fromEntries(looked.map((k) => [k.day, k.look])) },
+        };
       });
-  }, [sentDayStickers, dayAdded, dayGone, daySkipped]);
+  }, [sentDayStickers, dayAdded, dayGone, daySkipped, dayLooks]);
   const planeShown = camWorking || !!flightSign;
   const weather = useMemo(() => inUnits(data?.weather ?? upcoming?.weather ?? null, celsius), [data, upcoming, celsius]);
   // Stable across clock ticks, so Week and Month don't redraw every 15 seconds.
@@ -1193,7 +1200,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                     {showHolidays && shown !== today && holidayOn(shown) && <HolidayTag name={holidayOn(shown)!} night={theme.night} />}
                     {shown !== today && <YearlyTags marks={yearlyOn(yearly, shown)} night={theme.night} />}
                     {shown !== today && <TodayPill theme={theme} onClick={() => (touch(), setAnchor(null), setCameFrom(null))} />}
-                    <div className="ml-auto">
+                    <div className="ml-auto flex min-w-0 flex-1 justify-end">
                       <DayStickers
                         key={shown}
                         day={shown}
@@ -1207,6 +1214,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                         onGone={(id) => (changeLocal((l) => ({ gone: [...l.gone, id] })), refreshNow())}
                         onSkipped={(id, day) => (changeLocal((l) => ({ skipped: [...l.skipped, { id, day }] })), refreshNow())}
                         onYearly={(id, kind) => (changeLocal((l) => ({ kinds: { ...l.kinds, [id]: kind } })), refreshNow())}
+                        onLook={(id, day, look) => changeLocal((l) => ({ looks: [...l.looks, { id, day, look }] }))}
                       />
                     </div>
                   </div>

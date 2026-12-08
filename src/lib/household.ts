@@ -222,7 +222,9 @@ export type BoardSticker = { kind: string; turn: number };
 export type MySticker = { id: string; title: string; width: number; height: number };
 // repeat "month": on `day` of every month from year/month (the last day in shorter months);
 // "year" (year null): every year; skips: days a repeating one was taken off just that day.
-export type DaySticker = { id: string; year: number | null; month: number; day: number; kind: string; repeat?: "month" | "year" | null; skips?: string[] };
+// looks: how it sits on a day (turn in degrees, size a share of the Day view's header strip).
+export type DayLook = { turn: number; size: number };
+export type DaySticker = { id: string; year: number | null; month: number; day: number; kind: string; repeat?: "month" | "year" | null; skips?: string[]; looks?: Record<string, DayLook> };
 
 // Puts a sticker on a calendar day (GVAS refuses a third on one day, saying why).
 export async function putDaySticker(key: string, body: { day: string; kind: string; every_year: boolean; every_month: boolean }): Promise<{ status: number; sticker?: DaySticker; error?: string }> {
@@ -240,6 +242,23 @@ export async function putDaySticker(key: string, body: { day: string; kind: stri
     return { status: res.status === 422 ? 422 : res.status === 401 ? 401 : 503, error: res.status === 422 && typeof said.detail === "string" ? said.detail : undefined };
   } catch {
     return { status: 503 };
+  }
+}
+
+// Saves how a sticker sits on one day (turned and sized).
+export async function setDayStickerLook(key: string, id: string, body: { day: string } & DayLook): Promise<boolean> {
+  if (!gvasEnv.apiUrl) return false;
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/day-stickers/${encodeURIComponent(id)}/look`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    return res.ok;
+  } catch {
+    return false;
   }
 }
 
