@@ -251,6 +251,26 @@ export async function removeMySticker(key: string, id: string): Promise<boolean>
 }
 
 // Save where everything on the cork board sits (replaces the whole arrangement).
+// Stickers off the Pinboard one by one, the rest of the board left as it is.
+export async function takeDownBoardStickers(key: string, gone: string[]): Promise<boolean> {
+  if (!gvasEnv.apiUrl) return false;
+  try {
+    const done = await Promise.all(
+      gone.map((k) =>
+        fetch(`${gvasEnv.apiUrl}/v1/household/display/board/stickers/${encodeURIComponent(k)}`, {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${key}` },
+          cache: "no-store",
+          signal: AbortSignal.timeout(10_000),
+        }).then((res) => res.ok),
+      ),
+    );
+    return done.every(Boolean);
+  } catch {
+    return false;
+  }
+}
+
 export async function saveBoardLayout(key: string, boxes: Record<string, BoardBox>, order: string[] = [], stickers?: Record<string, BoardSticker>, gone: string[] = []): Promise<boolean> {
   if (!gvasEnv.apiUrl) return false;
   try {

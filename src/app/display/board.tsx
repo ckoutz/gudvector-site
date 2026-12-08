@@ -504,40 +504,36 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
   const turning = useRef<{ key: string; cx: number; cy: number; a0: number; t0: number } | null>(null);
   // With samples on the board every spot is shaped by them, so moves stay on this screen.
   const samplesShown = [...chores, ...(data.pins ?? []), ...(data.cards ?? [])].some((x) => isSample(x.id));
-  const retryRef = useRef(() => {});
-  const retryTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const leftRef = useRef(false);
+  const takingDown = useRef(false);
+  // A take-down that didn't save is sent on its own until it does. It carries no
+  // positions, so it can't undo moves made since, here or on another screen.
+  const takeDown = (tries: number) => {
+    const gone = [...goneRef.current];
+    if (!gone.length || tries >= 30) {
+      takingDown.current = false;
+      return;
+    }
+    void fetch("/display/board/layout", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ gone }), cache: "no-store" })
+      .then((res) => res.ok)
+      .catch(() => false)
+      .then((ok) => {
+        if (ok) takingDown.current = false;
+        else setTimeout(() => takeDown(tries + 1), 20_000);
+      });
+  };
   const mover = useBoardMove(boardRef, data.layout, async (boxes, order) => {
     if (samplesShown) return true;
     const put = fetch("/display/board/layout", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ boxes, order, stickers: stickersRef.current, gone: [...goneRef.current] }), cache: "no-store" })
       .then((res) => res.ok)
       .catch(() => false);
-    // A take-down that didn't save is tried again until it does.
     void put.then((ok) => {
-      clearTimeout(retryTimer.current);
-      retryTimer.current = undefined;
-      if (ok || !goneRef.current.size || leftRef.current) return;
-      retryTimer.current = setTimeout(() => {
-        retryTimer.current = undefined;
-        retryRef.current();
-      }, 20_000);
+      if (ok || !goneRef.current.size || takingDown.current) return;
+      takingDown.current = true;
+      takeDown(0);
     });
     onLayout?.({ boxes, order, stickers: stickersRef.current }, put);
     return put;
   });
-  useEffect(() => {
-    retryRef.current = () => mover.save();
-  });
-  // Leaving with a take-down unsaved: try once more now, while this layout is still the newest.
-  useEffect(
-    () => () => {
-      leftRef.current = true;
-      if (retryTimer.current === undefined) return;
-      clearTimeout(retryTimer.current);
-      retryRef.current();
-    },
-    [],
-  );
   const putUp = (kind: string) => {
     if (Object.keys(stickersRef.current).length >= 30) return setFull30(true);
     const { key, turn, spot } = freshSticker();

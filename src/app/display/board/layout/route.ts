@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { gvasEnv } from "@/lib/gvas";
-import { type BoardBox, type BoardSticker, DISPLAY_COOKIE, saveBoardLayout } from "@/lib/household";
+import { type BoardBox, type BoardSticker, DISPLAY_COOKIE, saveBoardLayout, takeDownBoardStickers } from "@/lib/household";
 
 const NO_STORE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
 
@@ -49,5 +49,22 @@ export async function PUT(request: Request) {
   const goneIn = (body as { gone?: unknown } | null)?.gone;
   const gone = Array.isArray(goneIn) ? goneIn.filter((k): k is string => typeof k === "string" && /^k-[A-Za-z0-9-]{1,40}$/.test(k)).slice(0, 60) : [];
   const ok = await saveBoardLayout(key, boxes, order, stickers, gone);
+  return Response.json({ ok }, { status: ok ? 200 : 503, headers: NO_STORE });
+}
+
+// Taken-down stickers the screen couldn't save with the whole board, sent on their own.
+export async function DELETE(request: Request) {
+  const origin = request.headers.get("origin");
+  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+  if (!origin || !host || URL.parse(origin)?.host !== host) {
+    return Response.json({ ok: false }, { status: 403, headers: NO_STORE });
+  }
+  const goneIn = ((await request.json().catch(() => null)) as { gone?: unknown } | null)?.gone;
+  const gone = Array.isArray(goneIn) ? goneIn.filter((k): k is string => typeof k === "string" && /^k-[A-Za-z0-9-]{1,40}$/.test(k)).slice(0, 60) : [];
+  if (!gone.length) return Response.json({ ok: false }, { status: 400, headers: NO_STORE });
+  if (gvasEnv.mock) return Response.json({ ok: true }, { headers: NO_STORE });
+  const key = (await cookies()).get(DISPLAY_COOKIE)?.value;
+  if (!key) return Response.json({ ok: false }, { status: 401, headers: NO_STORE });
+  const ok = await takeDownBoardStickers(key, gone);
   return Response.json({ ok }, { status: ok ? 200 : 503, headers: NO_STORE });
 }
