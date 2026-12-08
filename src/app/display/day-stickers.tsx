@@ -6,7 +6,7 @@ import { YEARLY_STICKER, type YearlyMark } from "@/lib/yearly";
 import { CloseX } from "./close-x";
 import type { Theme } from "./counter";
 import { MINE, StickerArt, stickerName, stickerTray } from "./stickers";
-import { measureZone, placeIn, PLUS, SMALLEST, USUAL_SIZE, type Zone } from "./sticker-zone";
+import { measureBox, measureZone, placeBox, placeIn, PLUS, SMALLEST, USUAL_SIZE, type Box, type Zone } from "./sticker-zone";
 
 // Stickers on calendar days, one a day: a fixed small slot (Month: by the date;
 // Week: in the day's header), never over event text; bigger in the Day view's
@@ -41,20 +41,6 @@ export function stickersOn(list: DaySticker[], day: string): DaySticker[] {
     .slice(0, DAY_MAX);
 }
 
-export function DaySlot({ list, day, px }: { list: DaySticker[]; day: string; px: number }) {
-  const on = stickersOn(list, day);
-  if (!on.length) return null;
-  return (
-    <span className="pointer-events-none flex shrink-0 gap-0.5" aria-hidden>
-      {on.map((s) => (
-        <span key={s.id} className="block" style={{ width: px, height: px, transform: `rotate(${lookOf(s, day).turn}deg)` }}>
-          <StickerArt kind={s.kind} />
-        </span>
-      ))}
-    </span>
-  );
-}
-
 function nameOf(kind: string, mine: MySticker[]): string {
   if (kind.startsWith(MINE)) return (mine.find((s) => mineKind(s) === kind)?.title ?? "sticker").replace(/\s+sticker$/i, "").toLowerCase();
   return stickerName(kind) === "Sticker" ? kind : stickerName(kind).toLowerCase();
@@ -67,7 +53,10 @@ type Drag = { id: string; mode: "turn" | "size" | "move"; cx: number; cy: number
 // On an opened day: its stickers in the sticker zone (tap one to move, turn, size or
 // take it down, with Yes), a small + in the corner while the day has room, and a
 // birthday's or anniversary's own sticker to change.
-export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onAdded, onGone, onSkipped, onYearly, onLook }: {
+// `view` month or week: the one sticker of a Week or Month day box, pinned to
+// its corner at one size (turn it, or take it down).
+export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onAdded, onGone, onSkipped, onYearly, onLook, view }: {
+  view?: "month" | "week";
   day: string;
   today: string;
   list: DaySticker[];
@@ -97,16 +86,17 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
   const justMoved = useRef(false);
   const layer = useRef<HTMLDivElement>(null);
   const [zone, setZone] = useState<Zone | null>(null);
+  const [boxed, setBoxed] = useState<Box | null>(null);
   useLayoutEffect(() => {
     const box = layer.current?.offsetParent as HTMLElement | null;
     if (!box) return;
-    const measure = () => setZone(measureZone(box));
+    const measure = () => (view ? setBoxed(measureBox(box, view)) : setZone(measureZone(box)));
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(box);
     for (const el of box.querySelectorAll("[data-zone-card], [data-zone-names], [data-zone-names] > *, [data-zone-grid]")) ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [view]);
   useEffect(() => {
     if (!picked) return;
     const away = (e: PointerEvent) => {
@@ -117,12 +107,18 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
   }, [picked]);
 
   // The day's sticker in the zone: in the +'s corner unless it was moved.
-  const spots = zone
+  const spots = boxed
     ? on.map((s) => {
         const look = live?.id === s.id ? live.look : lookOf(s, day);
-        return { s, look, at: placeIn(zone, look) };
+        return { s, look, at: placeBox(boxed, look.turn) };
       })
-    : [];
+    : zone
+      ? on.map((s) => {
+          const look = live?.id === s.id ? live.look : lookOf(s, day);
+          return { s, look, at: placeIn(zone, look) };
+        })
+      : [];
+  const scale = (boxed ?? zone)?.scale ?? 1;
 
   const grab = (s: DaySticker, mode: Drag["mode"]) => (e: ReactPointerEvent<HTMLElement>) => {
     e.stopPropagation();
@@ -143,9 +139,9 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
   const move = (e: ReactPointerEvent<HTMLElement>) => {
     const d = drag.current;
     const at = d && spots.find((p) => p.s.id === d.id)?.at;
-    if (!d || !zone || !at) return;
+    if (!d || !at) return;
     e.stopPropagation();
-    const dx = (e.clientX - d.x0) / zone.scale, dy = (e.clientY - d.y0) / zone.scale;
+    const dx = (e.clientX - d.x0) / scale, dy = (e.clientY - d.y0) / scale;
     if (!d.moved && Math.hypot(dx, dy) < 6) return;
     d.moved = true;
     const now = { ...d.from };
@@ -154,7 +150,7 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
       now.turn = ((((turn + 180) % 360) + 360) % 360) - 180;
     } else if (d.mode === "size") {
       now.size = Math.round(Math.min(1, Math.max(SMALLEST, d.from.size + (dx + dy) / 2 / at.fit)) * 100) / 100;
-    } else {
+    } else if (zone) {
       // Kept inside the zone: x and y run 0-1 across the room left.
       const roomX = zone.width - at.box, roomY = zone.height - at.box;
       const clamp = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
@@ -244,9 +240,9 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
 
   const kinds = tray === "mine" ? mine.map(mineKind) : stickerTray(today)[tray];
   return (
-    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-      {/* On top, inside the sticker zone only. */}
-      <div ref={layer} className="pointer-events-none absolute inset-0 z-[5]">
+    <div className={view ? "contents" : "flex min-w-0 flex-1 flex-wrap items-center gap-2"}>
+      {/* Day: on top, inside the sticker zone only. Week and Month: behind the words. */}
+      <div ref={layer} className={`pointer-events-none absolute inset-0 ${!view ? "z-[5]" : picked ? "z-[30]" : "z-[1]"}`}>
         {spots.map(({ s, look, at }) => {
           const name = nameOf(s.kind, mine);
           const chosen = picked === s.id;
@@ -255,9 +251,9 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
           return (
             <div
               key={s.id}
-              className="pointer-events-auto absolute"
+              className={`${view ? "pointer-events-none" : "pointer-events-auto"} absolute`}
               style={{ left: at.left, top: at.top, width: at.box, height: at.box, touchAction: chosen ? "none" : undefined }}
-              {...(chosen ? handle(s, "move") : {})}
+              {...(chosen && !view ? handle(s, "move") : {})}
             >
               <button
                 type="button"
@@ -267,9 +263,9 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
                   setNote(null);
                   setPicked(chosen ? null : s.id);
                 }}
-                aria-label={`The ${name} sticker; tap to move, turn, size or take it down`}
+                aria-label={`The ${name} sticker; tap to ${view ? "turn" : "move, turn, size"} or take it down`}
                 aria-pressed={chosen}
-                className="absolute rounded-lg"
+                className="pointer-events-auto absolute rounded-lg"
                 style={{ left: (at.box - at.px) / 2, top: (at.box - at.px) / 2, width: at.px, height: at.px, transform: `rotate(${look.turn}deg)`, outline: chosen ? "2px dashed #2f6b3a" : undefined, outlineOffset: 3 }}
               >
                 <StickerArt kind={s.kind} />
@@ -279,27 +275,29 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
                   <span
                     role="button"
                     aria-label="Turn the sticker"
-                    className="absolute z-50 flex h-11 w-11 items-center justify-center rounded-full border-2 bg-white text-[20px] shadow-lg"
+                    className="pointer-events-auto absolute z-50 flex h-11 w-11 items-center justify-center rounded-full border-2 bg-white text-[20px] shadow-lg"
                     style={{ left: off, top: off, borderColor: "#2f6b3a", color: "#2f6b3a", touchAction: "none" }}
                     {...handle(s, "turn")}
                   >
                     ⟳
                   </span>
+                  {!view && (
                   <span
                     role="button"
                     aria-label="Make the sticker bigger or smaller"
-                    className="absolute z-50 flex h-11 w-11 items-center justify-center rounded-full border-2 bg-white text-[18px] shadow-lg"
+                    className="pointer-events-auto absolute z-50 flex h-11 w-11 items-center justify-center rounded-full border-2 bg-white text-[18px] shadow-lg"
                     style={{ right: off, bottom: off, borderColor: "#2f6b3a", color: "#2f6b3a", touchAction: "none" }}
                     {...handle(s, "size")}
                   >
                     ⤡
                   </span>
+                  )}
                   <button
                     type="button"
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={() => (onTouch(), setNote(null), setWhole(false), setPicked(null), setTaking(s))}
-                    className="absolute left-1/2 top-full z-50 min-h-11 -translate-x-1/2 whitespace-nowrap rounded-full px-4 text-[15px] font-semibold text-white shadow-lg"
-                    style={{ marginTop: off < -12 ? 48 : 16, background: "#8a3b12" }}
+                    className={`pointer-events-auto absolute left-1/2 z-50 min-h-11 -translate-x-1/2 whitespace-nowrap rounded-full px-4 text-[15px] font-semibold text-white shadow-lg ${view ? "top-1/2 -translate-y-1/2" : "top-full"}`}
+                    style={{ marginTop: view ? 0 : off < -12 ? 48 : 16, background: "#8a3b12" }}
                   >
                     Take down
                   </button>
@@ -308,7 +306,7 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
             </div>
           );
         })}
-        {zone && on.length < DAY_MAX && (
+        {zone && !view && on.length < DAY_MAX && (
           <button
             type="button"
             onClick={() => open(null)}
@@ -326,7 +324,7 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
           Change {m.kind === "birthday" ? "birthday" : m.kind === "anniversary" ? "anniversary" : "its"} sticker
         </button>
       ))}
-      {note && !picking && !taking && <span role="status" className="text-[14px]" style={{ color: "#8a3b12" }}>{note}</span>}
+      {note && !picking && !taking && <span role="status" className={view ? "absolute left-1 top-full z-[3] rounded bg-white px-1 text-[12px]" : "text-[14px]"} style={{ color: "#8a3b12" }}>{note}</span>}
 
       {picking && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center" style={{ background: "#0005" }} onClick={(e) => e.target === e.currentTarget && setPicking(null)}>
