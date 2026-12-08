@@ -13,7 +13,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     return Response.json({ ok: false }, { status: 403, headers: NO_STORE });
   }
   const { id } = await params;
-  const body = (await request.json().catch(() => null)) as { day?: unknown; turn?: unknown; size?: unknown; x?: unknown; y?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { day?: unknown; turn?: unknown; size?: unknown; x?: unknown; y?: unknown; every?: unknown } | null;
   const day = typeof body?.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.day) ? body.day : null;
   const turn = typeof body?.turn === "number" && Number.isInteger(body.turn) && Math.abs(body.turn) <= 180 ? body.turn : null;
   const size = typeof body?.size === "number" && body.size >= 0.3 && body.size <= 1 ? body.size : null;
@@ -24,6 +24,6 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
   if (gvasEnv.mock) return Response.json({ ok: true }, { headers: NO_STORE });
   const key = (await cookies()).get(DISPLAY_COOKIE)?.value;
   if (!key) return Response.json({ ok: false }, { status: 401, headers: NO_STORE });
-  const ok = await setDayStickerLook(key, id, { day, turn, size, x, y });
+  const ok = await setDayStickerLook(key, id, { day, turn, size, x, y, every: body?.every === true });
   return Response.json({ ok }, { status: ok ? 200 : 503, headers: NO_STORE });
 }

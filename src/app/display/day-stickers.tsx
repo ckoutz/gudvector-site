@@ -13,7 +13,8 @@ import { measureBox, measureZone, placeBox, placeIn, PLUS, SMALLEST, USUAL_SIZE,
 // sticker zone (sticker-zone.ts). Kept by Oma, never in Google.
 export const DAY_MAX = 1;
 const LOOK: DayLook = { turn: 0, size: USUAL_SIZE };
-export const lookOf = (s: DaySticker, day: string): DayLook => s.looks?.[day] ?? LOOK;
+export const lookOf = (s: DaySticker, day: string): DayLook =>
+  s.looks?.[day] ?? (s.every_look ? { turn: s.every_look.turn, size: s.every_look.size } : LOOK);
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const FULL = "This day has its sticker. Take it down first.";
 
@@ -54,7 +55,8 @@ type Drag = { id: string; mode: "turn" | "size" | "move"; cx: number; cy: number
 // take it down, with Yes), a small + in the corner while the day has room, and a
 // birthday's or anniversary's own sticker to change.
 // `view` month or week: the one sticker of a Week or Month day box, pinned to
-// its corner at one size (turn it, or take it down).
+// its corner (turn it, size it within the box's biggest, or take it down). A
+// repeating one's turn or size asks: just this day, or all its days.
 export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onAdded, onGone, onSkipped, onYearly, onLook, view }: {
   view?: "month" | "week";
   day: string;
@@ -68,7 +70,7 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
   onGone: (id: string) => void;
   onSkipped: (id: string, day: string) => void;
   onYearly: (id: string, kind: string | null) => void;
-  onLook: (id: string, day: string, look: DayLook) => void;
+  onLook: (id: string, day: string, look: DayLook, every: boolean) => void;
 }) {
   const on = stickersOn(list, day);
   const [picking, setPicking] = useState<Picking | null>(null);
@@ -82,6 +84,8 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
   // The sticker tapped to move, turn, size or take down, and a change under way.
   const [picked, setPicked] = useState<string | null>(null);
   const [live, setLive] = useState<{ id: string; look: DayLook } | null>(null);
+  // A repeating sticker turned or resized: just this day, or all its days?
+  const [asking, setAsking] = useState<{ s: DaySticker; look: DayLook } | null>(null);
   const drag = useRef<Drag | null>(null);
   const justMoved = useRef(false);
   const layer = useRef<HTMLDivElement>(null);
@@ -110,7 +114,7 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
   const spots = boxed
     ? on.map((s) => {
         const look = live?.id === s.id ? live.look : lookOf(s, day);
-        return { s, look, at: placeBox(boxed, look.turn) };
+        return { s, look, at: placeBox(boxed, look) };
       })
     : zone
       ? on.map((s) => {
@@ -171,10 +175,16 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
       justMoved.current = true;
       setTimeout(() => (justMoved.current = false), 0);
     }
-    const res = await fetch(`/display/day-stickers/${encodeURIComponent(d.id)}/look`, {
-      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ day, ...d.now }), cache: "no-store",
+    const s = on.find((k) => k.id === d.id);
+    if (s && d.mode !== "move" && repeatOf(s) !== "once") return setAsking({ s, look: d.now });
+    await saveLook(d.id, d.now, false);
+  };
+  const saveLook = async (id: string, look: DayLook, every: boolean) => {
+    setAsking(null);
+    const res = await fetch(`/display/day-stickers/${encodeURIComponent(id)}/look`, {
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ day, ...look, every }), cache: "no-store",
     }).catch(() => null);
-    if (res?.ok) onLook(d.id, day, d.now);
+    if (res?.ok) onLook(id, day, look, every);
     else setNote("Couldn’t save how it sits, try again.");
     setLive(null);
   };
@@ -263,7 +273,7 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
                   setNote(null);
                   setPicked(chosen ? null : s.id);
                 }}
-                aria-label={`The ${name} sticker; tap to ${view ? "turn" : "move, turn, size"} or take it down`}
+                aria-label={`The ${name} sticker; tap to ${view ? "turn, size" : "move, turn, size"} or take it down`}
                 aria-pressed={chosen}
                 className="pointer-events-auto absolute rounded-lg"
                 style={{ left: (at.box - at.px) / 2, top: (at.box - at.px) / 2, width: at.px, height: at.px, transform: `rotate(${look.turn}deg)`, outline: chosen ? "2px dashed #2f6b3a" : undefined, outlineOffset: 3 }}
@@ -281,7 +291,6 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
                   >
                     ⟳
                   </span>
-                  {!view && (
                   <span
                     role="button"
                     aria-label="Make the sticker bigger or smaller"
@@ -291,7 +300,6 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
                   >
                     ⤡
                   </span>
-                  )}
                   <button
                     type="button"
                     onPointerDown={(e) => e.stopPropagation()}
@@ -354,7 +362,7 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
               )}
             </div>
             <p className="mt-2 text-[14px]" style={{ color: note ? "#8a3b12" : theme.muted }}>
-              {note ?? (tray === "mine" && mine.length === 0 ? "Stickers you text to Oma are kept in Mine." : picking.mark ? "Tap one to use it on the label." : every === "month" ? `Tap one to put it on the ${ordinal(Number(day.slice(8, 10)))} of every month from ${dayLabel(day)}${Number(day.slice(8, 10)) >= 29 ? " (the last day in shorter months)" : ""}. A day holds two.` : `Tap one to put it on ${dayLabel(day)}${every === "year" ? " every year" : ""}. A day holds two.`)}
+              {note ?? (tray === "mine" && mine.length === 0 ? "Stickers you text to Oma are kept in Mine." : picking.mark ? "Tap one to use it on the label." : every === "month" ? `Tap one to put it on the ${ordinal(Number(day.slice(8, 10)))} of every month from ${dayLabel(day)}${Number(day.slice(8, 10)) >= 29 ? " (the last day in shorter months)" : ""}. A day holds one.` : `Tap one to put it on ${dayLabel(day)}${every === "year" ? " every year" : ""}. A day holds one.`)}
             </p>
             <div className="mt-3 grid max-h-[min(420px,calc(100dvh-260px))] grid-cols-6 gap-2 overflow-y-auto overscroll-contain min-[1100px]:grid-cols-8">
               {kinds.map((kind) => (
@@ -362,6 +370,23 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
                   <StickerArt kind={kind} />
                 </button>
               ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {asking && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center" style={{ background: "#0006" }}>
+          <div className="relative m-3 max-w-[420px] rounded-2xl p-5 pt-14 text-center shadow-xl" style={{ background: theme.panel, color: theme.ink }}>
+            <CloseX onClose={() => (setAsking(null), setLive(null))} label="Leave it as it was" className="absolute right-3 top-3" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }} />
+            <span className="mx-auto mb-2 block h-14 w-14" aria-hidden style={{ transform: `rotate(${asking.look.turn}deg)` }}><StickerArt kind={asking.s.kind} /></span>
+            <p className="text-[18px] font-semibold">Change the {nameOf(asking.s.kind, mine)} sticker on just {dayLabel(day)}, or every {repeatOf(asking.s) === "month" ? "month" : "year"}?</p>
+            <p className="mt-2 text-[14px]" style={{ color: theme.muted }}>Its size and turn. Where it sits in the Day view stays as it is.</p>
+            <div className="mt-4 flex justify-center gap-3">
+              <button type="button" onClick={() => (onTouch(), saveLook(asking.s.id, asking.look, false))} className="min-h-11 rounded-xl border px-5 text-[16px] font-semibold" style={{ borderColor: theme.line }}>Just this day</button>
+              <button type="button" onClick={() => (onTouch(), saveLook(asking.s.id, asking.look, true))} className="min-h-11 rounded-xl px-5 text-[16px] font-semibold text-white" style={{ background: "#2f6b3a" }}>
+                {repeatOf(asking.s) === "month" ? "Every month" : "Every year"}
+              </button>
             </div>
           </div>
         </div>
