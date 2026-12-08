@@ -3,6 +3,7 @@
 import { CloseX } from "./close-x";
 import { useEffect, useState, type CSSProperties, useRef } from "react";
 import type { AddedEvent, DisplayData } from "@/lib/household";
+import { idleCloseMs, KEPT_NOTE, onAsk, onOutsideTap } from "./draft";
 
 // What opens the form: the Add button or a tap in a Day column (day, person,
 // time), or Edit on an event's card (the event, on its own calendar).
@@ -34,10 +35,10 @@ function later(hhmm: string, minutes: number) {
 
 // "+ Add": a big form for an event (name, day, start and end or all day, whose
 // calendar) or a to-do (name, whose), a confirm step, then a short "Added" note.
-// Nothing is saved until Save; untouched for a minute, it closes unsaved.
+// Nothing is saved until Save. Untouched for a minute, an empty form closes;
+// anything typed stays until Save, Cancel or the ✕ (see ./draft).
 // Opened (ask) by the Add button or a tap in a Day view column, for that day,
 // person and time.
-const IDLE_CLOSE_MS = 60_000;
 
 export function AddEvent({ data, today, theme, onUse, ask, onTodo, onEdited, onChanged }: { onChanged: () => void;  data: DisplayData | null; today: string; theme: Theme; onUse: () => void; ask: Ask | null; onTodo: (memberId: string, text: string, dueOn?: string | null) => Promise<boolean>; onEdited?: (e: Edited) => void }) {
   const [open, setOpen] = useState(false);
@@ -56,6 +57,7 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo, onEdited, onC
   const [step, setStep] = useState<"form" | "confirm" | "saving">("form");
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<AddedEvent | null>(null);
+  const draft = { title, location, notes, editing: editing !== null };
   // Notes on the wall screen go away by themselves.
   useEffect(() => {
     if (!added) return;
@@ -68,6 +70,7 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo, onEdited, onC
     return () => clearTimeout(t);
   }, [error, open]);
   // Stray touches on a wall screen: an untouched form closes, nothing saved.
+  const idleMs = idleCloseMs(draft);
   useEffect(() => {
     if (!open || step === "saving") return;
     const t = setTimeout(() => {
@@ -76,13 +79,14 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo, onEdited, onC
       setTitle("");
       setStep("form");
       setError(null);
-    }, IDLE_CLOSE_MS);
+    }, idleMs);
     return () => clearTimeout(t);
-  }, [open, step, poke]);
-  // A tap anywhere outside the form closes it, nothing saved.
+  }, [open, step, poke, idleMs]);
+  // A tap anywhere outside an empty form closes it; a typed one stays.
   const panel = useRef<HTMLDivElement>(null);
+  const outside = onOutsideTap(draft);
   useEffect(() => {
-    if (!open || step === "saving") return;
+    if (!open || step === "saving" || outside === "keep") return;
     // Only a tap: a swipe across the calendar keeps the draft.
     let down: { x: number; y: number } | null = null;
     const press = (e: PointerEvent) => {
@@ -98,9 +102,13 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo, onEdited, onC
       document.removeEventListener("pointerdown", press, true);
       document.removeEventListener("pointerup", lift, true);
     };
-  }, [open, step]);
+  }, [open, step, outside]);
   const [seen, setSeen] = useState(0);
-  if (ask && ask.n !== seen && step !== "saving") {
+  // A tap on the calendar behind a typed form keeps what was typed.
+  if (ask && ask.n !== seen && step !== "saving" && onAsk(open, draft) === "keep") {
+    setSeen(ask.n);
+    setError((e) => e ?? KEPT_NOTE);
+  } else if (ask && ask.n !== seen && step !== "saving") {
     setSeen(ask.n);
     setKind("event");
     setDated(false);
@@ -182,7 +190,7 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo, onEdited, onC
         setOpen(false);
         reset();
       } catch {
-        setError("Couldn't reach the calendar, try again.");
+        setError("Couldn't reach the calendar, so nothing was saved. Try Save again.");
         setStep("confirm");
       }
       return;
@@ -205,7 +213,7 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo, onEdited, onC
       setOpen(false);
       reset();
     } catch {
-      setError("Couldn't reach the calendar, try again.");
+      setError("Couldn't reach the calendar, so nothing was saved. Try Save again.");
       setStep("confirm");
     }
   };

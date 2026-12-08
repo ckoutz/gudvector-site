@@ -511,8 +511,9 @@ export async function addEvent(key: string, event: NewEvent): Promise<{ ok: true
       signal: AbortSignal.timeout(15_000),
     });
     if (res.ok) return { ok: true, data: (await res.json()) as AddedEvent };
-    let error = "Couldn't add it, try again.";
+    let error = "The calendar didn't take it, so nothing was saved. Your event is still here; try Save again.";
     if (res.status === 429) error = "That's a lot of events; try again later.";
+    else if (res.status === 401) error = "This screen's link was turned off, so nothing was saved.";
     else if (res.status === 422) {
       const detail = ((await res.json().catch(() => ({}))) as { detail?: unknown }).detail;
       if (typeof detail === "string") error = detail;
