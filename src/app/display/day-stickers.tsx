@@ -247,6 +247,8 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
         {spots.map(({ s, look, at }) => {
           const name = nameOf(s.kind, mine);
           const chosen = picked === s.id;
+          // On a small sticker the handles sit off its corners, leaving it to drag.
+          const off = at.box < 80 ? -40 : -12;
           return (
             <div
               key={s.id}
@@ -274,8 +276,8 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
                   <span
                     role="button"
                     aria-label="Turn the sticker"
-                    className="absolute -left-3 -top-3 z-50 flex h-11 w-11 items-center justify-center rounded-full border-2 bg-white text-[20px] shadow-lg"
-                    style={{ borderColor: "#2f6b3a", color: "#2f6b3a", touchAction: "none" }}
+                    className="absolute z-50 flex h-11 w-11 items-center justify-center rounded-full border-2 bg-white text-[20px] shadow-lg"
+                    style={{ left: off, top: off, borderColor: "#2f6b3a", color: "#2f6b3a", touchAction: "none" }}
                     {...handle(s, "turn")}
                   >
                     ⟳
@@ -283,8 +285,8 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
                   <span
                     role="button"
                     aria-label="Make the sticker bigger or smaller"
-                    className="absolute -bottom-3 -right-3 z-50 flex h-11 w-11 items-center justify-center rounded-full border-2 bg-white text-[18px] shadow-lg"
-                    style={{ borderColor: "#2f6b3a", color: "#2f6b3a", touchAction: "none" }}
+                    className="absolute z-50 flex h-11 w-11 items-center justify-center rounded-full border-2 bg-white text-[18px] shadow-lg"
+                    style={{ right: off, bottom: off, borderColor: "#2f6b3a", color: "#2f6b3a", touchAction: "none" }}
                     {...handle(s, "size")}
                   >
                     ⤡
@@ -293,8 +295,8 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
                     type="button"
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={() => (onTouch(), setNote(null), setWhole(false), setPicked(null), setTaking(s))}
-                    className="absolute left-1/2 top-full z-50 mt-4 min-h-11 -translate-x-1/2 whitespace-nowrap rounded-full px-4 text-[15px] font-semibold text-white shadow-lg"
-                    style={{ background: "#8a3b12" }}
+                    className="absolute left-1/2 top-full z-50 min-h-11 -translate-x-1/2 whitespace-nowrap rounded-full px-4 text-[15px] font-semibold text-white shadow-lg"
+                    style={{ marginTop: off < -12 ? 48 : 16, background: "#8a3b12" }}
                   >
                     Take down
                   </button>
