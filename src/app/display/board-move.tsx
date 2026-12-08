@@ -309,7 +309,7 @@ export function useBoardMove(
       groups.current.set(key, z >= 40);
       const ahead = at ? front.slice(rank + 1).filter((k) => k in boxes && (groups.current.get(k) ?? z >= 40) === z >= 40).length : 0;
       // Unpinned: 28 is kept for a card nobody has moved yet, just under the front-most.
-      const level = at ? (z >= 40 ? 44 - Math.min(ahead, 3) : ahead === 0 ? 29 : 27 - Math.min(ahead - 1, 6)) : z;
+      const level = at ? (z >= 40 ? 44 - Math.min(ahead, 3) : ahead === 0 ? 29 : 27 - Math.min(ahead - 1, 7)) : z;
       const lift: CSSProperties = held === key ? { zIndex: 45, outline: "3px dashed #2f6b3a", outlineOffset: 4, touchAction: "none" } : { zIndex: level };
       const still: CSSProperties = { WebkitTouchCallout: "none", WebkitUserSelect: "none", userSelect: "none" };
       // Auto-placed items get their level too, so a pin under a pin still reads as covered.
