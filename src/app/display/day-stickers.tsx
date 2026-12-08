@@ -110,7 +110,8 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
     onTouch();
     const r = (e.currentTarget.parentElement as HTMLElement).getBoundingClientRect();
     const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-    const from = lookOf(s, day);
+    // A turn still saving is the one showing, so resizing next keeps it.
+    const from = live?.id === s.id ? live.look : lookOf(s, day);
     drag.current = { id: s.id, mode, cx, cy, a0: Math.atan2(e.clientY - cy, e.clientX - cx), x0: e.clientX, y0: e.clientY, from, now: from };
     e.currentTarget.setPointerCapture?.(e.pointerId);
   };
