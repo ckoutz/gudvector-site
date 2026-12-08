@@ -1390,6 +1390,8 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd, onPick 
     .filter((e) => !e.all_day && groups.has(e.member_id))
     .map((e) => ({ e, s: e.startDay === day ? e.startMin : 0, f: e.endDay === day ? e.endMin : 24 * 60 }));
   const bandLanes = lanes(band.map(({ e, s, f }) => ({ id: e.id, s, f })));
+  // One person's column: a band would sit wholly behind their cards, so Family's go beside them.
+  const solo = people.length === 1;
   // An hour of room around anything outside 7 AM to 9 PM.
   const first = Math.min(7 * 60, ...band.map(({ s }) => (s ? s - 60 : 0)), ...timed.map((e) => (e.startDay === day ? e.startMin - 60 : 0)));
   const last = Math.max(21 * 60, ...band.map(({ f }) => (f < 24 * 60 ? f + 60 : f)), ...timed.map((e) => (e.endDay === day ? e.endMin + 60 : 24 * 60)));
@@ -1488,9 +1490,12 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd, onPick 
               }
             >
               {(() => {
-                const column = timed
-                  .filter((e) => e.member_id === p.id)
-                  .map((e) => ({ e, s: e.startDay === day ? e.startMin : 0, f: e.endDay === day ? e.endMin : 24 * 60 }));
+                const column = [
+                  ...timed
+                    .filter((e) => e.member_id === p.id)
+                    .map((e) => ({ e, s: e.startDay === day ? e.startMin : 0, f: e.endDay === day ? e.endMin : 24 * 60 })),
+                  ...(solo ? band : []),
+                ];
                 const placedLanes = lanes(column.map(({ e, s, f }) => ({ id: e.id, s, f })));
                 return column.map(({ e, s, f }) => {
                   const { lane, of } = placedLanes.get(e.id) ?? { lane: 0, of: 1 };
@@ -1511,7 +1516,7 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd, onPick 
             </div>
           ))}
         </div>
-        {band.length > 0 && (
+        {band.length > 0 && !solo && (
           <div className="pointer-events-none absolute inset-0 left-[68px] z-[1]" aria-label="Family, at its times">
             {band.map(({ e, s, f }) => {
               const { lane, of } = bandLanes.get(e.id) ?? { lane: 0, of: 1 };
