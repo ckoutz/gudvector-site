@@ -222,7 +222,7 @@ export function PictureCards({ cards, theme, onAction, mover }: {
               </form>
             </div>
             <form method="post" action={`/display/pictures/${encodeURIComponent(card.id)}/delete`} onSubmit={(e) => { e.preventDefault(); void act(card, "delete"); }} className="contents">
-              <RedX submit label={`Take down ${card.title || KIND_LABEL[card.kind]}`} style={{ right: -22, top: -22 }} />
+              <RedX submit label={`Take down ${card.title || KIND_LABEL[card.kind]}`} style={{ left: -22, top: -22 }} />
             </form>
           </div>
         </div>
