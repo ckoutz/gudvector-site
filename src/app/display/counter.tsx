@@ -1895,7 +1895,7 @@ const HOUSE = "house:";
 // Oma's house jobs as Due soon rows (a tick saves to her house list).
 function houseRows(rows: DisplayHouseRow[] | undefined, today: string): DisplayChore[] {
   return (rows ?? []).map((r) => ({
-    id: HOUSE + r.key, member_id: HOUSE, text: r.name, due_on: r.due_on, house: true,
+    id: HOUSE + r.key, member_id: HOUSE, text: r.name, due_on: r.due_on, house: true, line: r.line,
     done_at: r.done ? `${today}T12:00:00Z` : null,
   }));
 }
@@ -2030,6 +2030,7 @@ function DueSoon({ data, items, ticks, today, onTick, theme }: {
             )}
             <span style={late ? { color: red, fontWeight: 600 } : undefined}>{dueLabel(c.due_on ?? today, today)}</span>
           </span>
+          {c.house && c.line && !done && <span className="block truncate text-[12px] leading-snug" style={{ color: theme.muted }}>{c.line}</span>}
         </span>
       </button>
     );
