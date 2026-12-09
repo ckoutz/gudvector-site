@@ -165,7 +165,7 @@ export function PictureCards({ cards, theme, onAction, mover }: {
         );
       })}
       {message && !open && (
-        <p role="status" className="absolute bottom-1 left-1 z-30 rounded-full px-3 py-2 text-[15px] font-semibold" style={{ background: "#f6dcc8", color: "#8a3b12" }}>
+        <p role="status" className="absolute bottom-1 left-1 right-28 z-30 rounded-2xl px-3 py-2 text-[15px] font-semibold" style={{ background: "#f6dcc8", color: "#8a3b12" }}>
           {message}
         </p>
       )}
