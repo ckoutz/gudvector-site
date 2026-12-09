@@ -378,7 +378,7 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
             <div className="mt-2 flex flex-wrap gap-2">
               {(["now", "more", "mine"] as const).map((t) => (
                 <button key={t} type="button" aria-pressed={tray === t} onClick={() => setTray(t)} className="min-h-11 rounded-full border px-4 text-[15px] font-semibold" style={pill(tray === t)}>
-                  {t === "now" ? stickerTray(today).season : t === "more" ? "More" : "Mine"}
+                  {t === "now" ? stickerTray(today).season : t === "more" ? "More" : "Ours"}
                 </button>
               ))}
               <span className="flex-1" />
@@ -398,7 +398,7 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
               )}
             </div>
             <p className="mt-2 text-[14px]" style={{ color: note ? "#8a3b12" : theme.muted }}>
-              {note ?? (tray === "mine" && mine.length === 0 ? "Stickers you text to Oma are kept in Mine." : picking.mark ? "Tap one to use it on the label." : every === "month" ? `Tap one to put it on the ${ordinal(Number(day.slice(8, 10)))} of every month from ${dayLabel(day)}${Number(day.slice(8, 10)) >= 29 ? " (the last day in shorter months)" : ""}. A day holds one.` : `Tap one to put it on ${dayLabel(day)}${every === "year" ? " every year" : ""}. A day holds one.`)}
+              {note ?? (tray === "mine" && mine.length === 0 ? "Stickers you text to Oma are kept in Ours." : picking.mark ? "Tap one to use it on the label." : every === "month" ? `Tap one to put it on the ${ordinal(Number(day.slice(8, 10)))} of every month from ${dayLabel(day)}${Number(day.slice(8, 10)) >= 29 ? " (the last day in shorter months)" : ""}. A day holds one.` : `Tap one to put it on ${dayLabel(day)}${every === "year" ? " every year" : ""}. A day holds one.`)}
             </p>
             <div className="mt-3 grid max-h-[min(420px,calc(100dvh-260px))] grid-cols-6 gap-2 overflow-y-auto overscroll-contain min-[1100px]:grid-cols-8">
               {kinds.map((kind) => (

@@ -506,7 +506,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
   const [showRemoved, setShowRemoved] = useState(false);
   const [emptying, setEmptying] = useState(false);
   const [removedNote, setRemovedNote] = useState<string | null>(null);
-  // Mine: stickers texted in. One asked about (Remove from Mine), and ones removed here since the last refresh.
+  // Ours: stickers texted in. One asked about (Remove from Ours), and ones removed here since the last refresh.
   const [forgetting, setForgetting] = useState<string | null>(null);
   const [forgot, setForgot] = useState<string[]>([]);
   const [forgetFailed, setForgetFailed] = useState(false);
@@ -826,7 +826,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
               <div className="flex gap-2">
                 {(["now", "more", "mine"] as const).map((t) => (
                   <button key={t} type="button" aria-pressed={tray === t} onClick={() => setTray(t)} className="min-h-11 rounded-full border px-4 text-[15px] font-semibold" style={{ borderColor: theme.line, background: tray === t ? "#2f6b3a" : theme.panel, color: tray === t ? "#fff" : theme.ink }}>
-                    {t === "now" ? stickerTray(today).season : t === "more" ? "More" : "Mine"}
+                    {t === "now" ? stickerTray(today).season : t === "more" ? "More" : "Ours"}
                   </button>
                 ))}
               </div>
@@ -834,7 +834,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
               {tray === "mine" ? (
                 <>
                   <p className="mt-1 text-[14px]" style={{ color: theme.muted }}>
-                    {mine.length === 0 ? "Text Oma a cut-out picture (or any picture with the word “sticker”) and it’s kept here." : `${mine.length} of 40 kept. Remove takes it out of Mine only.`}
+                    {mine.length === 0 ? "Text Oma a cut-out picture (or any picture with the word “sticker”) and it’s kept here." : `${mine.length} of 40 kept. Remove takes it out of Ours only.`}
                   </p>
                   <div className="mt-3 grid max-h-[min(460px,calc(100dvh-220px))] grid-cols-4 gap-2 overflow-y-auto overscroll-contain min-[1100px]:grid-cols-6">
                     {mine.map((s) => (
@@ -864,8 +864,8 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
         {forgetting && (
           <div className="fixed inset-0 z-[90] flex items-center justify-center" style={{ background: "#0006" }}>
             <div className="relative m-3 max-w-[420px] rounded-2xl p-5 pt-14 text-center shadow-xl" style={{ background: theme.panel, color: theme.ink }}>
-              <CloseX onClose={() => setForgetting(null)} label="Keep it in Mine" className="absolute right-3 top-3" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }} />
-              <p className="text-[18px] font-semibold">Remove the {(mine.find((s) => s.id === forgetting)?.title ?? "sticker").toLowerCase()} from Mine?</p>
+              <CloseX onClose={() => setForgetting(null)} label="Keep it in Ours" className="absolute right-3 top-3" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }} />
+              <p className="text-[18px] font-semibold">Remove the {(mine.find((s) => s.id === forgetting)?.title ?? "sticker").toLowerCase()} from Ours?</p>
               <p className="mt-1 text-[14px]" style={{ color: theme.muted }}>{forgetFailed ? "Couldn’t remove it, try again." : "Any copy on the board stays up. Texting it again brings it back."}</p>
               <div className="mt-4 flex justify-center gap-3">
                 <button type="button" onClick={() => setForgetting(null)} className="min-h-11 rounded-xl border px-5 text-[16px] font-semibold" style={{ borderColor: theme.line }}>Keep it</button>

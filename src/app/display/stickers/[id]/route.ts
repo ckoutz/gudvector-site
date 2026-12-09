@@ -20,7 +20,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   });
 }
 
-// Take a sticker out of Mine (the screen asks Yes first); board copies stay up.
+// Take a sticker out of Ours (the screen asks Yes first); board copies stay up.
 export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const origin = request.headers.get("origin");
   const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");

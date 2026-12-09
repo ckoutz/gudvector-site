@@ -113,7 +113,7 @@ export type DisplayData = {
   chores?: DisplayChore[];
   // Pictures texted to Oma; board cards first, then the shelf.
   cards?: DisplayCard[];
-  // Stickers texted in (cut-out pictures), kept in the tray's Mine tab, newest first.
+  // Stickers texted in (cut-out pictures), kept in the tray's Ours tab, newest first.
   my_stickers?: MySticker[];
   // Birthdays and anniversaries Oma added that have a Google date in this range
   // (those Google events are left out of `events`).
@@ -310,7 +310,7 @@ export async function setYearlySticker(key: string, id: string, kind: string | n
   }
 }
 
-// A texted-in sticker's transparent PNG (also once it's out of Mine: board copies stay up).
+// A texted-in sticker's transparent PNG (also once it's out of Ours: board copies stay up).
 export async function fetchMySticker(key: string, id: string, size: "full" | "board" = "full"): Promise<Response | null> {
   if (!gvasEnv.apiUrl) return null;
   try {
@@ -325,7 +325,7 @@ export async function fetchMySticker(key: string, id: string, size: "full" | "bo
   }
 }
 
-// Takes a sticker out of Mine; copies on the board stay up.
+// Takes a sticker out of Ours; copies on the board stay up.
 export async function removeMySticker(key: string, id: string): Promise<boolean> {
   if (!gvasEnv.apiUrl) return false;
   try {
