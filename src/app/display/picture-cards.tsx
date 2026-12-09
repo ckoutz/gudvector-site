@@ -220,6 +220,9 @@ export function PictureCards({ cards, theme, onAction, mover }: {
               <form method="post" action={`/display/pictures/${encodeURIComponent(card.id)}/${card.pinned ? "unpin" : "pin"}`} onSubmit={(e) => { e.preventDefault(); act(card, card.pinned ? "unpin" : "pin"); }}>
                 <button type="submit" className="rounded-full border-2 px-6 py-3 text-[18px] font-semibold" style={button}>{card.pinned ? "Unpin" : "Pin"}</button>
               </form>
+              <form method="post" action={`/display/pictures/${encodeURIComponent(card.id)}/${card.on_shelf ? "board" : "shelve"}`} onSubmit={(e) => { e.preventDefault(); void act(card, card.on_shelf ? "board" : "shelve"); }}>
+                <button type="submit" className="rounded-full border-2 px-6 py-3 text-[18px] font-semibold" style={button}>{card.on_shelf ? "Put on board" : "Move to shelf"}</button>
+              </form>
             </div>
             <form method="post" action={`/display/pictures/${encodeURIComponent(card.id)}/delete`} onSubmit={(e) => { e.preventDefault(); void act(card, "delete"); }} className="contents">
               <RedX submit label={`Take down ${card.title || KIND_LABEL[card.kind]}`} style={{ left: -22, top: -22 }} />

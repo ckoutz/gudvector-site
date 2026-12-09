@@ -472,7 +472,7 @@ export type DisplayCard = {
 
 export type RemovedCard = DisplayCard & { down_at: string };
 
-export type CardAction = "pin" | "unpin" | "delete" | "undelete";
+export type CardAction = "pin" | "unpin" | "delete" | "undelete" | "shelve" | "board";
 
 // Pin, unpin, take down or bring back a picture card for the paired screen.
 export async function cardAction(key: string, id: string, action: CardAction): Promise<{ ok: true; data: DisplayCard } | { ok: false; status: number; error: string }> {
