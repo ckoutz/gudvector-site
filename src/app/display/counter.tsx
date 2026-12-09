@@ -163,6 +163,11 @@ function place(events: DisplayEvent[], tz: string): Placed[] {
   });
 }
 
+// A timed event that began on an earlier day: "to 1 AM" where it ends, else all day.
+const carried = (e: Placed, day: string) =>
+  e.all_day || e.startDay >= day ? null : e.endDay === day ? `to ${timeLabel(e.endMin)}` : "all day";
+const startOn = (e: Placed, day: string) => (carried(e, day) ? 0 : e.startMin);
+
 const onDay = (e: Placed, day: string) =>
   e.all_day ? e.startDay <= day && day < e.endDay : e.startDay <= day && (day < e.endDay || (e.endDay === day && (e.startDay === day || e.endMin > 0)));
 
@@ -1105,7 +1110,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
                 <circle cx="12" cy="12" r="3" />
               </svg>
             </a>
-            <div className="ml-2 text-right" style={SERIF}>
+            <div className="ml-2 shrink-0 whitespace-nowrap text-right" style={SERIF}>
               <span className="text-[40px] font-bold leading-none min-[1100px]:text-[46px]">{c.time.includes(":") ? c.time : `${c.time}:00`}</span>
               <span className="ml-1 text-[18px] font-bold">{c.ampm}</span>
             </div>
@@ -1369,12 +1374,12 @@ function ringsOn(data: DisplayData, placed: Placed[], day: string, short = false
   return { order, labels };
 }
 
-function Card({ data, e, theme, compact }: { data: DisplayData; e: Placed; theme: Theme; compact?: boolean }) {
+function Card({ data, e, theme, compact, day }: { data: DisplayData; e: Placed; theme: Theme; compact?: boolean; day?: string }) {
   const [bg, fg] = theme.cards[Math.min(memberIndex(data.members, e.member_id), theme.cards.length - 1)];
   return (
     <div className="rounded-md px-2 py-1.5" style={{ background: tint(e.title, theme.night, bg), borderLeft: `4px solid ${fg}`, color: theme.night ? fg : theme.ink }}>
-      {!e.all_day && <div className="text-[12px] font-medium" style={{ color: fg }}>{timeLabel(e.startMin)}</div>}
-      <div className={`font-semibold leading-tight ${compact ? "text-[14px]" : "text-[15px]"}`}>{e.title}</div>
+      {!e.all_day && <div className="text-[12px] font-medium" style={{ color: fg }}>{(day && carried(e, day)) || timeLabel(e.startMin)}</div>}
+      <div className={`font-semibold leading-tight ${compact ? "line-clamp-3 text-[14px]" : "text-[15px]"}`}>{e.title}</div>
       <Dots data={data} e={e} theme={theme} />
     </div>
   );
@@ -1631,7 +1636,7 @@ const WeekView = memo(function WeekView({ data, placed, start, today, theme, wea
         const { order, labels } = ringsOn(data, placed, day, false, start, start);
         const items = placed
           .filter((e) => onDay(e, day) && ringIndex(data, e) < 0)
-          .sort((a, b) => Number(b.all_day) - Number(a.all_day) || a.startMin - b.startMin);
+          .sort((a, b) => Number(b.all_day) - Number(a.all_day) || startOn(a, day) - startOn(b, day));
         return (
           <DayBox key={day} day={day} colors={order.map((i) => theme.rings[i])} radius={14} background={filled(day === today ? theme.today : theme.panel, order, theme)} href={displayHref("day", who)} label={`Open ${DOW[dow(day)]} ${dom(day)}`} onOpen={onOpen} stickers={stickers} className="gap-1.5 p-2">
               <div>
@@ -1647,7 +1652,7 @@ const WeekView = memo(function WeekView({ data, placed, start, today, theme, wea
                 <div key={l.id} role="button" onClick={(ev) => ringTap(ev, placed, l.id, day, onRing)} className="tap text-[12px] font-semibold leading-tight" style={{ color: theme.rings[l.i] }}>{l.text}</div>
               ))}
               <div className="flex min-h-0 flex-col gap-1.5 overflow-hidden">
-                {items.map((e) => <div key={e.id} className="tap"><Card data={data} e={e} theme={theme} compact /></div>)}
+                {items.map((e) => <div key={e.id} className="tap"><Card data={data} e={e} theme={theme} compact day={day} /></div>)}
               </div>
           </DayBox>
         );
@@ -1668,7 +1673,7 @@ const MonthView = memo(function MonthView({ data, placed, start, end, month, tod
       <div data-box-edge className="grid min-h-0 flex-1 grid-cols-7 gap-1.5" style={{ gridTemplateRows: `repeat(${days.length / 7}, 1fr)` }}>
         {days.map((day) => {
           const { order, labels } = ringsOn(data, placed, day, true, start, `${month}-01`);
-          const items = placed.filter((e) => onDay(e, day) && ringIndex(data, e) < 0).sort((a, b) => Number(b.all_day) - Number(a.all_day) || a.startMin - b.startMin);
+          const items = placed.filter((e) => onDay(e, day) && ringIndex(data, e) < 0).sort((a, b) => Number(b.all_day) - Number(a.all_day) || startOn(a, day) - startOn(b, day));
           const inMonth = day.startsWith(month);
           // Snippets that fit under the ring labels: two at 1024 wide, three on larger iPads.
           const holiday = holidays ? holidayOn(day) : null;
@@ -1679,9 +1684,9 @@ const MonthView = memo(function MonthView({ data, placed, start, end, month, tod
           return (
             <DayBox key={day} day={day} colors={order.map((i) => theme.rings[i])} radius={10} background={filled(day === today ? theme.today : inMonth ? theme.panel : "transparent", order, theme)} dim={!inMonth} href={displayHref("day", who)} label={`Open ${MONTHS[Number(day.slice(5, 7)) - 1]} ${dom(day)}`} onOpen={onOpen} stickers={stickers} className="gap-0.5 p-1.5">
                 <div className="flex shrink-0 items-baseline justify-between gap-1">
-                  <span className="tap text-[14px] font-bold">{dom(day)}</span>
+                  <span className="tap shrink-0 whitespace-nowrap text-[14px] font-bold">{dom(day)}</span>
                   {/* The count sits on the date row so it can never be pushed out of the cell; tapping it opens the day, above any sticker. */}
-                  {items.length > small && <span className={`tap -my-2 -mr-1.5 whitespace-nowrap py-2 pl-2 pr-1.5 text-[11px] ${items.length <= large ? "min-[1100px]:hidden" : ""}`} style={{ color: theme.muted }}><span className="min-[1100px]:hidden">+{items.length - small}{more}</span>{items.length > large && <span className="hidden min-[1100px]:inline">+{items.length - large}{more}</span>}</span>}
+                  {items.length > small && <span className={`tap -my-2 -mr-1.5 whitespace-nowrap py-2 pl-2 pr-1.5 text-[11px] ${items.length <= large ? "min-[1100px]:hidden" : ""}`} style={{ color: theme.muted }}><span className="min-[1100px]:hidden">+{items.length - small}<span className="max-[900px]:hidden">{more}</span></span>{items.length > large && <span className="hidden min-[1100px]:inline">+{items.length - large}{more}</span>}</span>}
                 </div>
                 {holiday && <div className="tap shrink-0 self-start leading-none"><HolidayTag name={holiday} night={theme.night} small /></div>}
                 {dates.length > 0 && <div className="tap self-start"><YearlyTags marks={dates} night={theme.night} small /></div>}
@@ -1692,7 +1697,7 @@ const MonthView = memo(function MonthView({ data, placed, start, end, month, tod
                   const [bg, fg] = theme.cards[Math.min(memberIndex(data.members, e.member_id), theme.cards.length - 1)];
                   return (
                     <div key={e.id} className={`tap shrink-0 truncate rounded px-1 text-[11px] leading-[1.35] ${n >= small ? "hidden min-[1100px]:block" : ""}`} style={{ background: tint(e.title, theme.night, bg), borderLeft: `3px solid ${fg}`, color: theme.night ? fg : theme.ink }}>
-                      {e.title}{e.all_day ? "" : ` ${timeLabel(e.startMin)}`}
+                      {e.title}{e.all_day ? "" : ` ${carried(e, day) ?? timeLabel(e.startMin)}`}
                     </div>
                   );
                 })}

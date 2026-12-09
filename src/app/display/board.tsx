@@ -187,8 +187,11 @@ function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, til
         aria-label={`${person.name}'s sticky${label ? `, ${label}` : ""}`}
       >
         <h3 className="flex items-baseline justify-between gap-2 leading-none" style={{ color: ink }}>
-          <span className="font-bold" style={{ fontSize: fs(56, 14) }}>{person.name}</span>
-          {label && <span className="font-semibold opacity-80" style={{ fontSize: fs(30, 8) }}>{label}</span>}
+          {/* The "1 of 2" rides at the end of the name, so a narrow note cuts it before the name. */}
+          <span className="min-w-0 truncate">
+            <span className="font-bold" style={{ fontSize: fs(56, 14) }}>{person.name}</span>
+            {label && <span className="ml-2 font-semibold opacity-80" style={{ fontSize: fs(30, 8) }}>{label}</span>}
+          </span>
           {big && onEdit && !editing && !saving && (
             <button
               type="button"
@@ -766,23 +769,23 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
   return (
     <>
       {/* Full screen leaves room on the right for the clock and the way back. */}
-      <div className={`mb-2 ${full && !adding ? "hidden" : "flex"} items-center justify-between gap-3`}>
-        <h2 className="text-[22px] font-bold min-[1100px]:text-[26px]" style={SERIF}>Pinboard</h2>
+      <div className={`mb-2 ${full && !adding ? "hidden" : "flex"} flex-wrap items-center gap-x-3 gap-y-1`}>
+        <h2 className="shrink-0 whitespace-nowrap text-[22px] font-bold min-[1100px]:text-[26px]" style={SERIF}>Pinboard</h2>
         <AddTodo data={data} onAdd={onAdd} theme={theme} detailsRef={addRef} who={addFor} setWho={setAddFor} onToggle={setAdding} />
         {onFull && scripted && !full && (
           <button type="button" onClick={onFull} className="flex min-h-11 shrink-0 items-center" aria-label="Full screen">
-            <span className="rounded-full border px-3 py-1 text-[14px] font-semibold min-[1100px]:text-[15px]" style={{ background: theme.panel, borderColor: theme.line }}>
+            <span className="whitespace-nowrap rounded-full border px-3 py-1 text-[14px] font-semibold min-[1100px]:text-[15px]" style={{ background: theme.panel, borderColor: theme.line }}>
               <span className="mr-1" aria-hidden>⤢</span>Full screen
             </span>
           </button>
         )}
         {scripted && (
-          <button type="button" onClick={() => setTray("now")} className="flex min-h-11 items-center rounded-full border px-3.5 text-[14px] font-semibold min-[1100px]:text-[15px]" style={{ borderColor: theme.line, background: theme.panel, color: theme.ink }}>
+          <button type="button" onClick={() => setTray("now")} className="flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-full border px-3.5 text-[14px] font-semibold min-[1100px]:text-[15px]" style={{ borderColor: theme.line, background: theme.panel, color: theme.ink }}>
             <span className="mr-1" aria-hidden>★</span>Stickers
           </button>
         )}
         {scripted && removed.length > 0 && (
-          <button type="button" onClick={() => (setRemovedNote(null), setShowRemoved(true))} className="flex min-h-11 items-center rounded-full border px-3.5 text-[14px] font-semibold min-[1100px]:text-[15px]" style={{ borderColor: theme.line, background: theme.panel, color: theme.ink }}>
+          <button type="button" onClick={() => (setRemovedNote(null), setShowRemoved(true))} className="flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-full border px-3.5 text-[14px] font-semibold min-[1100px]:text-[15px]" style={{ borderColor: theme.line, background: theme.panel, color: theme.ink }}>
             Recently removed ({removed.length})
           </button>
         )}
@@ -793,7 +796,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
         ) : full ? (
           <span className="flex-1" />
         ) : (
-          <p className="flex-1 text-right text-[13px] min-[1100px]:text-[14px]" style={{ color: theme.muted }}>Tap a line to cross it off. Tap a sticky to make it big.</p>
+          <p className="min-w-[11rem] flex-1 text-right text-[13px] min-[1100px]:text-[14px]" style={{ color: theme.muted }}>Tap a line to cross it off. Tap a sticky to make it big.</p>
         )}
       </div>
       <div ref={boardRef} className="relative flex min-h-0 flex-1 flex-col rounded-2xl border-[6px]" style={cork}>
@@ -1103,7 +1106,7 @@ function AddTodo({ data, onAdd, theme, detailsRef, who, setWho, onToggle }: {
   return (
     <details ref={detailsRef} className="relative shrink-0" onToggle={(e) => onToggle(e.currentTarget.open)}>
       <summary className="flex min-h-11 cursor-pointer list-none items-center">
-        <span className="rounded-full border px-3 py-1 text-[14px] font-semibold min-[1100px]:text-[15px]" style={{ background: theme.panel, borderColor: theme.line }}>
+        <span className="whitespace-nowrap rounded-full border px-3 py-1 text-[14px] font-semibold min-[1100px]:text-[15px]" style={{ background: theme.panel, borderColor: theme.line }}>
           <span className="mr-0.5 text-[12px]" aria-hidden>+</span> Add a to-do
         </span>
       </summary>
