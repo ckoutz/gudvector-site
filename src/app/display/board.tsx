@@ -766,7 +766,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
   return (
     <>
       {/* Full screen leaves room on the right for the clock and the way back. */}
-      <div className={`mb-2 ${full && !adding ? "hidden" : "flex"} flex-wrap items-center justify-between gap-x-3 gap-y-1`}>
+      <div className={`mb-2 ${full && !adding ? "hidden" : "flex"} flex-wrap items-center gap-x-3 gap-y-1`}>
         <h2 className="shrink-0 whitespace-nowrap text-[22px] font-bold min-[1100px]:text-[26px]" style={SERIF}>Pinboard</h2>
         <AddTodo data={data} onAdd={onAdd} theme={theme} detailsRef={addRef} who={addFor} setWho={setAddFor} onToggle={setAdding} />
         {onFull && scripted && !full && (
