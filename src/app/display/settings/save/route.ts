@@ -7,6 +7,7 @@ import { addTag, deleteTag, editTag, fetchSettings, saveHouse, saveHouseJob, sav
 const NO_STORE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
 const one = <T extends string>(v: FormDataEntryValue | null, allowed: readonly T[], fallback: T): T =>
   typeof v === "string" && (allowed as readonly string[]).includes(v) ? (v as T) : fallback;
+const hhmm = (v: FormDataEntryValue | null, fallback: string) => (typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : fallback);
 const text = (v: FormDataEntryValue | null) => (typeof v === "string" ? v.slice(0, 60) : "");
 
 // Saves one Settings form (plain POST, so it works without scripts) and goes
@@ -52,7 +53,9 @@ export async function POST(request: Request) {
     const on = (name: string, now: boolean) => (screen ? form.get(name) === "on" : now);
     const values: ScreenValues = {
       ...was,
-      night: one(form.get("night"), ["auto", "on", "off"], was.night),
+      night: one(form.get("night"), ["auto", "sunset", "on", "off"], was.night),
+      night_from: hhmm(form.get("night_from"), was.night_from ?? "21:00"),
+      night_to: hhmm(form.get("night_to"), was.night_to ?? "06:00"),
       dim: on("dim", was.dim),
       text: one(form.get("text"), ["s", "m", "l"], was.text),
       boxes: { chores: on("box_chores", was.boxes.chores), due: on("box_due", was.boxes.due), coming: on("box_coming", was.boxes.coming), oma: on("box_oma", was.boxes.oma) },

@@ -23,6 +23,8 @@ function draft(): Preview {
     if (kind === "values" && d.has("night")) {
       p.text = str(d.get("text")) as Preview["text"];
       p.night = str(d.get("night")) as Preview["night"];
+      p.night_from = str(d.get("night_from")) || undefined;
+      p.night_to = str(d.get("night_to")) || undefined;
       p.dim = d.get("dim") === "on";
     } else if (kind === "color" && d.get("color")) p.colors[str(d.get("member_id"))] = str(d.get("color"));
     else if (kind === "tag" && d.get("color")) p.tags[str(d.get("id"))] = str(d.get("color"));

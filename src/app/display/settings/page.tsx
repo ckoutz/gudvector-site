@@ -103,8 +103,14 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
               <input type="hidden" name="do" value="values" />
               <h2 className={h2}>This screen</h2>
               <div className="grid gap-3 min-[900px]:grid-cols-2">
-                <div className={field}>Night mode <Choice name="night" value={v.night} options={[["auto", "Auto (sunset)"], ["on", "On"], ["off", "Off"]]} /></div>
-                <label className={field}><input type="checkbox" name="dim" defaultChecked={v.dim} className="h-5 w-5" /> Dim the screen at night</label>
+                <div className={field}>Night mode <Choice name="night" value={v.night} options={[["auto", "Set hours"], ["sunset", "Sunset"], ["on", "On"], ["off", "Off"]]} /></div>
+                <div className={field}>
+                  Set hours: from
+                  <input type="time" name="night_from" required defaultValue={v.night_from ?? "21:00"} className={select} />
+                  to
+                  <input type="time" name="night_to" required defaultValue={v.night_to ?? "06:00"} className={select} />
+                </div>
+                <label className={field}><input type="checkbox" name="dim" defaultChecked={v.dim} className="h-5 w-5" /> Dimmer and warmer at night</label>
                 <div className={field}>Text size <Choice name="text" value={v.text} options={[["s", "Small"], ["m", "Medium"], ["l", "Large"]]} sizes={TEXT_PREVIEW} /></div>
                 <div className={field}>
                   Start on
