@@ -72,6 +72,8 @@ export type DisplayChore = {
   added_here?: boolean;
   // YYYY-MM-DD it is due; dated to-dos go in the side column's Due soon, not on a sticky.
   due_on?: string | null;
+  // A house job from Oma's list (Due soon only); its id is "house:<key>".
+  house?: boolean;
 };
 
 // Fetched and cached by GVAS (Open-Meteo); degrees F, rain = chance in percent.
@@ -137,8 +139,12 @@ export type DisplayData = {
   morning?: string | null;
   // Today's dinner vote, or what's for dinner once it's decided.
   dinner?: DisplayDinner | null;
+  // House jobs for Due soon: this week's, then safety and watch-list ones due.
+  house?: DisplayHouseRow[];
   sample?: boolean;
 };
+
+export type DisplayHouseRow = { key: string; name: string; due_on: string; done: boolean };
 
 export type DisplayFlight = { callsign: string; day: string };
 
@@ -816,6 +822,10 @@ export function sampleDisplay(start: string, end: string, today: string): Displa
     routines,
     weather: sampleWeather(today),
     cards: sampleCards(today, m),
+    house: [
+      { key: "alarm_test", name: "Test the smoke and CO alarms", due_on: today, done: false },
+      { key: "hvac_filter", name: "Change the furnace and AC filter", due_on: new Date(Date.parse(`${today}T12:00:00Z`) + 5 * 864e5).toISOString().slice(0, 10), done: false },
+    ],
     yearly: [
       { id: "5a0e0000-0000-4000-8000-000000000001", title: "Grandma's birthday", month: 12, day: 12, since: 1950 },
       { id: "5a0e0000-0000-4000-8000-000000000002", title: "Wedding anniversary", month: 12, day: 19, since: 2015 },

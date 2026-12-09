@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { gvasEnv } from "@/lib/gvas";
 import { DISPLAY_COOKIE, saveBoardLayout } from "@/lib/household";
 import { SAMPLES_COOKIE, samplesState } from "@/lib/samples";
-import { addTag, deleteTag, editTag, fetchSettings, saveValues, setAskYes, setColor, setMorningTexts, type ScreenValues, type TagInput } from "@/lib/screen";
+import { addTag, deleteTag, editTag, fetchSettings, saveHouse, saveHouseJob, saveValues, setAskYes, setColor, setMorningTexts, type ScreenValues, type TagInput } from "@/lib/screen";
 
 const NO_STORE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
 const one = <T extends string>(v: FormDataEntryValue | null, allowed: readonly T[], fallback: T): T =>
@@ -17,8 +17,10 @@ export async function POST(request: Request) {
   if (!origin || !host || URL.parse(origin)?.host !== host) {
     return new Response(null, { status: 403, headers: NO_STORE });
   }
+  let page = "/display/settings";
+  let hash = "";
   const back = (note: string | null) =>
-    new Response(null, { status: 303, headers: { ...NO_STORE, Location: `/display/settings${note ? `?note=${encodeURIComponent(note)}` : ""}` } });
+    new Response(null, { status: 303, headers: { ...NO_STORE, Location: `${page}${note ? `?note=${encodeURIComponent(note)}` : ""}${hash}` } });
   let form: FormData;
   try {
     form = await request.formData();
@@ -26,6 +28,7 @@ export async function POST(request: Request) {
     return back("That didn't save.");
   }
   const store = await cookies();
+  if (form.get("do") === "house" || form.get("do") === "house_job") page = "/display/settings/house";
   if (form.get("do") === "samples") {
     // Only this screen's cookie changes; GVAS and Google never hold the demo.
     const was = samplesState(store.get(SAMPLES_COOKIE)?.value);
@@ -79,6 +82,26 @@ export async function POST(request: Request) {
     const on = form.get("morning_texts") === "on";
     const result = await setMorningTexts(key, on);
     return back(result.ok ? (on ? "Morning text and nudges are on." : "Morning text and nudges are off.") : result.error);
+  }
+  if (action === "house") {
+    const day = Number(form.get("day"));
+    const on = form.get("house_on");
+    const body = { ...(on === "on" || on === "off" ? { on: on === "on" } : {}), ...(Number.isInteger(day) && day >= 0 && day <= 6 && form.has("day") ? { day } : {}) };
+    const result = await saveHouse(key, body);
+    return back(result.ok ? "Saved." : result.error);
+  }
+  if (action === "house_job") {
+    const job = text(form.get("key"));
+    const every = Number(form.get("every_months"));
+    const last = text(form.get("last_done"));
+    const result = await saveHouseJob(key, job, {
+      on: form.get("on") === "on",
+      ...(form.has("every_months") && Number.isInteger(every) && every >= 1 ? { every_months: every } : {}),
+      // Only a date changed here is sent, so a tick made elsewhere since isn't put back.
+      ...(last === text(form.get("was_done")) ? {} : /^\d{4}-\d{2}-\d{2}$/.test(last) ? { last_done: last } : { clear_done: true }),
+    });
+    hash = `#${encodeURIComponent(job)}`;
+    return back(result.ok ? "Saved." : result.error);
   }
   if (action === "board_reset") {
     // Only clears saved spots; cards and stickies themselves are untouched.
