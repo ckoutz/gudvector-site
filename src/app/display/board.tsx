@@ -489,6 +489,9 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
   if (stickersKey !== prevStickers) {
     setPrevStickers(stickersKey);
     setStickers(Object.fromEntries(Object.entries(savedStickers ?? {}).filter(([k]) => !goneKeys.includes(k))));
+    // Once a copy of the board shows it down, it's no longer held back: put back on another screen, it shows here.
+    const still = goneKeys.filter((k) => savedStickers && k in savedStickers);
+    if (still.length !== goneKeys.length) setGoneKeys(still);
   }
   const stickersRef = useRef(stickers);
   // Stickers taken down here, so the save can tell them from ones texted in since.
@@ -527,16 +530,21 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
       .then((res) => res.ok)
       .catch(() => false)
       .then((ok) => {
-        if (ok) takingDown.current = false;
-        else setTimeout(() => takeDown(tries + 1), 20_000);
+        if (ok) {
+          takingDown.current = false;
+          for (const k of gone) goneRef.current.delete(k);
+        } else setTimeout(() => takeDown(tries + 1), 20_000);
       });
   };
   const mover = useBoardMove(boardRef, data.layout, async (boxes, order) => {
     if (samplesShown) return true;
-    const put = fetch("/display/board/layout", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ boxes, order, stickers: stickersRef.current, gone: [...goneRef.current] }), cache: "no-store" })
+    const gone = [...goneRef.current];
+    const put = fetch("/display/board/layout", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ boxes, order, stickers: stickersRef.current, gone }), cache: "no-store" })
       .then((res) => res.ok)
       .catch(() => false);
     void put.then((ok) => {
+      // Saved: those are down on the server, so a later save doesn't take one put back elsewhere down again.
+      if (ok) for (const k of gone) goneRef.current.delete(k);
       if (ok || !goneRef.current.size || takingDown.current) return;
       takingDown.current = true;
       takeDown(0);
