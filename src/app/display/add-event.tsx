@@ -128,7 +128,8 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo, onEdited, onC
   if (!data) return null;
   const todo = kind === "todo";
   const family = data.members.find((m) => m.is_group);
-  const people = data.members.filter((m) => !m.is_group && (!todo || m.does_chores !== false));
+  // An event only goes to a person with their own calendar; anyone else's is the Family's.
+  const people = data.members.filter((m) => !m.is_group && (todo ? m.does_chores !== false : m.own_calendar !== false));
   const person = who ? data.members.find((p) => p.id === who && !p.is_group) ?? null : null;
   const calendar = !person
     ? "the Family calendar"
@@ -199,7 +200,7 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo, onEdited, onC
       const res = await fetch("/display/events", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...fields, member_id: who }),
+        body: JSON.stringify({ ...fields, member_id: person && person.own_calendar !== false ? person.id : null }),
         cache: "no-store",
       });
       const body = (await res.json().catch(() => ({}))) as AddedEvent & { error?: string };
@@ -254,7 +255,7 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo, onEdited, onC
                 <p className="mb-3 text-[17px] font-semibold">Edit on {calendar}</p>
               ) : (
               <div className="mb-3 flex gap-2">
-                <button type="button" onClick={() => setKind("event")} className="rounded-full border-2 px-4 py-2 text-[17px] font-semibold" style={pill(!todo)}>Event</button>
+                <button type="button" onClick={() => { setKind("event"); if (who && data.members.find((m) => m.id === who)?.own_calendar === false) setWho(null); }} className="rounded-full border-2 px-4 py-2 text-[17px] font-semibold" style={pill(!todo)}>Event</button>
                 <button type="button" onClick={() => { setKind("todo"); if (who && data.members.find((m) => m.id === who)?.does_chores === false) setWho(null); }} className="rounded-full border-2 px-4 py-2 text-[17px] font-semibold" style={pill(todo)}>To-do</button>
               </div>
               )}
