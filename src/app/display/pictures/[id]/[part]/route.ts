@@ -4,7 +4,7 @@ import { cardAction, type CardAction, DISPLAY_COOKIE, fetchPicture } from "@/lib
 import { invitationSvg, SAMPLE_INVITATION } from "@/lib/samples";
 
 const NO_STORE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
-const ACTIONS: CardAction[] = ["pin", "unpin", "delete", "undelete"];
+const ACTIONS: CardAction[] = ["pin", "unpin", "delete", "undelete", "shelve", "board"];
 
 const SAMPLE_COLORS: Record<string, string> = { photo: "#7aa6c2", invite: "#e9b44c", mail: "#efe9dc", doc: "#d8e2dc" };
 
@@ -39,7 +39,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   });
 }
 
-// Pin, unpin, take down or bring back a card. JSON for scripts; a plain form
+// Pin, unpin, move to the shelf or back on the board, take down or bring back a card. JSON for scripts; a plain form
 // post (no scripts) is redirected back to the board.
 export async function POST(request: Request, { params }: { params: Promise<{ id: string; part: string }> }) {
   const origin = request.headers.get("origin");
@@ -54,7 +54,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     new Response(null, { status: 303, headers: { ...NO_STORE, Location: `/display?view=board${note ? `&note=${note}` : ""}` } });
   if (!id || id.length > 128 || !action) return form ? back("card_failed") : Response.json({ ok: false }, { status: 400, headers: NO_STORE });
   if (gvasEnv.mock) {
-    return form ? back() : Response.json({ id, pinned: action === "pin", on_shelf: false }, { headers: NO_STORE });
+    return form ? back() : Response.json({ id, pinned: action === "pin", on_shelf: action === "shelve" }, { headers: NO_STORE });
   }
   const key = (await cookies()).get(DISPLAY_COOKIE)?.value;
   if (!key) return form ? back("card_failed") : Response.json({ ok: false }, { status: 401, headers: NO_STORE });
