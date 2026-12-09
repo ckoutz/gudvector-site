@@ -6,7 +6,10 @@ import { gvasEnv } from "@/lib/gvas";
 import type { DisplayMember } from "@/lib/household";
 
 export type ScreenValues = {
-  night: "auto" | "on" | "off";
+  // auto: night between night_from and night_to ("HH:MM"); sunset: sunset to sunrise.
+  night: "auto" | "sunset" | "on" | "off";
+  night_from?: string;
+  night_to?: string;
   dim: boolean;
   text: "s" | "m" | "l";
   boxes: { chores: boolean; due: boolean; coming: boolean; oma: boolean };
@@ -22,7 +25,7 @@ export type ScreenValues = {
 };
 
 export const SCREEN_DEFAULTS: ScreenValues = {
-  night: "auto", dim: true, text: "m", boxes: { chores: true, due: true, coming: true, oma: true },
+  night: "auto", night_from: "21:00", night_to: "06:00", dim: true, text: "m", boxes: { chores: true, due: true, coming: true, oma: true },
   view: "day", week_start: "sun", clock: "12", saver: false, idle: "photos", saver_minutes: 10, units: "f",
   voice: "", volume: 80,
 };

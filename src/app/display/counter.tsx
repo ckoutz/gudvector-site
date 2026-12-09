@@ -58,13 +58,17 @@ const WHO_IDLE_MS = 2 * 60_000;
 const STALE_MS = 15 * 60_000;
 // Fetches failing this long (two refreshes missed) shows Offline.
 const OFFLINE_MS = 45_000;
+const minutesOf = (hhmm: string | undefined, fallback: number) => {
+  const m = /^(\d{2}):(\d{2})$/.exec(hhmm ?? "");
+  return m ? Number(m[1]) * 60 + Number(m[2]) : fallback;
+};
 const BUILD = process.env.DISPLAY_BUILD ?? "dev";
 
-export type Preview = { text?: ScreenValues["text"]; night?: ScreenValues["night"]; dim?: boolean; colors: Record<string, string>; tags: Record<string, string> };
+export type Preview = { text?: ScreenValues["text"]; night?: ScreenValues["night"]; night_from?: string; night_to?: string; dim?: boolean; colors: Record<string, string>; tags: Record<string, string> };
 function withPreview(d: DisplayData, p: Preview): DisplayData {
   return {
     ...d,
-    screen: { ...d.screen, ...(p.text && { text: p.text }), ...(p.night && { night: p.night }), ...(p.dim !== undefined && { dim: p.dim }) } as ScreenValues,
+    screen: { ...d.screen, ...(p.text && { text: p.text }), ...(p.night && { night: p.night }), ...(p.night_from && { night_from: p.night_from }), ...(p.night_to && { night_to: p.night_to }), ...(p.dim !== undefined && { dim: p.dim }) } as ScreenValues,
     members: d.members.map((m) => (p.colors[m.id] ? { ...m, color: p.colors[m.id] } : m)),
     tags: d.tags?.map((t) => (p.tags[t.id] ? { ...t, color: p.tags[t.id] } : t)),
   };
@@ -582,11 +586,12 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
 
   const screen = data?.screen;
   const boxes = screen?.boxes ?? { chores: true, due: true, coming: true, oma: true };
-  // Auto: dark from sunset to sunrise at home (9 PM to 6 AM without a forecast).
-  const sun = data?.weather?.days.find((d) => d.day === here.day);
-  const rise = sun?.sunrise ? local(new Date(sun.sunrise), tz).minutes : 6 * 60;
-  const set = sun?.sunset ? local(new Date(sun.sunset), tz).minutes : 21 * 60;
-  const autoNight = screen?.night === "on" ? true : screen?.night === "off" ? false : here.minutes >= set || here.minutes < rise;
+  // Auto: night between the set hours (9 PM to 6 AM unless changed). Sunset: sunset
+  // to sunrise at home (the set hours without a forecast).
+  const sun = screen?.night === "sunset" ? data?.weather?.days.find((d) => d.day === here.day) : undefined;
+  const rise = sun?.sunrise ? local(new Date(sun.sunrise), tz).minutes : minutesOf(screen?.night_to, 6 * 60);
+  const set = sun?.sunset ? local(new Date(sun.sunset), tz).minutes : minutesOf(screen?.night_from, 21 * 60);
+  const autoNight = screen?.night === "on" ? true : screen?.night === "off" ? false : set > rise ? here.minutes >= set || here.minutes < rise : here.minutes >= set && here.minutes < rise;
   // One period per night or day; a manual switch lasts until it ends.
   const period = autoNight ? `${here.minutes < rise ? shift(here.day, -1) : here.day}-night` : `${here.day}-day`;
   const night = override && override.period === period ? override.night : autoNight;
@@ -1012,7 +1017,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     <div ref={own} className="fixed inset-0 z-[60] overflow-hidden" style={{ background: theme.bg, color: theme.ink, zoom: TEXT_ZOOM[screen?.text ?? "m"] }} onPointerDown={touch}>
       {/* The installed app's status bar follows the day or night background. */}
       <meta name="theme-color" content={theme.bg} />
-      {night && screen?.dim !== false && <div aria-hidden className="pointer-events-none fixed inset-0 z-[70] bg-black/25" />}
+      {night && screen?.dim !== false && <div aria-hidden className="pointer-events-none fixed inset-0 z-[70]" style={{ background: "rgba(48, 24, 0, 0.32)" }} />}
       {offline && data && !sample && (
         <div role="status" className="pointer-events-none fixed left-1/2 top-2 z-[75] -translate-x-1/2 rounded-full border px-4 py-1.5 text-[14px] font-semibold shadow-md" style={{ background: "#fff4d6", borderColor: "#e0b44c", color: "#6b4a00" }}>
           Offline, showing what was last loaded{loadedAt ? `, last updated ${loadedAt}` : ""}.
