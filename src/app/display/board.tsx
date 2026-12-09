@@ -187,8 +187,8 @@ function Sticky({ person, slot, lines, leaving, ticks, onTick, theme, label, til
         aria-label={`${person.name}'s sticky${label ? `, ${label}` : ""}`}
       >
         <h3 className="flex items-baseline justify-between gap-2 leading-none" style={{ color: ink }}>
-          <span className="font-bold" style={{ fontSize: fs(56, 14) }}>{person.name}</span>
-          {label && <span className="font-semibold opacity-80" style={{ fontSize: fs(30, 8) }}>{label}</span>}
+          <span className="shrink-0 whitespace-nowrap font-bold" style={{ fontSize: fs(56, 14) }}>{person.name}</span>
+          {label && <span className="min-w-0 truncate font-semibold opacity-80" style={{ fontSize: fs(30, 8) }}>{label}</span>}
           {big && onEdit && !editing && !saving && (
             <button
               type="button"
