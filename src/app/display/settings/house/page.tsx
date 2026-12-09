@@ -49,7 +49,7 @@ export default async function HousePage({ searchParams }: PageProps<"/display/se
         <div className="flex items-center justify-between">
           <h1 className="text-[28px] font-semibold">House</h1>
           <span className="flex items-center gap-3">
-            <a href="/display/settings" className="flex min-h-11 items-center rounded-xl border border-[#e7e1d4] bg-white px-5 text-[16px] font-semibold">Settings</a>
+            <a href="/display/settings" data-leave className="flex min-h-11 items-center rounded-xl border border-[#e7e1d4] bg-white px-5 text-[16px] font-semibold">Settings</a>
             <CloseX href="/display" leave label="Close House" className="" />
           </span>
         </div>
@@ -91,7 +91,7 @@ export default async function HousePage({ searchParams }: PageProps<"/display/se
                       <form key={job.key} id={job.key} method="post" action="/display/settings/save" data-setting className="flex flex-col gap-2 py-3">
                         <input type="hidden" name="do" value="house_job" />
                         <input type="hidden" name="key" value={job.key} />
-                        {job.last_done && <input type="hidden" name="had_done" value="1" />}
+                        <input type="hidden" name="was_done" value={job.last_done ?? ""} />
                         <div className="flex flex-wrap items-baseline justify-between gap-2">
                           <span className={`text-[17px] font-semibold ${job.on ? "" : "text-[#8a8478]"}`}>{job.name}</span>
                           <span className="text-[14px] text-[#6b665c]">{job.one_time_fix ? "Once" : job.typical}</span>

@@ -18,8 +18,9 @@ export async function POST(request: Request) {
     return new Response(null, { status: 403, headers: NO_STORE });
   }
   let page = "/display/settings";
+  let hash = "";
   const back = (note: string | null) =>
-    new Response(null, { status: 303, headers: { ...NO_STORE, Location: `${page}${note ? `?note=${encodeURIComponent(note)}` : ""}` } });
+    new Response(null, { status: 303, headers: { ...NO_STORE, Location: `${page}${note ? `?note=${encodeURIComponent(note)}` : ""}${hash}` } });
   let form: FormData;
   try {
     form = await request.formData();
@@ -96,9 +97,10 @@ export async function POST(request: Request) {
     const result = await saveHouseJob(key, job, {
       on: form.get("on") === "on",
       ...(form.has("every_months") && Number.isInteger(every) && every >= 1 ? { every_months: every } : {}),
-      ...(/^\d{4}-\d{2}-\d{2}$/.test(last) ? { last_done: last } : form.get("had_done") === "1" ? { clear_done: true } : {}),
+      // Only a date changed here is sent, so a tick made elsewhere since isn't put back.
+      ...(last === text(form.get("was_done")) ? {} : /^\d{4}-\d{2}-\d{2}$/.test(last) ? { last_done: last } : { clear_done: true }),
     });
-    page += `#${encodeURIComponent(job)}`;
+    hash = `#${encodeURIComponent(job)}`;
     return back(result.ok ? "Saved." : result.error);
   }
   if (action === "board_reset") {
