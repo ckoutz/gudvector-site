@@ -1,11 +1,11 @@
 "use client";
 
-import { CloseX } from "./close-x";
+import { CloseX, RedX, xCorner } from "./close-x";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
-import { type BoardBox, type BoardSticker, type CardAction, type DisplayCard, type DisplayChore, type DisplayData, type DisplayMember, type DisplayPin } from "@/lib/household";
+import { type BoardBox, type BoardSticker, type CardAction, type DisplayCard, type RemovedCard, type RemovedSticker, type DisplayChore, type DisplayData, type DisplayMember, type DisplayPin } from "@/lib/household";
 import { ResizeHandle, useBoardMove } from "./board-move";
 import { MINE, StickerArt, stickerName, stickerTray } from "./stickers";
-import { PictureCards } from "./picture-cards";
+import { Face as CardFace, PictureCards } from "./picture-cards";
 import { isSample } from "./sample-tag";
 import type { Theme } from "./counter";
 
@@ -393,6 +393,9 @@ type Item = { key: string; name: string; sticky?: { person: DisplayMember; slot:
 // Without JS, enlarging works through :target links.
 const noSubscribe = () => () => {};
 
+// Something in Recently removed: a sticker (with where it was) or a card.
+type Removed = { key: string; at: string; sticker?: RemovedSticker; card?: RemovedCard };
+
 // A new sticker's key, slight turn and spot near the middle of the board.
 function freshSticker(): { key: string; turn: number; spot: [number, number, number, number] } {
   return {
@@ -494,7 +497,12 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
     stickersRef.current = stickers;
   }, [stickers]);
   const [tray, setTray] = useState<"now" | "more" | "mine" | null>(null);
-  const [removing, setRemoving] = useState<string | null>(null);
+  // Recently removed: what the server keeps, plus what came down here since the last refresh.
+  const [downHere, setDownHere] = useState<Removed[]>([]);
+  const [emptied, setEmptied] = useState<string[]>([]);
+  const [showRemoved, setShowRemoved] = useState(false);
+  const [emptying, setEmptying] = useState(false);
+  const [removedNote, setRemovedNote] = useState<string | null>(null);
   // Mine: stickers texted in. One asked about (Remove from Mine), and ones removed here since the last refresh.
   const [forgetting, setForgetting] = useState<string | null>(null);
   const [forgot, setForgot] = useState<string[]>([]);
@@ -536,6 +544,70 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
     onLayout?.({ boxes, order, stickers: stickersRef.current }, put);
     return put;
   });
+  const onBoard = new Set([...Object.keys(stickers), ...pictures.map((c) => `c-${c.id}`)]);
+  const removed = [
+    ...new Map(
+      [
+        ...Object.entries(data.layout?.removed ?? {}).map(([key, r]): Removed => ({ key, at: r.at, sticker: r })),
+        ...(data.removed_cards ?? []).map((c): Removed => ({ key: `c-${c.id}`, at: c.down_at, card: c })),
+        ...downHere,
+      ].map((r) => [r.key, r]),
+    ).values(),
+  ]
+    .filter((r) => !onBoard.has(r.key) && !emptied.includes(r.key))
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  // Off the Pinboard with the ✕, no Yes: it waits in Recently removed.
+  const takeDownSticker = (k: string) => {
+    const st = stickersRef.current[k];
+    if (!st) return;
+    const box = mover.box(k);
+    const next = { ...stickersRef.current };
+    delete next[k];
+    goneRef.current.add(k);
+    setGoneKeys((g) => [...g, k]);
+    stickersRef.current = next;
+    setStickers(next);
+    mover.remove(k);
+    if (box) setDownHere((d) => [...d.filter((r) => r.key !== k), { key: k, at: new Date().toISOString(), sticker: { ...st, box, at: new Date().toISOString() } }]);
+  };
+  const cardAct = onCard && (async (id: string, action: CardAction) => {
+    const card = pictures.find((c) => c.id === id);
+    const error = await onCard(id, action);
+    if (!error && action === "delete" && card) {
+      const at = new Date().toISOString();
+      setDownHere((d) => [...d.filter((r) => r.key !== `c-${id}`), { key: `c-${id}`, at, card: { ...card, down_at: at } }]);
+    }
+    return error;
+  });
+  const putBack = async (r: Removed) => {
+    if (r.sticker) {
+      if (Object.keys(stickersRef.current).length >= 30) return setRemovedNote("The board has 30 stickers; take one down first.");
+      const res = await fetch(`/display/board/stickers/${encodeURIComponent(r.key)}/back`, { method: "POST", cache: "no-store" }).catch(() => null);
+      if (!res?.ok) {
+        const body = (await res?.json().catch(() => null)) as { error?: string } | null;
+        return setRemovedNote(body?.error ?? "Couldn't put it back, try again.");
+      }
+      goneRef.current.delete(r.key);
+      setGoneKeys((g) => g.filter((k) => k !== r.key));
+      const next = { ...stickersRef.current, [r.key]: { kind: r.sticker.kind, turn: r.sticker.turn } };
+      stickersRef.current = next;
+      setStickers(next);
+      mover.add(r.key, r.sticker.box);
+    } else if (r.card && onCard) {
+      const error = await onCard(r.card.id, "undelete");
+      if (error) return setRemovedNote(error);
+    }
+    setDownHere((d) => d.filter((x) => x.key !== r.key));
+    setRemovedNote(null);
+  };
+  const emptyAll = async () => {
+    const res = await fetch("/display/board/removed", { method: "DELETE", cache: "no-store" }).catch(() => null);
+    setEmptying(false);
+    if (!res?.ok) return setRemovedNote("Couldn't empty it, try again.");
+    setEmptied((e) => [...e, ...removed.map((r) => r.key)]);
+    setDownHere([]);
+    setRemovedNote(null);
+  };
   const putUp = (kind: string) => {
     if (Object.keys(stickersRef.current).length >= 30) return setFull30(true);
     const { key, turn, spot } = freshSticker();
@@ -600,6 +672,11 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
         {scripted && (
           <button type="button" onClick={() => setTray("now")} className="flex min-h-11 items-center rounded-full border px-3.5 text-[14px] font-semibold min-[1100px]:text-[15px]" style={{ borderColor: theme.line, background: theme.panel, color: theme.ink }}>
             <span className="mr-1" aria-hidden>★</span>Stickers
+          </button>
+        )}
+        {scripted && removed.length > 0 && (
+          <button type="button" onClick={() => (setRemovedNote(null), setShowRemoved(true))} className="flex min-h-11 items-center rounded-full border px-3.5 text-[14px] font-semibold min-[1100px]:text-[15px]" style={{ borderColor: theme.line, background: theme.panel, color: theme.ink }}>
+            Recently removed ({removed.length})
           </button>
         )}
         {saveFailed ? (
@@ -681,39 +758,56 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
                   >
                     ⟳
                   </span>
-                  <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => setRemoving(k)} className="absolute -bottom-12 left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-full border bg-white px-3 py-1.5 text-[14px] font-semibold shadow" style={{ borderColor: "#e7e1d4", color: "#8a3b12" }}>
-                    Take down
-                  </button>
+                  <RedX label="Take down sticker" style={xCorner(mover.box(k))} onClick={() => takeDownSticker(k)} />
                 </>
               )}
             </div>
           );
         })}
-        {removing && stickers[removing] && (
-          <div className="fixed inset-0 z-[80] flex items-center justify-center" style={{ background: "#0006" }}>
-            <div className="relative rounded-2xl p-5 pt-14 text-center shadow-xl" style={{ background: theme.panel, color: theme.ink }}>
-              <CloseX onClose={() => setRemoving(null)} label="Keep the sticker" className="absolute right-3 top-3" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }} />
-              <p className="text-[18px] font-semibold">Take down the {nameOf(stickers[removing].kind).toLowerCase()}?</p>
-              <div className="mt-4 flex justify-center gap-3">
-                <button type="button" onClick={() => setRemoving(null)} className="min-h-11 rounded-xl border px-5 text-[16px] font-semibold" style={{ borderColor: theme.line }}>Keep it</button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next = { ...stickersRef.current };
-                    delete next[removing];
-                    goneRef.current.add(removing);
-                    setGoneKeys((g) => [...g, removing]);
-                    stickersRef.current = next;
-                    setStickers(next);
-                    mover.remove(removing);
-                    setRemoving(null);
-                  }}
-                  className="min-h-11 rounded-xl px-5 text-[16px] font-semibold text-white"
-                  style={{ background: "#8a3b12" }}
-                >
-                  Yes
-                </button>
-              </div>
+        {showRemoved && (
+          <div className="fixed inset-0 z-[80] flex items-center justify-center" style={{ background: "#0005" }} onClick={(e) => e.target === e.currentTarget && setShowRemoved(false)}>
+            <div className="relative m-3 w-full max-w-[760px] rounded-2xl p-4 shadow-xl" style={{ background: theme.panel, color: theme.ink }}>
+              <CloseX onClose={() => (setShowRemoved(false), setEmptying(false))} label="Close Recently removed" className="absolute right-3 top-3" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }} />
+              <p className="pr-14 text-[18px] font-semibold">Recently removed</p>
+              <p role="status" className="mt-1 pr-14 text-[14px]" style={{ color: removedNote ? "#8a3b12" : theme.muted }}>
+                {removedNote ?? "Kept for 30 days. Put back puts it where it was."}
+              </p>
+              {removed.length === 0 ? (
+                <p className="mt-3 text-[16px]" style={{ color: theme.muted }}>Nothing here.</p>
+              ) : (
+                <div className="mt-3 grid max-h-[min(460px,calc(100dvh-240px))] grid-cols-4 gap-3 overflow-y-auto overscroll-contain min-[1100px]:grid-cols-6">
+                  {removed.map((r) => {
+                    const name = r.sticker ? nameOf(r.sticker.kind).toLowerCase() : r.card?.title || "card";
+                    return (
+                      <div key={r.key} className="flex min-w-0 flex-col items-stretch gap-1">
+                        <div className="flex aspect-square items-center justify-center overflow-hidden rounded-xl border p-2" style={{ borderColor: theme.line }}>
+                          {r.sticker ? (
+                            <div className="h-full w-full" style={{ transform: `rotate(${r.sticker.turn}deg)` }}><StickerArt kind={r.sticker.kind} /></div>
+                          ) : r.card ? (
+                            <div className="h-full w-[80%]"><CardFace card={r.card} big={false} /></div>
+                          ) : null}
+                        </div>
+                        <button type="button" aria-label={`Put back the ${name}`} onClick={() => void putBack(r)} className="min-h-11 rounded-full border text-[13px] font-semibold" style={{ borderColor: theme.line }}>
+                          Put back
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              {removed.length > 0 && (
+                <div className="mt-3 flex flex-wrap items-center justify-end gap-3">
+                  {emptying ? (
+                    <>
+                      <span className="text-[15px] font-semibold">Empty for good? This can&apos;t be undone.</span>
+                      <button type="button" onClick={() => setEmptying(false)} className="min-h-11 rounded-xl border px-5 text-[16px] font-semibold" style={{ borderColor: theme.line }}>Keep</button>
+                      <button type="button" onClick={() => void emptyAll()} className="min-h-11 rounded-xl px-5 text-[16px] font-semibold text-white" style={{ background: "#8a3b12" }}>Yes, empty</button>
+                    </>
+                  ) : (
+                    <button type="button" onClick={() => setEmptying(true)} className="min-h-11 rounded-xl border px-5 text-[16px] font-semibold" style={{ borderColor: theme.line, color: "#8a3b12" }}>Empty</button>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -815,7 +909,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
       </div>
       {showPictures && onCard && (
         <div className="flex min-h-0 flex-[1.3] px-4 pb-4 pt-2">
-          <PictureCards data={data} cards={pictures} theme={theme} onAction={onCard} mover={mover} />
+          <PictureCards data={data} cards={pictures} theme={theme} onAction={cardAct ?? onCard} mover={mover} />
         </div>
       )}
       </div>
