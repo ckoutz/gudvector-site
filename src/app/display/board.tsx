@@ -519,6 +519,14 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
   const [catNote, setCatNote] = useState<string | null>(null);
   const [newCat, setNewCat] = useState("");
   const serverCats = data.sticker_categories?.length ? data.sticker_categories : OURS_CATEGORIES;
+  // Each refresh drops what GVAS now shows changed, so a later change from elsewhere isn't overridden.
+  const [seen, setSeen] = useState(data);
+  if (seen !== data) {
+    setSeen(data);
+    const sent = new Map((data.my_stickers ?? []).map((s) => [s.id, categoryOf(s)]));
+    setMovedHere((m) => Object.fromEntries(Object.entries(m).filter(([id, v]) => sent.get(id) === v.from)));
+    if (catsHere && catsHere.from !== serverCats.join("\n")) setCatsHere(null);
+  }
   const cats = catsHere && catsHere.from === serverCats.join("\n") ? catsHere.list : serverCats;
   const mine = (data.my_stickers ?? [])
     .filter((s) => !forgot.includes(s.id))
@@ -969,7 +977,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
           const s = mine.find((m) => m.id === sorting);
           return (
             <div className="fixed inset-0 z-[90] flex items-center justify-center" style={{ background: "#0006" }} onClick={(e) => e.target === e.currentTarget && setSorting(null)}>
-              <div className="relative m-3 w-full max-w-[520px] rounded-2xl p-5 pt-14 shadow-xl" style={{ background: theme.panel, color: theme.ink }}>
+              <div className="relative m-3 max-h-[calc(100dvh-24px)] w-full max-w-[520px] overflow-y-auto overscroll-contain rounded-2xl p-5 pt-14 shadow-xl" style={{ background: theme.panel, color: theme.ink }}>
                 <CloseX onClose={() => setSorting(null)} label="Leave it where it is" className="absolute right-3 top-3" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }} />
                 <p className="text-[18px] font-semibold">Keep the {(s?.title ?? "sticker").toLowerCase()} in…</p>
                 <div className="mt-3 flex flex-wrap gap-2">
@@ -990,7 +998,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
         })()}
         {editingCats && (
           <div className="fixed inset-0 z-[90] flex items-center justify-center" style={{ background: "#0006" }} onClick={(e) => e.target === e.currentTarget && setEditingCats(false)}>
-            <div className="relative m-3 w-full max-w-[520px] rounded-2xl p-5 pt-14 shadow-xl" style={{ background: theme.panel, color: theme.ink }}>
+            <div className="relative m-3 max-h-[calc(100dvh-24px)] w-full max-w-[520px] overflow-y-auto overscroll-contain rounded-2xl p-5 pt-14 shadow-xl" style={{ background: theme.panel, color: theme.ink }}>
               <CloseX onClose={() => setEditingCats(false)} label="Close categories" className="absolute right-3 top-3" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }} />
               <p className="text-[18px] font-semibold">Ours categories</p>
               <p className="mt-1 text-[14px]" style={{ color: theme.muted }}>Rename one by changing its name. Drop moves its stickers to Other; no sticker is removed.</p>
