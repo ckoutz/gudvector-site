@@ -1134,8 +1134,8 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
             onClickCapture={swipeClick}
             onDragStart={board ? undefined : (e) => e.preventDefault()}
           >
-            {/* The add-event form opens over the calendar's top right. */}
-            <div className="relative z-40 h-0">
+            {/* The add-event form and event cards open over the calendar's top right, above Pinboard cards (up to z-46). */}
+            <div className="relative z-[48] h-0">
               <AddEvent data={upcoming ?? data} today={today} theme={theme} onUse={touch} ask={ask} onTodo={addTodo} onEdited={patchEvent} onChanged={refreshNow} />
               {tapped && data && (
                 <EventCard
@@ -1643,7 +1643,7 @@ const MonthView = memo(function MonthView({ data, placed, start, end, month, tod
                 <div className="flex shrink-0 items-baseline justify-between gap-1">
                   <span className="tap text-[14px] font-bold">{dom(day)}</span>
                   {/* The count sits on the date row so it can never be pushed out of the cell. */}
-                  {items.length > small && <span className={`tap whitespace-nowrap text-[11px] ${items.length <= large ? "min-[1100px]:hidden" : ""}`} style={{ color: theme.muted }}><span className="min-[1100px]:hidden">+{items.length - small}{more}</span>{items.length > large && <span className="hidden min-[1100px]:inline">+{items.length - large}{more}</span>}</span>}
+                  {items.length > small && <span className={`whitespace-nowrap text-[11px] ${items.length <= large ? "min-[1100px]:hidden" : ""}`} style={{ color: theme.muted }}><span className="min-[1100px]:hidden">+{items.length - small}{more}</span>{items.length > large && <span className="hidden min-[1100px]:inline">+{items.length - large}{more}</span>}</span>}
                 </div>
                 {holiday && <div className="tap shrink-0 self-start leading-none"><HolidayTag name={holiday} night={theme.night} small /></div>}
                 {dates.length > 0 && <div className="tap self-start"><YearlyTags marks={dates} night={theme.night} small /></div>}
