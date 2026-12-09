@@ -4,7 +4,7 @@ import { CloseX, RedX, xCorner } from "./close-x";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { type BoardBox, type BoardSticker, type CardAction, type DisplayCard, type RemovedCard, type RemovedSticker, type DisplayChore, type DisplayData, type DisplayMember, type DisplayPin } from "@/lib/household";
 import { ResizeHandle, useBoardMove } from "./board-move";
-import { MINE, OURS_PAGE, ShowMore, StickerArt, stickerName, stickerTray } from "./stickers";
+import { ALL, categoryOf, MINE, OURS_CATEGORIES, OURS_PAGE, OursTabs, ShowMore, StickerArt, stickerName, stickerTray } from "./stickers";
 import { Face as CardFace, PictureCards } from "./picture-cards";
 import { isSample } from "./sample-tag";
 import type { Theme } from "./counter";
@@ -510,8 +510,67 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
   const [forgetting, setForgetting] = useState<string | null>(null);
   const [forgot, setForgot] = useState<string[]>([]);
   const [forgetFailed, setForgetFailed] = useState(false);
-  const mine = (data.my_stickers ?? []).filter((s) => !forgot.includes(s.id));
+  // Categories changed here, kept until the next refresh brings the same from GVAS.
+  const [movedHere, setMovedHere] = useState<Record<string, { from: string; to: string }>>({});
+  const [catsHere, setCatsHere] = useState<{ from: string; list: string[] } | null>(null);
+  const [ourTab, setOurTab] = useState(ALL);
+  const [sorting, setSorting] = useState<string | null>(null);
+  const [editingCats, setEditingCats] = useState(false);
+  const [catNote, setCatNote] = useState<string | null>(null);
+  const [newCat, setNewCat] = useState("");
+  const serverCats = data.sticker_categories?.length ? data.sticker_categories : OURS_CATEGORIES;
+  // Each refresh drops what GVAS now shows changed, so a later change from elsewhere isn't overridden.
+  const [seen, setSeen] = useState(data);
+  if (seen !== data) {
+    setSeen(data);
+    const sent = new Map((data.my_stickers ?? []).map((s) => [s.id, categoryOf(s)]));
+    setMovedHere((m) => Object.fromEntries(Object.entries(m).filter(([id, v]) => sent.get(id) === v.from)));
+    if (catsHere && catsHere.from !== serverCats.join("\n")) setCatsHere(null);
+  }
+  const cats = catsHere && catsHere.from === serverCats.join("\n") ? catsHere.list : serverCats;
+  const mine = (data.my_stickers ?? [])
+    .filter((s) => !forgot.includes(s.id))
+    .map((s) => (movedHere[s.id]?.from === categoryOf(s) ? { ...s, category: movedHere[s.id].to } : s));
+  const tab = ourTab === ALL || cats.includes(ourTab) ? ourTab : ALL;
+  const inTab = tab === ALL ? mine : mine.filter((s) => categoryOf(s) === tab);
   const [oursShown, setOursShown] = useState(OURS_PAGE);
+  // A name as GVAS keeps it: an existing tab in any case, else one line with a capital first letter.
+  const tabName = (raw: string) => {
+    const said = raw.split(/\s+/).filter(Boolean).join(" ").slice(0, 30);
+    return cats.find((c) => c.toLowerCase() === said.toLowerCase()) ?? said.charAt(0).toUpperCase() + said.slice(1);
+  };
+  const withTab = (list: string[], name: string) => (list.includes(name) ? list : [...list.filter((c) => c !== "Other"), name, ...(list.includes("Other") ? ["Other"] : [])]);
+  const moveAll = (from: string, to: string) =>
+    setMovedHere((m) => {
+      const next = { ...m };
+      for (const s of mine) if (categoryOf(s) === from) next[s.id] = { from: categoryOf((data.my_stickers ?? []).find((o) => o.id === s.id) ?? s), to };
+      return next;
+    });
+  const moveTo = async (id: string, raw: string) => {
+    const to = tabName(raw);
+    if (!to) return;
+    const res = await fetch(`/display/stickers/${encodeURIComponent(id)}/category`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ category: to }), cache: "no-store" }).catch(() => null);
+    if (!res?.ok) return setCatNote("Couldn’t move it, try again.");
+    const was = (data.my_stickers ?? []).find((s) => s.id === id);
+    setMovedHere((m) => ({ ...m, [id]: { from: was ? categoryOf(was) : "Other", to } }));
+    if (!cats.includes(to)) setCatsHere({ from: serverCats.join("\n"), list: withTab(cats, to) });
+    setCatNote(null);
+    setNewCat("");
+    setSorting(null);
+  };
+  const changeCats = async (action: "add" | "rename" | "drop", category: string, raw = "") => {
+    const to = raw ? tabName(raw) : "";
+    if ((action === "add" && !tabName(category)) || (action === "rename" && (!to || to === category))) return;
+    const res = await fetch("/display/sticker-categories", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, category: action === "add" ? tabName(category) : category, new_name: to }), cache: "no-store" }).catch(() => null);
+    if (!res?.ok) return setCatNote(action === "add" && cats.length >= 20 ? "Ours holds 20 categories; drop one first." : "Couldn’t change it, try again.");
+    const sent = ((await res.json().catch(() => null)) as { categories?: string[] | null } | null)?.categories;
+    const list = action === "add" ? withTab(cats, tabName(category)) : action === "rename" ? [...new Set(cats.map((c) => (c === category ? to : c)))] : cats.filter((c) => c !== category);
+    setCatsHere({ from: serverCats.join("\n"), list: sent?.length ? sent : list });
+    if (action !== "add") moveAll(category, action === "rename" ? to : "Other");
+    if (tab === category) setOurTab(action === "rename" ? to : ALL);
+    setCatNote(null);
+    setNewCat("");
+  };
   const titles = Object.fromEntries((data.my_stickers ?? []).map((s) => [MINE + s.id.replace(/-/g, ""), s.title]));
   const nameOf = (kind: string) => titles[kind] ?? stickerName(kind);
   const [full30, setFull30] = useState(false);
@@ -873,21 +932,33 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
               <p className="mt-2 text-[14px]" style={{ color: theme.muted }}>{full30 ? "The board has 30 stickers; take one down first." : "Tap one to put it up. Hold it to move it, drag the corner to resize, ⟳ to turn."}</p>
               {tray === "mine" ? (
                 <>
-                  <p className="mt-1 text-[14px]" style={{ color: theme.muted }}>
-                    {mine.length === 0 ? "Text Oma a cut-out picture (or any picture with the word “sticker”) and it’s kept here." : `${mine.length} of 500 kept. Remove takes it out of Ours only.`}
-                  </p>
-                  <div className="mt-3 grid max-h-[min(460px,calc(100dvh-220px))] grid-cols-4 gap-2 overflow-y-auto overscroll-contain min-[1100px]:grid-cols-6">
-                    {mine.slice(0, oursShown).map((s) => (
-                      <div key={s.id} className="flex flex-col items-stretch gap-1">
+                  <div className="mt-1 flex items-center gap-2">
+                    <p className="flex-1 text-[14px]" style={{ color: theme.muted }}>
+                      {mine.length === 0 ? "Text Oma a cut-out picture (or any picture with the word “sticker”) and it’s kept here." : `${mine.length} of 500 kept. Remove takes it out of Ours only. Move puts it in another category.`}
+                    </p>
+                    <button type="button" onClick={() => { setCatNote(null); setNewCat(""); setEditingCats(true); }} className="min-h-11 shrink-0 rounded-full border px-4 text-[14px] font-semibold" style={{ borderColor: theme.line }}>
+                      Categories
+                    </button>
+                  </div>
+                  <OursTabs mine={mine} categories={cats} every at={tab} onAt={(t) => { setOurTab(t); setOursShown(OURS_PAGE); }} pill={(on) => ({ borderColor: theme.line, background: on ? "#2f6b3a" : theme.panel, color: on ? "#fff" : theme.ink })} />
+                  <div className="mt-2 grid max-h-[min(420px,calc(100dvh-270px))] grid-cols-4 gap-2 overflow-y-auto overflow-x-hidden overscroll-contain min-[1100px]:grid-cols-6">
+                    {inTab.length === 0 && mine.length > 0 && <p className="col-span-full py-4 text-center text-[14px]" style={{ color: theme.muted }}>Nothing in {tab} yet. Move a sticker here, or text Oma.</p>}
+                    {inTab.slice(0, oursShown).map((s) => (
+                      <div key={s.id} className="flex min-w-0 flex-col items-stretch gap-1">
                         <button type="button" aria-label={`Put up the ${s.title.toLowerCase()}`} className="aspect-square rounded-xl border p-2" style={{ borderColor: theme.line }} onClick={() => putUp(MINE + s.id.replace(/-/g, ""))}>
                           <StickerArt kind={MINE + s.id.replace(/-/g, "")} thumb />
                         </button>
-                        <button type="button" onClick={() => setForgetting(s.id)} className="min-h-11 rounded-full border text-[13px] font-semibold" style={{ borderColor: theme.line, color: "#8a3b12" }}>
-                          Remove
-                        </button>
+                        <div className="flex gap-1">
+                          <button type="button" aria-label={`Move the ${s.title.toLowerCase()} to another category`} onClick={() => { setCatNote(null); setNewCat(""); setSorting(s.id); }} className="min-h-11 min-w-0 flex-1 rounded-full border text-[13px] font-semibold" style={{ borderColor: theme.line }}>
+                            Move
+                          </button>
+                          <button type="button" onClick={() => setForgetting(s.id)} className="min-h-11 min-w-0 flex-1 rounded-full border text-[13px] font-semibold" style={{ borderColor: theme.line, color: "#8a3b12" }}>
+                            Remove
+                          </button>
+                        </div>
                       </div>
                     ))}
-                    {mine.length > oursShown && <ShowMore onMore={() => setOursShown((n) => n + OURS_PAGE)} />}
+                    {inTab.length > oursShown && <ShowMore onMore={() => setOursShown((n) => n + OURS_PAGE)} />}
                   </div>
                 </>
               ) : (
@@ -899,6 +970,57 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
                   ))}
                 </div>
               )}
+            </div>
+          </div>
+        )}
+        {sorting && (() => {
+          const s = mine.find((m) => m.id === sorting);
+          return (
+            <div className="fixed inset-0 z-[90] flex items-center justify-center" style={{ background: "#0006" }} onClick={(e) => e.target === e.currentTarget && setSorting(null)}>
+              <div className="relative m-3 max-h-[calc(100dvh-24px)] w-full max-w-[520px] overflow-y-auto overscroll-contain rounded-2xl p-5 pt-14 shadow-xl" style={{ background: theme.panel, color: theme.ink }}>
+                <CloseX onClose={() => setSorting(null)} label="Leave it where it is" className="absolute right-3 top-3" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }} />
+                <p className="text-[18px] font-semibold">Keep the {(s?.title ?? "sticker").toLowerCase()} in…</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {cats.map((c) => (
+                    <button key={c} type="button" aria-pressed={s ? categoryOf(s) === c : false} onClick={() => void moveTo(sorting, c)} className="min-h-11 rounded-full border px-4 text-[15px] font-semibold" style={{ borderColor: theme.line, background: s && categoryOf(s) === c ? "#2f6b3a" : theme.panel, color: s && categoryOf(s) === c ? "#fff" : theme.ink }}>
+                      {c}
+                    </button>
+                  ))}
+                </div>
+                <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); void moveTo(sorting, newCat); }}>
+                  <input value={newCat} onChange={(e) => setNewCat(e.target.value)} maxLength={30} placeholder="A new category" aria-label="A new category" className="min-h-11 min-w-0 flex-1 rounded-xl border px-3 text-[16px]" style={{ borderColor: theme.line, background: theme.panel, color: theme.ink }} />
+                  <button type="submit" disabled={!newCat.trim()} className="min-h-11 rounded-xl px-4 text-[15px] font-semibold text-white disabled:opacity-50" style={{ background: "#2f6b3a" }}>Add and move</button>
+                </form>
+                {catNote && <p role="status" className="mt-2 text-[14px]" style={{ color: "#8a3b12" }}>{catNote}</p>}
+              </div>
+            </div>
+          );
+        })()}
+        {editingCats && (
+          <div className="fixed inset-0 z-[90] flex items-center justify-center" style={{ background: "#0006" }} onClick={(e) => e.target === e.currentTarget && setEditingCats(false)}>
+            <div className="relative m-3 max-h-[calc(100dvh-24px)] w-full max-w-[520px] overflow-y-auto overscroll-contain rounded-2xl p-5 pt-14 shadow-xl" style={{ background: theme.panel, color: theme.ink }}>
+              <CloseX onClose={() => setEditingCats(false)} label="Close categories" className="absolute right-3 top-3" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }} />
+              <p className="text-[18px] font-semibold">Ours categories</p>
+              <p className="mt-1 text-[14px]" style={{ color: theme.muted }}>Rename one by changing its name. Drop moves its stickers to Other; no sticker is removed.</p>
+              <div className="mt-3 flex max-h-[min(360px,calc(100dvh-300px))] flex-col gap-2 overflow-y-auto overscroll-contain">
+                {cats.map((c) => (
+                  <form key={c} className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); void changeCats("rename", c, String(new FormData(e.currentTarget).get("name") ?? "")); }}>
+                    <input name="name" defaultValue={c} disabled={c === "Other"} maxLength={30} aria-label={`Name for ${c}`} className="min-h-11 min-w-0 flex-1 rounded-xl border px-3 text-[16px] disabled:opacity-60" style={{ borderColor: theme.line, background: theme.panel, color: theme.ink }} />
+                    <span className="w-8 shrink-0 text-center text-[14px]" style={{ color: theme.muted }}>{mine.filter((s) => categoryOf(s) === c).length}</span>
+                    {c !== "Other" && (
+                      <>
+                        <button type="submit" className="min-h-11 rounded-xl border px-3 text-[14px] font-semibold" style={{ borderColor: theme.line }}>Rename</button>
+                        <button type="button" onClick={() => void changeCats("drop", c)} className="min-h-11 rounded-xl border px-3 text-[14px] font-semibold" style={{ borderColor: theme.line, color: "#8a3b12" }}>Drop</button>
+                      </>
+                    )}
+                  </form>
+                ))}
+              </div>
+              <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); void changeCats("add", newCat); }}>
+                <input value={newCat} onChange={(e) => setNewCat(e.target.value)} maxLength={30} placeholder="A new category" aria-label="A new category" className="min-h-11 min-w-0 flex-1 rounded-xl border px-3 text-[16px]" style={{ borderColor: theme.line, background: theme.panel, color: theme.ink }} />
+                <button type="submit" disabled={!newCat.trim()} className="min-h-11 rounded-xl px-4 text-[15px] font-semibold text-white disabled:opacity-50" style={{ background: "#2f6b3a" }}>Add</button>
+              </form>
+              {catNote && <p role="status" className="mt-2 text-[14px]" style={{ color: "#8a3b12" }}>{catNote}</p>}
             </div>
           </div>
         )}
