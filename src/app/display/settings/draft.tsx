@@ -94,7 +94,14 @@ export function DraftGuard() {
       if (!f.matches("form[data-setting]")) return;
       e.preventDefault();
       setError(null);
-      void saveAll(start.current, f).then((r) => (typeof r === "string" ? (window.location.href = `/display/settings?note=${encodeURIComponent(r)}`) : setError(r.error)));
+      // Back to the same page (Settings or House, with its filter) to show the note.
+      const back = (note: string) => {
+        const url = new URL(window.location.href);
+        url.searchParams.set("note", note);
+        url.hash = "";
+        window.location.href = url.toString();
+      };
+      void saveAll(start.current, f).then((r) => (typeof r === "string" ? back(r) : setError(r.error)));
     };
     document.addEventListener("input", send);
     document.addEventListener("change", send);
