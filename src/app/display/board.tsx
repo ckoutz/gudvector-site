@@ -555,33 +555,39 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
     });
     return put;
   };
+  // Layout saves go one after another, so an older retry can never land after a newer move.
+  const chain = useRef<Promise<unknown>>(Promise.resolve());
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const resend = useRef(() => {});
+  const queueLayout = (boxes: Record<string, BoardBox>, order: string[], n: number) => {
+    const put = chain.current.then(() => sendLayout(boxes, order));
+    chain.current = put;
+    void put.then((ok) => {
+      if (moves.current !== n) return;
+      unsaved.current = ok ? null : { boxes, order, n };
+      if (!ok && !timer.current) timer.current = setTimeout(() => resend.current(), 20_000);
+    });
+    return put;
+  };
   useEffect(() => {
     resend.current = () => {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
       const u = unsaved.current;
-      if (!u) return;
-      void sendLayout(u.boxes, u.order).then((ok) => {
-        if (unsaved.current?.n !== u.n) return;
-        if (ok) unsaved.current = null;
-        else setTimeout(() => resend.current(), 20_000);
-      });
+      if (u && moves.current === u.n) void queueLayout(u.boxes, u.order, u.n);
     };
   });
   useEffect(() => {
     const up = () => resend.current();
     window.addEventListener("online", up);
-    return () => window.removeEventListener("online", up);
+    return () => {
+      window.removeEventListener("online", up);
+      if (timer.current) clearTimeout(timer.current);
+    };
   }, []);
   const mover = useBoardMove(boardRef, data.layout, async (boxes, order) => {
     if (samplesShown) return true;
-    const n = ++moves.current;
-    const put = sendLayout(boxes, order);
-    void put.then((ok) => {
-      if (moves.current !== n) return;
-      const waiting = unsaved.current;
-      unsaved.current = ok ? null : { boxes, order, n };
-      if (!ok && !waiting) setTimeout(() => resend.current(), 20_000);
-    });
+    const put = queueLayout(boxes, order, ++moves.current);
     onLayout?.({ boxes, order, stickers: stickersRef.current }, put);
     return put;
   });
