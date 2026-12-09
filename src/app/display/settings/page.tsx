@@ -106,9 +106,9 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
                 <div className={field}>Night mode <Choice name="night" value={v.night} options={[["auto", "Set hours"], ["sunset", "Sunset"], ["on", "On"], ["off", "Off"]]} /></div>
                 <div className={field}>
                   Set hours: from
-                  <input type="time" name="night_from" required defaultValue={v.night_from ?? "21:00"} className={select} />
+                  <input type="time" name="night_from" aria-label="Night starts at" defaultValue={v.night_from ?? "21:00"} className={select} />
                   to
-                  <input type="time" name="night_to" required defaultValue={v.night_to ?? "06:00"} className={select} />
+                  <input type="time" name="night_to" aria-label="Night ends at" defaultValue={v.night_to ?? "06:00"} className={select} />
                 </div>
                 <label className={field}><input type="checkbox" name="dim" defaultChecked={v.dim} className="h-5 w-5" /> Dimmer and warmer at night</label>
                 <div className={field}>Text size <Choice name="text" value={v.text} options={[["s", "Small"], ["m", "Medium"], ["l", "Large"]]} sizes={TEXT_PREVIEW} /></div>
