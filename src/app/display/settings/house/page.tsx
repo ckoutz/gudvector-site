@@ -76,7 +76,7 @@ function YourHouse({ h }: { h: HouseData }) {
 
 // Why, how, rough cost and who for one job; a Fixed button for a report item;
 // and the read-only pro lookup (names to check, with a request he sends himself).
-function JobDetails({ job, h }: { job: HouseJob; h: HouseData }) {
+function JobDetails({ job, h, reports }: { job: HouseJob; h: HouseData; reports: boolean }) {
   const found = job.trade ? h.pros?.[job.trade] : undefined;
   const costs = h.profile?.costs ?? "both";
   const cost = costs === "diy" ? (job.diy_cost && `materials ${job.diy_cost}`) : costs === "hired" ? (job.hired_cost && `hired ${job.hired_cost}`) : job.cost;
@@ -94,6 +94,7 @@ function JobDetails({ job, h }: { job: HouseJob; h: HouseData }) {
         {job.report && job.one_time_fix && (
           <form method="post" action="/display/settings/save" data-leave>
             <input type="hidden" name="do" value="house_fixed" />
+            {reports && <input type="hidden" name="only" value="reports" />}
             <input type="hidden" name="key" value={job.key} />
             <input type="hidden" name="fixed" value={job.fixed ? "no" : "yes"} />
             <button className={job.fixed ? ghost : button}>{job.fixed ? "Not fixed yet" : "Fixed"}</button>
@@ -102,6 +103,7 @@ function JobDetails({ job, h }: { job: HouseJob; h: HouseData }) {
         {job.trade && h.can_find_pros && (
           <form method="post" action="/display/settings/save" data-leave className="flex items-center gap-3">
             <input type="hidden" name="do" value="house_pros" />
+            {reports && <input type="hidden" name="only" value="reports" />}
             <input type="hidden" name="key" value={job.key} />
             {found && <input type="hidden" name="again" value="yes" />}
             <button className={ghost}>{found ? "Look again" : "Find local pros"}</button>
@@ -210,6 +212,7 @@ export default async function HousePage({ searchParams }: PageProps<"/display/se
                       <div key={job.key} id={job.key}>
                       <form method="post" action="/display/settings/save" data-setting className="flex flex-col gap-2 py-3">
                         <input type="hidden" name="do" value="house_job" />
+                        {reports && <input type="hidden" name="only" value="reports" />}
                         <input type="hidden" name="key" value={job.key} />
                         <input type="hidden" name="was_done" value={job.last_done ?? ""} />
                         <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -237,7 +240,7 @@ export default async function HousePage({ searchParams }: PageProps<"/display/se
                           <button className={button}>Save</button>
                         </div>
                       </form>
-                      <JobDetails job={job} h={h} />
+                      <JobDetails job={job} h={h} reports={reports} />
                       </div>
                     ))}
                   </div>

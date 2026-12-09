@@ -8,7 +8,7 @@ import type { Preview } from "../counter";
 // copy of the screen, any Save saves every changed section, and leaving with
 // unsaved changes asks first. Without scripts each form still saves on its own.
 
-const SAVED = new Set(["Saved.", "Colour saved.", "Status tag added.", "Status tag saved.", "Saved (sample screen)."]);
+const SAVED = new Set(["Saved.", "Colour saved.", "Status tag added.", "Status tag saved.", "Saved (sample screen).", "Saved your house."]);
 const SCALE = 0.42;
 const forms = () => [...document.querySelectorAll<HTMLFormElement>("form[data-setting]")];
 const snap = (f: HTMLFormElement) => new URLSearchParams(new FormData(f) as unknown as Record<string, string>).toString();

@@ -21,7 +21,7 @@ export async function POST(request: Request) {
   let page = "/display/settings";
   let hash = "";
   const back = (note: string | null) =>
-    new Response(null, { status: 303, headers: { ...NO_STORE, Location: `${page}${note ? `?note=${encodeURIComponent(note)}` : ""}${hash}` } });
+    new Response(null, { status: 303, headers: { ...NO_STORE, Location: `${page}${note ? `${page.includes("?") ? "&" : "?"}note=${encodeURIComponent(note)}` : ""}${hash}` } });
   let form: FormData;
   try {
     form = await request.formData();
@@ -29,7 +29,9 @@ export async function POST(request: Request) {
     return back("That didn't save.");
   }
   const store = await cookies();
-  if (["house", "house_job", "house_profile", "house_fixed", "house_pros"].includes(String(form.get("do")))) page = "/display/settings/house";
+  if (["house", "house_job", "house_profile", "house_fixed", "house_pros"].includes(String(form.get("do")))) {
+    page = form.get("only") === "reports" ? "/display/settings/house?only=reports" : "/display/settings/house";
+  }
   if (form.get("do") === "samples") {
     // Only this screen's cookie changes; GVAS and Google never hold the demo.
     const was = samplesState(store.get(SAMPLES_COOKIE)?.value);
