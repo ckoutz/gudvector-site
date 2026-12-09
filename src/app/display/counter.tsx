@@ -1014,7 +1014,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   const heading = new Date(`${today}T12:00:00Z`);
 
   return (
-    <div ref={own} className="fixed inset-0 z-[60] overflow-hidden" style={{ background: theme.bg, color: theme.ink, zoom: TEXT_ZOOM[screen?.text ?? "m"] }} onPointerDown={touch}>
+    <div ref={own} className="fixed inset-0 z-[60] overflow-hidden [overflow-wrap:anywhere]" style={{ background: theme.bg, color: theme.ink, zoom: TEXT_ZOOM[screen?.text ?? "m"] }} onPointerDown={touch}>
       {/* The installed app's status bar follows the day or night background. */}
       <meta name="theme-color" content={theme.bg} />
       {night && screen?.dim !== false && <div aria-hidden className="pointer-events-none fixed inset-0 z-[70]" style={{ background: "rgba(48, 24, 0, 0.32)" }} />}
@@ -1540,8 +1540,9 @@ function DayView({ data, placed, day, theme, nowMin, focus, pick, onAdd, onPick 
                   const { lane, of } = placedLanes.get(e.id) ?? { lane: 0, of: 1 };
                   const [bg, fg] = theme.cards[Math.min(memberIndex(data.members, e.member_id), theme.cards.length - 1)];
                   return (
-                    <div key={e.id} role="button" onClick={() => onPick?.(e)} className="absolute z-[2] overflow-hidden rounded-md px-2 py-1" style={{ left: `calc(${(lane / of) * 100}% + ${lane ? 2 : 0}px)`, width: `calc(${100 / of}% - ${of > 1 ? 2 : 0}px)`, top: pct(s), height: `max(26px, calc(${pct(f)} - ${pct(s)} - 2px))`, background: tint(e.title, theme.night, bg), borderLeft: `4px solid ${fg}` }}>
-                      <div className={of > 1 ? "line-clamp-2 text-[12px] font-semibold leading-[1.15]" : "truncate text-[14px] font-semibold"} style={{ color: theme.night ? fg : theme.ink }}>
+                    <div key={e.id} role="button" onClick={() => onPick?.(e)} className="absolute z-[2] overflow-hidden rounded-md px-2 py-1" style={{ left: `calc(${(lane / of) * 100}% + ${lane ? 2 : 0}px)`, width: `calc(${100 / of}% - ${of > 1 ? 2 : 0}px)`, top: pct(s), height: `max(26px, calc(${pct(f)} - ${pct(s)} - 2px))`, background: tint(e.title, theme.night, bg), borderLeft: `4px solid ${fg}`, containerType: "size" }}>
+                      {/* A card too short for two lines shows one, ending in "…", instead of a half-cut second line. */}
+                      <div className={of > 1 ? "line-clamp-2 [@container(max-height:27px)]:line-clamp-1 text-[12px] font-semibold leading-[1.15]" : "truncate text-[14px] font-semibold"} style={{ color: theme.night ? fg : theme.ink }}>
                         {e.title}
                         <span className={`ml-2 text-[12px] font-normal ${of > 1 ? "hidden" : ""}`} style={{ color: fg }}>
                           {timeLabel(s)} to {timeLabel(f)}
@@ -1679,8 +1680,8 @@ const MonthView = memo(function MonthView({ data, placed, start, end, month, tod
             <DayBox key={day} day={day} colors={order.map((i) => theme.rings[i])} radius={10} background={filled(day === today ? theme.today : inMonth ? theme.panel : "transparent", order, theme)} dim={!inMonth} href={displayHref("day", who)} label={`Open ${MONTHS[Number(day.slice(5, 7)) - 1]} ${dom(day)}`} onOpen={onOpen} stickers={stickers} className="gap-0.5 p-1.5">
                 <div className="flex shrink-0 items-baseline justify-between gap-1">
                   <span className="tap text-[14px] font-bold">{dom(day)}</span>
-                  {/* The count sits on the date row so it can never be pushed out of the cell. */}
-                  {items.length > small && <span className={`whitespace-nowrap text-[11px] ${items.length <= large ? "min-[1100px]:hidden" : ""}`} style={{ color: theme.muted }}><span className="min-[1100px]:hidden">+{items.length - small}{more}</span>{items.length > large && <span className="hidden min-[1100px]:inline">+{items.length - large}{more}</span>}</span>}
+                  {/* The count sits on the date row so it can never be pushed out of the cell; tapping it opens the day, above any sticker. */}
+                  {items.length > small && <span className={`tap -my-2 -mr-1.5 whitespace-nowrap py-2 pl-2 pr-1.5 text-[11px] ${items.length <= large ? "min-[1100px]:hidden" : ""}`} style={{ color: theme.muted }}><span className="min-[1100px]:hidden">+{items.length - small}{more}</span>{items.length > large && <span className="hidden min-[1100px]:inline">+{items.length - large}{more}</span>}</span>}
                 </div>
                 {holiday && <div className="tap shrink-0 self-start leading-none"><HolidayTag name={holiday} night={theme.night} small /></div>}
                 {dates.length > 0 && <div className="tap self-start"><YearlyTags marks={dates} night={theme.night} small /></div>}
@@ -2076,7 +2077,22 @@ function MomBot({ data, tz, now, theme, compact = false }: { data: DisplayData |
   return (
     <div className="rounded-2xl p-4" style={{ background: theme.night ? "#1f2a27" : "#e4efe6" }}>
       <div className="text-[13px] font-semibold tracking-wide" style={{ color: theme.muted }}>OMA</div>
-      <p className={compact ? "mt-1 line-clamp-3 text-[14px] leading-snug" : "mt-2 text-[15px] leading-snug min-[1100px]:text-[17px]"}>{lines.join(" ")}</p>
+      {compact ? (
+        // A native disclosure, so tapping shows the rest without scripts too.
+        <details className="group">
+          <summary className="cursor-pointer list-none">
+            <p className="mt-1 line-clamp-3 text-[14px] leading-snug group-open:line-clamp-none">{lines.join(" ")}</p>
+            {lines.join(" ").length > 120 && (
+              <span className="mt-1 block text-[13px] font-semibold" style={{ color: theme.muted }}>
+                <span className="group-open:hidden">Show all</span>
+                <span className="hidden group-open:inline">Show less</span>
+              </span>
+            )}
+          </summary>
+        </details>
+      ) : (
+        <p className="mt-2 text-[15px] leading-snug min-[1100px]:text-[17px]">{lines.join(" ")}</p>
+      )}
     </div>
   );
 }
