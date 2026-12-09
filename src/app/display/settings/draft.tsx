@@ -8,7 +8,7 @@ import type { Preview } from "../counter";
 // copy of the screen, any Save saves every changed section, and leaving with
 // unsaved changes asks first. Without scripts each form still saves on its own.
 
-const SAVED = new Set(["Saved.", "Colour saved.", "Status tag added.", "Status tag saved.", "Saved (sample screen)."]);
+const SAVED = new Set(["Saved.", "Colour saved.", "Status tag added.", "Status tag saved.", "Saved (sample screen).", "Saved your house."]);
 const SCALE = 0.42;
 const forms = () => [...document.querySelectorAll<HTMLFormElement>("form[data-setting]")];
 const snap = (f: HTMLFormElement) => new URLSearchParams(new FormData(f) as unknown as Record<string, string>).toString();
@@ -94,7 +94,14 @@ export function DraftGuard() {
       if (!f.matches("form[data-setting]")) return;
       e.preventDefault();
       setError(null);
-      void saveAll(start.current, f).then((r) => (typeof r === "string" ? (window.location.href = `/display/settings?note=${encodeURIComponent(r)}`) : setError(r.error)));
+      // Back to the same page (Settings or House, with its filter) to show the note.
+      const back = (note: string) => {
+        const url = new URL(window.location.href);
+        url.searchParams.set("note", note);
+        url.hash = "";
+        window.location.href = url.toString();
+      };
+      void saveAll(start.current, f).then((r) => (typeof r === "string" ? back(r) : setError(r.error)));
     };
     document.addEventListener("input", send);
     document.addEventListener("change", send);

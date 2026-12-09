@@ -74,6 +74,8 @@ export type DisplayChore = {
   due_on?: string | null;
   // A house job from Oma's list (Due soon only); its id is "house:<key>".
   house?: boolean;
+  // A house job's who and rough cost, like "Pro (Plumber), $250-500".
+  line?: string;
 };
 
 // Fetched and cached by GVAS (Open-Meteo); degrees F, rain = chance in percent.
@@ -149,7 +151,7 @@ export type DisplayData = {
   sample?: boolean;
 };
 
-export type DisplayHouseRow = { key: string; name: string; due_on: string; done: boolean };
+export type DisplayHouseRow = { key: string; name: string; due_on: string; done: boolean; line?: string };
 
 export type DisplayFlight = { callsign: string; day: string };
 
@@ -902,7 +904,7 @@ export function sampleDisplay(start: string, end: string, today: string): Displa
     weather: sampleWeather(today),
     cards: sampleCards(today, m),
     house: [
-      { key: "alarm_test", name: "Test the smoke and CO alarms", due_on: today, done: false },
+      { key: "alarm_test", name: "Test the smoke and CO alarms", due_on: today, done: false, line: "DIY, no cost" },
       { key: "hvac_filter", name: "Change the furnace and AC filter", due_on: new Date(Date.parse(`${today}T12:00:00Z`) + 5 * 864e5).toISOString().slice(0, 10), done: false },
     ],
     yearly: [

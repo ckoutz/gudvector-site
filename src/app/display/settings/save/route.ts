@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { gvasEnv } from "@/lib/gvas";
 import { DISPLAY_COOKIE, saveBoardLayout } from "@/lib/household";
 import { SAMPLES_COOKIE, samplesState } from "@/lib/samples";
-import { addTag, deleteTag, editTag, fetchSettings, saveHouse, saveHouseJob, saveValues, setAskYes, setColor, setMorningTexts, type ScreenValues, type TagInput } from "@/lib/screen";
+import { addTag, deleteTag, editTag, fetchSettings, findHousePros, saveHouse, saveHouseJob, saveHouseProfile, saveValues, setAskYes, setColor, setMorningTexts, type ScreenValues, type TagInput } from "@/lib/screen";
 
 const NO_STORE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
 const one = <T extends string>(v: FormDataEntryValue | null, allowed: readonly T[], fallback: T): T =>
@@ -21,7 +21,7 @@ export async function POST(request: Request) {
   let page = "/display/settings";
   let hash = "";
   const back = (note: string | null) =>
-    new Response(null, { status: 303, headers: { ...NO_STORE, Location: `${page}${note ? `?note=${encodeURIComponent(note)}` : ""}${hash}` } });
+    new Response(null, { status: 303, headers: { ...NO_STORE, Location: `${page}${note ? `${page.includes("?") ? "&" : "?"}note=${encodeURIComponent(note)}` : ""}${hash}` } });
   let form: FormData;
   try {
     form = await request.formData();
@@ -29,7 +29,9 @@ export async function POST(request: Request) {
     return back("That didn't save.");
   }
   const store = await cookies();
-  if (form.get("do") === "house" || form.get("do") === "house_job") page = "/display/settings/house";
+  if (["house", "house_job", "house_profile", "house_fixed", "house_pros"].includes(String(form.get("do")))) {
+    page = form.get("only") === "reports" ? "/display/settings/house?only=reports" : "/display/settings/house";
+  }
   if (form.get("do") === "samples") {
     // Only this screen's cookie changes; GVAS and Google never hold the demo.
     const was = samplesState(store.get(SAMPLES_COOKIE)?.value);
@@ -105,6 +107,36 @@ export async function POST(request: Request) {
     });
     hash = `#${encodeURIComponent(job)}`;
     return back(result.ok ? "Saved." : result.error);
+  }
+  if (action === "house_profile") {
+    const long = (v: FormDataEntryValue | null, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : "");
+    const built = Number(form.get("built"));
+    const basement = form.get("basement");
+    const result = await saveHouseProfile(key, {
+      zip: long(form.get("zip"), 10), kind: long(form.get("kind"), 80),
+      built: Number.isInteger(built) && built >= 1800 && built <= 2100 ? built : null,
+      basement: basement === "yes" ? true : basement === "no" ? false : null,
+      garage: long(form.get("garage"), 80),
+      appliances: long(form.get("appliances"), 1200).split(/[,\n]/).map((a) => a.trim().slice(0, 40)).filter(Boolean).slice(0, 30),
+      diy: one(form.get("diy"), ["none", "some", "handy"] as const, "some"),
+      costs: one(form.get("costs"), ["both", "diy", "hired"] as const, "both"),
+      notes: long(form.get("notes"), 500),
+    });
+    hash = "#your-house";
+    return back(result.ok ? "Saved your house." : result.error);
+  }
+  if (action === "house_fixed") {
+    const job = text(form.get("key"));
+    const result = await saveHouseJob(key, job, { fixed: form.get("fixed") === "yes" });
+    hash = `#${encodeURIComponent(job)}`;
+    return back(result.ok ? (form.get("fixed") === "yes" ? "Marked fixed." : "Marked not fixed yet.") : result.error);
+  }
+  if (action === "house_pros") {
+    // Read-only: Oma searches public listings; nobody is contacted.
+    const job = text(form.get("key"));
+    const result = await findHousePros(key, job, form.get("again") === "yes");
+    hash = `#${encodeURIComponent(job)}`;
+    return back(result.ok ? "Here are names to check. Nobody was contacted." : result.error);
   }
   if (action === "board_reset") {
     // Only clears saved spots; cards and stickies themselves are untouched.
