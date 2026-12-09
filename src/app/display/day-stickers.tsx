@@ -279,7 +279,7 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
           const keepRight = (o: number) => (room && boxed ? Math.max(o, at.left + at.box - boxed.width - room.roomRight) : o);
           // Where the calendar's edge would push it in over the middle, the ✕ goes fully out on
           // the right (past ⤡); at the right edge, out on the left of ⟳, or in the top row on
-          // the bottom-left corner.
+          // the bottom-left corner, below ⟳.
           const xRight = off - 48;
           const topFree = keepTop(xOff) === xOff;
           const xAt =
@@ -289,7 +289,7 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
                 ? { right: xRight, top: keepTop(xOff) }
                 : topFree
                   ? { left: off - 48, top: xOff }
-                  : { left: xOff, bottom: xOff };
+                  : { left: xOff, top: Math.max(at.box - xOff - 44, keepTop(off) + 48) };
           return (
             <div
               key={s.id}
