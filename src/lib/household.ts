@@ -115,6 +115,8 @@ export type DisplayData = {
   cards?: DisplayCard[];
   // Stickers texted in (cut-out pictures), kept in the tray's Ours tab, newest first.
   my_stickers?: MySticker[];
+  // Ours' category tabs in order (Other always among them).
+  sticker_categories?: string[];
   // Birthdays and anniversaries Oma added that have a Google date in this range
   // (those Google events are left out of `events`).
   yearly?: Yearly[];
@@ -229,7 +231,8 @@ export type BoardBox = [number, number, number, number];
 export type BoardSticker = { kind: string; turn: number };
 export type RemovedSticker = BoardSticker & { box: BoardBox; at: string };
 
-export type MySticker = { id: string; title: string; width: number; height: number };
+// category: its Ours tab (one of DisplayData.sticker_categories; absent from an older GVAS).
+export type MySticker = { id: string; title: string; width: number; height: number; category?: string };
 // repeat "month": on `day` of every month from year/month (the last day in shorter months);
 // "year" (year null): every year; skips: days a repeating one was taken off just that day.
 // looks: how it sits on a day in the Day view's sticker zone: turn in degrees, size a share
@@ -338,6 +341,42 @@ export async function removeMySticker(key: string, id: string): Promise<boolean>
     return res.ok;
   } catch {
     return false;
+  }
+}
+
+// Moves an Ours sticker to another tab (a new name adds that tab).
+export async function setMyStickerCategory(key: string, id: string, category: string): Promise<boolean> {
+  if (!gvasEnv.apiUrl) return false;
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/stickers/${encodeURIComponent(id)}/category`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ category }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export type CategoryChange = { action: "add" | "rename" | "drop"; category: string; new_name?: string };
+
+// Adds, renames or drops one of Ours' tabs (a dropped tab's stickers go to Other); the tabs after.
+export async function changeStickerCategories(key: string, change: CategoryChange): Promise<string[] | null> {
+  if (!gvasEnv.apiUrl) return null;
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/sticker-categories`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify(change),
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    return res.ok ? ((await res.json()) as string[]) : null;
+  } catch {
+    return null;
   }
 }
 

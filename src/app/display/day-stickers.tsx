@@ -5,7 +5,7 @@ import type { DayLook, DaySticker, MySticker } from "@/lib/household";
 import { YEARLY_STICKER, type YearlyMark } from "@/lib/yearly";
 import { CloseX } from "./close-x";
 import type { Theme } from "./counter";
-import { MINE, OURS_PAGE, ShowMore, StickerArt, stickerName, stickerTray } from "./stickers";
+import { ALL, categoryOf, MINE, OURS_PAGE, OursTabs, ShowMore, StickerArt, stickerName, stickerTray } from "./stickers";
 import { BOX_NUDGE, measureBox, measureZone, placeBox, placeIn, PLUS, SMALLEST, USUAL_SIZE, type Box, type Zone } from "./sticker-zone";
 
 // Stickers on calendar days, one a day: a fixed small slot (Month: by the date;
@@ -76,6 +76,7 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
   const [picking, setPicking] = useState<Picking | null>(null);
   const [tray, setTray] = useState<"now" | "more" | "mine">("now");
   const [oursShown, setOursShown] = useState(OURS_PAGE);
+  const [ourTab, setOurTab] = useState(ALL);
   const [every, setEvery] = useState<Repeat>("once");
   const [taking, setTaking] = useState<DaySticker | null>(null);
   // Taking a repeating one down: every time (true) or just this day.
@@ -262,7 +263,8 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
     setTaking(null);
   };
 
-  const kinds = tray === "mine" ? mine.slice(0, oursShown).map(mineKind) : stickerTray(today)[tray];
+  const inTab = ourTab === ALL ? mine : mine.filter((s) => categoryOf(s) === ourTab);
+  const kinds = tray === "mine" ? inTab.slice(0, oursShown).map(mineKind) : stickerTray(today)[tray];
   return (
     <div className={view ? "contents" : "flex min-w-0 flex-1 flex-wrap items-center gap-2"}>
       {/* Day: on top, inside the sticker zone only. Week and Month: behind the words. */}
@@ -398,6 +400,7 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
                 </>
               )}
             </div>
+            {tray === "mine" && <OursTabs mine={mine} at={ourTab} onAt={(t) => { setOurTab(t); setOursShown(OURS_PAGE); }} pill={pill} />}
             <p className="mt-2 text-[14px]" style={{ color: note ? "#8a3b12" : theme.muted }}>
               {note ?? (tray === "mine" && mine.length === 0 ? "Stickers you text to Oma are kept in Ours." : picking.mark ? "Tap one to use it on the label." : every === "month" ? `Tap one to put it on the ${ordinal(Number(day.slice(8, 10)))} of every month from ${dayLabel(day)}${Number(day.slice(8, 10)) >= 29 ? " (the last day in shorter months)" : ""}. A day holds one.` : `Tap one to put it on ${dayLabel(day)}${every === "year" ? " every year" : ""}. A day holds one.`)}
             </p>
@@ -407,7 +410,7 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
                   <StickerArt kind={kind} thumb={tray === "mine"} />
                 </button>
               ))}
-              {tray === "mine" && mine.length > oursShown && <ShowMore onMore={() => setOursShown((n) => n + OURS_PAGE)} />}
+              {tray === "mine" && inTab.length > oursShown && <ShowMore onMore={() => setOursShown((n) => n + OURS_PAGE)} />}
             </div>
           </div>
         </div>

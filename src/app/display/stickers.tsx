@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { type CSSProperties, useEffect, useRef } from "react";
 
 // Pinboard stickers: original drawings made in code (no outside artwork),
 // each a small SVG in a 100×100 box. An unknown kind is an emoji sent by text.
@@ -69,6 +69,35 @@ export const MINE = "mine:";
 
 // Ours shows this many at a time; more come as the picker scrolls to its end.
 export const OURS_PAGE = 60;
+
+// Ours' starting category tabs (GVAS sends the household's own; this is for an older GVAS).
+export const OURS_CATEGORIES = ["Family", "Murphy and pets", "Food", "Holidays", "Places", "Funny", "Other"];
+export const ALL = "All";
+export const categoryOf = (s: { category?: string }) => s.category || "Other";
+
+// The tabs over Ours: All, then each category that holds a sticker (every one with `every`).
+export function OursTabs({ mine, categories = OURS_CATEGORIES, every = false, at, onAt, pill }: {
+  mine: { category?: string }[];
+  categories?: string[];
+  every?: boolean;
+  at: string;
+  onAt: (tab: string) => void;
+  pill: (on: boolean) => CSSProperties;
+}) {
+  const count = (tab: string) => mine.filter((s) => categoryOf(s) === tab).length;
+  const known = [...categories, ...mine.map(categoryOf).filter((c) => !categories.includes(c))];
+  const tabs = [ALL, ...new Set(known)].filter((t) => t === ALL || every || count(t) > 0);
+  if (mine.length === 0) return null;
+  return (
+    <div className="mt-2 flex gap-1.5 overflow-x-auto pb-1" role="group" aria-label="Ours categories">
+      {tabs.map((t) => (
+        <button key={t} type="button" aria-pressed={at === t} onClick={() => onAt(t)} className="min-h-11 shrink-0 whitespace-nowrap rounded-full border px-3 text-[14px] font-semibold" style={pill(at === t)}>
+          {t} <span className="font-normal opacity-70">{t === ALL ? mine.length : count(t)}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
 
 // Put at the end of a long picker: tells it to show more once it scrolls into view.
 export function ShowMore({ onMore }: { onMore: () => void }) {
