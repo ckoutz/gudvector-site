@@ -972,7 +972,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     theme={theme}
     full={full}
     onFull={() => setFull(true)}
-    onLayout={(layout, saved) => setLocal((x) => ({ ...x, layout }), saved)}
+    onLayout={(layout, saved) => setLocal((x) => ({ ...x, layout: { ...layout, removed: x.layout?.removed } }), saved)}
   />
   );
   const wake = () => {

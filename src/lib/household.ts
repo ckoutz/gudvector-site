@@ -128,7 +128,10 @@ export type DisplayData = {
   // Where cork-board items were moved to, shared by every screen of the household.
   // order: items tapped to the front, front-most last.
   // stickers: "k-…" key -> a drawing's name, an emoji or "mine:<id>" (texted in), turned by `turn` degrees (spot in boxes).
-  layout?: { boxes: Record<string, BoardBox>; order?: string[]; stickers?: Record<string, BoardSticker> };
+  // removed: stickers taken down in the last 30 days (Recently removed), to put back where they were.
+  layout?: { boxes: Record<string, BoardBox>; order?: string[]; stickers?: Record<string, BoardSticker>; removed?: Record<string, RemovedSticker> };
+  // Recently removed cards (30 days), newest first.
+  removed_cards?: RemovedCard[];
   // Kitchen timers counting down or ringing, soonest first.
   timers?: DisplayTimer[];
   // The shared grocery list: open lines, then today's checked ones.
@@ -224,6 +227,7 @@ export type DisplayTimer = { id: string; label: string; seconds: number; ends_at
 // Left, top, width, height as fractions of the cork board.
 export type BoardBox = [number, number, number, number];
 export type BoardSticker = { kind: string; turn: number };
+export type RemovedSticker = BoardSticker & { box: BoardBox; at: string };
 
 export type MySticker = { id: string; title: string; width: number; height: number };
 // repeat "month": on `day` of every month from year/month (the last day in shorter months);
@@ -358,6 +362,40 @@ export async function takeDownBoardStickers(key: string, gone: string[]): Promis
   }
 }
 
+// A sticker from Recently removed back on the Pinboard where it was.
+export async function putBackBoardSticker(key: string, sticker: string): Promise<{ ok: boolean; status: number; error?: string }> {
+  if (!gvasEnv.apiUrl) return { ok: false, status: 503 };
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/board/stickers/${encodeURIComponent(sticker)}/back`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (res.ok) return { ok: true, status: 200 };
+    const body = (await res.json().catch(() => ({}))) as { detail?: unknown };
+    return { ok: false, status: res.status, error: typeof body.detail === "string" ? body.detail : undefined };
+  } catch {
+    return { ok: false, status: 503 };
+  }
+}
+
+// Recently removed emptied: its stickers and cards are gone for good.
+export async function emptyRemoved(key: string): Promise<boolean> {
+  if (!gvasEnv.apiUrl) return false;
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/board/removed`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${key}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function saveBoardLayout(key: string, boxes: Record<string, BoardBox>, order: string[] = [], stickers?: Record<string, BoardSticker>, gone: string[] = []): Promise<boolean> {
   if (!gvasEnv.apiUrl) return false;
   try {
@@ -392,6 +430,8 @@ export type DisplayCard = {
   // Cut to the paper's own corners: pinned up as just the paper, no photo frame.
   paper?: boolean;
 };
+
+export type RemovedCard = DisplayCard & { down_at: string };
 
 export type CardAction = "pin" | "unpin" | "delete" | "undelete";
 

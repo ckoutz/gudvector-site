@@ -1,6 +1,6 @@
 "use client";
 
-import { CloseX } from "./close-x";
+import { CloseX, RedX, xCorner } from "./close-x";
 import { useEffect, useState, type CSSProperties } from "react";
 import type { CardAction, DisplayCard, DisplayData } from "@/lib/household";
 import { type Mover, ResizeHandle } from "./board-move";
@@ -18,7 +18,7 @@ function seeded(id: string, salt: number) {
 
 const KIND_LABEL: Record<DisplayCard["kind"], string> = { photo: "Photo", invite: "Invitation", mail: "Mail", doc: "Document" };
 
-function Face({ card, big }: { card: DisplayCard; big: boolean }) {
+export function Face({ card, big }: { card: DisplayCard; big: boolean }) {
   const polaroid = card.kind === "photo" && !card.paper;
   const tall = card.height > card.width;
   // Only photos get a frame; a card, invite or letter is pinned up as itself.
@@ -68,7 +68,8 @@ function Fastener({ card }: { card: DisplayCard }) {
 }
 
 // Picture cards on the cork board: a little crooked, overlapping, with a pin
-// or tape; tap one to make it big, with Pin/Unpin and Take down. Plain links
+// or tape; tap one to make it big, with Pin/Unpin and a red ✕ to take it down
+// (to Recently removed, so no Yes). Plain links
 // and forms, so it works without scripts too.
 // A moved card sits where it was put, upright apart from its tilt.
 function spotted(spot: CSSProperties | undefined, tilt: number, auto: CSSProperties): CSSProperties {
@@ -83,7 +84,6 @@ export function PictureCards({ cards, theme, onAction, mover }: {
   onAction: (id: string, action: CardAction) => Promise<string | null>;
 }) {
   const [open, setOpen] = useState<string | null>(null);
-  const [confirm, setConfirm] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   // The enlarged card showing its back (a flyer's other side).
   const [flipped, setFlipped] = useState<string | null>(null);
@@ -102,7 +102,6 @@ export function PictureCards({ cards, theme, onAction, mover }: {
     const error = await onAction(card.id, action);
     setMessage(error);
     if (!error && action === "delete") setOpen(null);
-    setConfirm(false);
   };
   const button: CSSProperties = { borderColor: "#0003", background: "#fffdf8", color: "#222" };
   const all = [...board, ...shelf];
@@ -132,7 +131,6 @@ export function PictureCards({ cards, theme, onAction, mover }: {
             onClick={(e) => {
               e.preventDefault();
               setOpen(card.id);
-              setConfirm(false);
               setMessage(null);
             }}
             className="absolute block"
@@ -149,10 +147,28 @@ export function PictureCards({ cards, theme, onAction, mover }: {
           >
             <Fastener card={card} />
             <Face card={card} big={false} />
-            {mover?.held === key && <ResizeHandle {...mover.handle(key, false)} />}
+            {mover?.held === key && (
+              <>
+                <ResizeHandle {...mover.handle(key, false)} />
+                <RedX
+                  label={`Take down ${card.title || KIND_LABEL[card.kind]}`}
+                  style={xCorner(mover.box(key))}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    void act(card, "delete");
+                  }}
+                />
+              </>
+            )}
           </a>
         );
       })}
+      {message && !open && (
+        <p role="status" className="absolute bottom-1 left-1 right-28 z-30 rounded-2xl px-3 py-2 text-[15px] font-semibold" style={{ background: "#f6dcc8", color: "#8a3b12" }}>
+          {message}
+        </p>
+      )}
       {shelf.length > 0 && (
         <details className="absolute bottom-1 right-1 z-30">
           <summary className="cursor-pointer list-none rounded-full border px-4 py-2 text-[16px] font-semibold" style={button}>Shelf ({shelf.length})</summary>
@@ -204,21 +220,10 @@ export function PictureCards({ cards, theme, onAction, mover }: {
               <form method="post" action={`/display/pictures/${encodeURIComponent(card.id)}/${card.pinned ? "unpin" : "pin"}`} onSubmit={(e) => { e.preventDefault(); act(card, card.pinned ? "unpin" : "pin"); }}>
                 <button type="submit" className="rounded-full border-2 px-6 py-3 text-[18px] font-semibold" style={button}>{card.pinned ? "Unpin" : "Pin"}</button>
               </form>
-              {confirm && open === card.id ? (
-                <>
-                  <span className="text-[18px] font-semibold" style={{ color: "#fff" }}>Take it down?</span>
-                  <button type="button" onClick={() => act(card, "delete")} className="rounded-full px-6 py-3 text-[18px] font-semibold text-white" style={{ background: "#9b2c2c" }}>Yes</button>
-                  <button type="button" onClick={() => setConfirm(false)} className="rounded-full border-2 px-6 py-3 text-[18px]" style={button}>No</button>
-                </>
-              ) : (
-                <details className="contents">
-                  <summary className="cursor-pointer list-none rounded-full border-2 px-6 py-3 text-[18px]" style={button} onClick={(e) => { e.preventDefault(); setConfirm(true); }}>Take down</summary>
-                  <form method="post" action={`/display/pictures/${encodeURIComponent(card.id)}/delete`} className="inline">
-                    <button type="submit" className="rounded-full px-6 py-3 text-[18px] font-semibold text-white" style={{ background: "#9b2c2c" }}>Yes, take it down</button>
-                  </form>
-                </details>
-              )}
             </div>
+            <form method="post" action={`/display/pictures/${encodeURIComponent(card.id)}/delete`} onSubmit={(e) => { e.preventDefault(); void act(card, "delete"); }} className="contents">
+              <RedX submit label={`Take down ${card.title || KIND_LABEL[card.kind]}`} style={{ left: -22, top: -22 }} />
+            </form>
           </div>
         </div>
       ))}

@@ -21,6 +21,8 @@ const clamp = (n: number, lo: number, hi: number) => Math.min(Math.max(n, lo), h
 
 export type Mover = {
   held: string | null;
+  // Where an item sits now (left, top, width, height of the board), if it has been placed.
+  box: (key: string) => BoardBox | undefined;
   free: boolean;
   item: (key: string, square: boolean) => {
     "data-move": string;
@@ -254,6 +256,7 @@ export function useBoardMove(
 
   return {
     held,
+    box: (key) => boxes[key],
     free: Object.keys(boxes).length > 0,
     add: (key, box) => change({ ...(snapshot() ?? latest.current), [key]: box }),
     remove: (key) => {
