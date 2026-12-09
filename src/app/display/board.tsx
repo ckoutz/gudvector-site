@@ -559,8 +559,9 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
   const chain = useRef<Promise<unknown>>(Promise.resolve());
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const resend = useRef(() => {});
-  const queueLayout = (boxes: Record<string, BoardBox>, order: string[], n: number) => {
-    const put = chain.current.then(() => sendLayout(boxes, order));
+  const queueLayout = (boxes: Record<string, BoardBox>, order: string[], n: number, retry = false) => {
+    // A retry whose move has saved (or been replaced) by its turn isn't sent again.
+    const put = chain.current.then(() => (retry && unsaved.current?.n !== n ? true : sendLayout(boxes, order)));
     chain.current = put;
     void put.then((ok) => {
       if (moves.current !== n) return;
@@ -574,7 +575,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
       if (timer.current) clearTimeout(timer.current);
       timer.current = null;
       const u = unsaved.current;
-      if (u && moves.current === u.n) void queueLayout(u.boxes, u.order, u.n);
+      if (u && moves.current === u.n) void queueLayout(u.boxes, u.order, u.n, true);
     };
   });
   useEffect(() => {
