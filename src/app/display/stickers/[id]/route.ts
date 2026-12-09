@@ -18,7 +18,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const res = await fetchMySticker(key, id, size);
   if (!res) return new Response(null, { status: 404, headers: NO_STORE });
   return new Response(res.body, {
-    headers: { "Content-Type": size === "full" ? "image/png" : "image/webp", "Cache-Control": "private, max-age=86400", "X-Robots-Tag": "noindex" },
+    headers: { "Content-Type": size === "full" ? "image/png" : "image/webp", "Cache-Control": "private, max-age=600", "X-Robots-Tag": "noindex" },
   });
 }
 
