@@ -14,7 +14,7 @@ import { type Yearly, type YearlyMark, yearlyBetween, yearlyOn } from "@/lib/yea
 import { holidayOn, holidaysBetween } from "@/lib/holidays";
 import { MonthPicker } from "./month-picker";
 import { DayStickers, stickersOn } from "./day-stickers";
-import { type CardAction, type DayLook, type DaySticker, type MySticker, type DisplayCard, type DisplayChore, type DisplayData, type DisplayDinner, type DisplayEvent, type DisplayMember, type DisplayRoutine, type DisplayWeather, type WeatherIcon } from "@/lib/household";
+import { type CardAction, type DayLook, type DaySticker, type MySticker, type DisplayCard, type DisplayChore, type DisplayData, type DisplayDinner, type DisplayEvent, type DisplayHouseRow, type DisplayMember, type DisplayRoutine, type DisplayWeather, type WeatherIcon } from "@/lib/household";
 import { AddEvent, type Ask, type Edited } from "./add-event";
 import type { ScreenValues } from "@/lib/screen";
 import { isSample } from "./sample-tag";
@@ -699,7 +699,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   else if (data?.stale) notes.push("Calendar copy is behind; it will catch up shortly.");
 
   const routines: DisplayRoutine[] = (upcoming?.routines ?? data?.routines ?? []).filter((r) => r.member_id);
-  const dueSoon = dueItems((upcoming ?? data)?.chores ?? [], overrides, today, tz);
+  const dueSoon = dueItems([...((upcoming ?? data)?.chores ?? []), ...houseRows((upcoming ?? data)?.house, today)], overrides, today, tz);
   const ticks: Ticks = Object.fromEntries(Object.entries(overrides).map(([id, v]) => [id, v.done_at]));
   const tick = async (id: string, done: boolean, kind: "chores" | "routines" = "chores") => {
     const n = ++seq.current;
@@ -715,7 +715,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     const job = (queue.get(id) ?? Promise.resolve())
       .catch(() => {})
       .then(() =>
-        fetch(`/display/${kind}/${encodeURIComponent(id)}`, {
+        fetch(id.startsWith(HOUSE) ? `/display/house/${encodeURIComponent(id.slice(HOUSE.length))}` : `/display/${kind}/${encodeURIComponent(id)}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ done }),
@@ -1847,6 +1847,15 @@ function ChoresColumn({ data, routines, ticks, onTick, theme }: {
 
 const DUE_ROWS = 3;
 const DUE_DAYS = 14;
+const HOUSE = "house:";
+
+// Oma's house jobs as Due soon rows (a tick saves to her house list).
+function houseRows(rows: DisplayHouseRow[] | undefined, today: string): DisplayChore[] {
+  return (rows ?? []).map((r) => ({
+    id: HOUSE + r.key, member_id: HOUSE, text: r.name, due_on: r.due_on, house: true,
+    done_at: r.done ? `${today}T12:00:00Z` : null,
+  }));
+}
 
 // Dated to-dos due within two weeks, soonest first. Overdue ones stay until
 // ticked; a tick shows until midnight, like the stickies.
@@ -1969,7 +1978,9 @@ function DueSoon({ data, items, ticks, today, onTick, theme }: {
         <span className="min-w-0 flex-1">
           <span className={`line-clamp-2 text-[15px] font-medium leading-snug ${done ? "line-through opacity-55" : ""}`}>{c.text}</span>
           <span className="block text-[12px] leading-snug" style={{ color: theme.muted }}>
-            {who?.is_group ? (
+            {c.house ? (
+              <span className="mr-1 inline-block whitespace-nowrap rounded-full border px-1.5 font-semibold" style={{ borderColor: theme.muted, color: theme.muted }}>House</span>
+            ) : who?.is_group ? (
               <span className="mr-1 inline-block whitespace-nowrap rounded-full border px-1.5 font-semibold" style={{ borderColor: theme.night ? fg : who.color ?? fg, color: theme.night ? fg : who.color ?? fg }}>{who.name}</span>
             ) : (
               <><span className="font-semibold" style={{ color: theme.night ? fg : who?.color ?? fg }}>{who?.name}</span>{", "}</>

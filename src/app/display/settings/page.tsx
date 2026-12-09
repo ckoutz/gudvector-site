@@ -205,6 +205,12 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
               <button className={`${button} mt-4`}>{s.morning_texts === false ? "Turn on" : "Turn off"}</button>
             </form>
 
+            <section className={box}>
+              <h2 className={h2}>House</h2>
+              <p className="text-[16px] text-[#6b665c]">Oma&apos;s list of house jobs and the January 2025 inspection&apos;s watch list: how often each is due, when it was last done, which day the weekly text goes out, and turning any of them off.</p>
+              <a href="/display/settings/house" className={`${button} mt-4 inline-flex items-center`}>Open House</a>
+            </section>
+
             <form method="post" action="/display/settings/save" data-leave className={box}>
               <input type="hidden" name="do" value="board_reset" />
               <h2 className={h2}>Pinboard</h2>
