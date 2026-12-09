@@ -311,7 +311,7 @@ export async function setYearlySticker(key: string, id: string, kind: string | n
 }
 
 // A texted-in sticker's transparent PNG (also once it's out of Ours: board copies stay up).
-export async function fetchMySticker(key: string, id: string, size: "full" | "board" = "full"): Promise<Response | null> {
+export async function fetchMySticker(key: string, id: string, size: "full" | "board" | "thumb" = "full"): Promise<Response | null> {
   if (!gvasEnv.apiUrl) return null;
   try {
     const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/stickers/${encodeURIComponent(id)}?size=${size}`, {

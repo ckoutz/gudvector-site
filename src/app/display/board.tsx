@@ -4,7 +4,7 @@ import { CloseX, RedX, xCorner } from "./close-x";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { type BoardBox, type BoardSticker, type CardAction, type DisplayCard, type RemovedCard, type RemovedSticker, type DisplayChore, type DisplayData, type DisplayMember, type DisplayPin } from "@/lib/household";
 import { ResizeHandle, useBoardMove } from "./board-move";
-import { MINE, StickerArt, stickerName, stickerTray } from "./stickers";
+import { MINE, OURS_PAGE, ShowMore, StickerArt, stickerName, stickerTray } from "./stickers";
 import { Face as CardFace, PictureCards } from "./picture-cards";
 import { isSample } from "./sample-tag";
 import type { Theme } from "./counter";
@@ -511,6 +511,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
   const [forgot, setForgot] = useState<string[]>([]);
   const [forgetFailed, setForgetFailed] = useState(false);
   const mine = (data.my_stickers ?? []).filter((s) => !forgot.includes(s.id));
+  const [oursShown, setOursShown] = useState(OURS_PAGE);
   const titles = Object.fromEntries((data.my_stickers ?? []).map((s) => [MINE + s.id.replace(/-/g, ""), s.title]));
   const nameOf = (kind: string) => titles[kind] ?? stickerName(kind);
   const [full30, setFull30] = useState(false);
@@ -834,19 +835,20 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
               {tray === "mine" ? (
                 <>
                   <p className="mt-1 text-[14px]" style={{ color: theme.muted }}>
-                    {mine.length === 0 ? "Text Oma a cut-out picture (or any picture with the word “sticker”) and it’s kept here." : `${mine.length} of 40 kept. Remove takes it out of Ours only.`}
+                    {mine.length === 0 ? "Text Oma a cut-out picture (or any picture with the word “sticker”) and it’s kept here." : `${mine.length} of 500 kept. Remove takes it out of Ours only.`}
                   </p>
                   <div className="mt-3 grid max-h-[min(460px,calc(100dvh-220px))] grid-cols-4 gap-2 overflow-y-auto overscroll-contain min-[1100px]:grid-cols-6">
-                    {mine.map((s) => (
+                    {mine.slice(0, oursShown).map((s) => (
                       <div key={s.id} className="flex flex-col items-stretch gap-1">
                         <button type="button" aria-label={`Put up the ${s.title.toLowerCase()}`} className="aspect-square rounded-xl border p-2" style={{ borderColor: theme.line }} onClick={() => putUp(MINE + s.id.replace(/-/g, ""))}>
-                          <StickerArt kind={MINE + s.id.replace(/-/g, "")} />
+                          <StickerArt kind={MINE + s.id.replace(/-/g, "")} thumb />
                         </button>
                         <button type="button" onClick={() => setForgetting(s.id)} className="min-h-11 rounded-full border text-[13px] font-semibold" style={{ borderColor: theme.line, color: "#8a3b12" }}>
                           Remove
                         </button>
                       </div>
                     ))}
+                    {mine.length > oursShown && <ShowMore onMore={() => setOursShown((n) => n + OURS_PAGE)} />}
                   </div>
                 </>
               ) : (

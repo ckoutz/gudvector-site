@@ -5,7 +5,7 @@ import type { DayLook, DaySticker, MySticker } from "@/lib/household";
 import { YEARLY_STICKER, type YearlyMark } from "@/lib/yearly";
 import { CloseX } from "./close-x";
 import type { Theme } from "./counter";
-import { MINE, StickerArt, stickerName, stickerTray } from "./stickers";
+import { MINE, OURS_PAGE, ShowMore, StickerArt, stickerName, stickerTray } from "./stickers";
 import { BOX_NUDGE, measureBox, measureZone, placeBox, placeIn, PLUS, SMALLEST, USUAL_SIZE, type Box, type Zone } from "./sticker-zone";
 
 // Stickers on calendar days, one a day: a fixed small slot (Month: by the date;
@@ -75,6 +75,7 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
   const on = stickersOn(list, day);
   const [picking, setPicking] = useState<Picking | null>(null);
   const [tray, setTray] = useState<"now" | "more" | "mine">("now");
+  const [oursShown, setOursShown] = useState(OURS_PAGE);
   const [every, setEvery] = useState<Repeat>("once");
   const [taking, setTaking] = useState<DaySticker | null>(null);
   // Taking a repeating one down: every time (true) or just this day.
@@ -261,7 +262,7 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
     setTaking(null);
   };
 
-  const kinds = tray === "mine" ? mine.map(mineKind) : stickerTray(today)[tray];
+  const kinds = tray === "mine" ? mine.slice(0, oursShown).map(mineKind) : stickerTray(today)[tray];
   return (
     <div className={view ? "contents" : "flex min-w-0 flex-1 flex-wrap items-center gap-2"}>
       {/* Day: on top, inside the sticker zone only. Week and Month: behind the words. */}
@@ -403,9 +404,10 @@ export function DayStickers({ day, today, list, marks, mine, theme, onTouch, onA
             <div className="mt-3 grid max-h-[min(420px,calc(100dvh-260px))] grid-cols-6 gap-2 overflow-y-auto overscroll-contain min-[1100px]:grid-cols-8">
               {kinds.map((kind) => (
                 <button key={kind} type="button" disabled={busy} aria-label={`The ${nameOf(kind, mine)}`} className="aspect-square rounded-xl border p-2" style={{ borderColor: theme.line }} onClick={() => choose(kind)}>
-                  <StickerArt kind={kind} />
+                  <StickerArt kind={kind} thumb={tray === "mine"} />
                 </button>
               ))}
+              {tray === "mine" && mine.length > oursShown && <ShowMore onMore={() => setOursShown((n) => n + OURS_PAGE)} />}
             </div>
           </div>
         </div>
