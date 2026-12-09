@@ -537,8 +537,11 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
         } else setTimeout(() => takeDown(tries + 1), 20_000);
       });
   };
-  const mover = useBoardMove(boardRef, data.layout, async (boxes, order) => {
-    if (samplesShown) return true;
+  // The newest move that didn't save (offline): sent again every 20 s, and as soon as
+  // the network is back, until it saves or a newer move replaces it.
+  const unsaved = useRef<{ boxes: Record<string, BoardBox>; order: string[]; n: number } | null>(null);
+  const moves = useRef(0);
+  const sendLayout = (boxes: Record<string, BoardBox>, order: string[]) => {
     const gone = [...goneRef.current];
     const put = fetch("/display/board/layout", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ boxes, order, stickers: stickersRef.current, gone }), cache: "no-store" })
       .then((res) => res.ok)
@@ -550,6 +553,42 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
       takingDown.current = true;
       takeDown(0);
     });
+    return put;
+  };
+  // Layout saves go one after another, so an older retry can never land after a newer move.
+  const chain = useRef<Promise<unknown>>(Promise.resolve());
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const resend = useRef(() => {});
+  const queueLayout = (boxes: Record<string, BoardBox>, order: string[], n: number, retry = false) => {
+    // A retry whose move has saved (or been replaced) by its turn isn't sent again.
+    const put = chain.current.then(() => (retry && unsaved.current?.n !== n ? true : sendLayout(boxes, order)));
+    chain.current = put;
+    void put.then((ok) => {
+      if (moves.current !== n) return;
+      unsaved.current = ok ? null : { boxes, order, n };
+      if (!ok && !timer.current) timer.current = setTimeout(() => resend.current(), 20_000);
+    });
+    return put;
+  };
+  useEffect(() => {
+    resend.current = () => {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
+      const u = unsaved.current;
+      if (u && moves.current === u.n) void queueLayout(u.boxes, u.order, u.n, true);
+    };
+  });
+  useEffect(() => {
+    const up = () => resend.current();
+    window.addEventListener("online", up);
+    return () => {
+      window.removeEventListener("online", up);
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, []);
+  const mover = useBoardMove(boardRef, data.layout, async (boxes, order) => {
+    if (samplesShown) return true;
+    const put = queueLayout(boxes, order, ++moves.current);
     onLayout?.({ boxes, order, stickers: stickersRef.current }, put);
     return put;
   });

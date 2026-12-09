@@ -56,6 +56,8 @@ function fresher(mine: Mine, d: DisplayData, at: number): DisplayData {
 }
 const WHO_IDLE_MS = 2 * 60_000;
 const STALE_MS = 15 * 60_000;
+// Fetches failing this long (two refreshes missed) shows Offline.
+const OFFLINE_MS = 45_000;
 const BUILD = process.env.DISPLAY_BUILD ?? "dev";
 
 export type Preview = { text?: ScreenValues["text"]; night?: ScreenValues["night"]; dim?: boolean; colors: Record<string, string>; tags: Record<string, string> };
@@ -346,6 +348,9 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   clock24 = prefs?.clock === "24";
   const upcoming = useMemo(() => (rawUpcoming && preview ? withPreview(rawUpcoming, preview) : rawUpcoming), [rawUpcoming, preview]);
   const [okAt, setOkAt] = useState<number | null>(initial?.data ? Date.parse(initial.now) : null);
+  // When fetches started failing (null while they work), and whether the iPad says it has no network.
+  const [failedAt, setFailedAt] = useState<number | null>(null);
+  const [netDown, setNetDown] = useState(false);
   const [unlinked, setUnlinked] = useState(false);
   const [override] = useState<{ night: boolean; period: string } | null>(null);
   // A reload into Week, Month or the board still goes back to Day when idle.
@@ -489,6 +494,22 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     cache.current.clear();
     setFresh((n) => n + 1);
   }, []);
+  // Wi-Fi gone shows Offline at once; back, it fetches straight away.
+  useEffect(() => {
+    const down = () => setNetDown(true);
+    const up = () => {
+      setNetDown(false);
+      refreshNow();
+    };
+    const first = setTimeout(() => setNetDown(!navigator.onLine), 0);
+    window.addEventListener("offline", down);
+    window.addEventListener("online", up);
+    return () => {
+      clearTimeout(first);
+      window.removeEventListener("offline", down);
+      window.removeEventListener("online", up);
+    };
+  }, [refreshNow]);
   useEffect(() => {
     let live = true;
     const key = `${start}|${end}|${today}`;
@@ -506,13 +527,18 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
           setUnlinked(true);
           return null;
         }
-        if (!res.ok) return null;
+        if (!res.ok) {
+          setFailedAt((f) => f ?? Date.now());
+          return null;
+        }
         const body = (await res.json()) as DisplayData;
         fetchedAt.current.set(body, at);
         setTz(body.time_zone);
         setOkAt(Date.now());
+        setFailedAt(null);
         return body;
       } catch {
+        setFailedAt((f) => f ?? Date.now());
         return null;
       }
     };
@@ -688,15 +714,16 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   // Full screen keeps the same Board mounted (its Undo survives); the rest is hidden, so focus cannot reach it.
   const fullBoard = full && board;
   const views: View[] = source?.pins || source?.chores ? ["day", "week", "month", "board"] : ["day", "week", "month"];
-  const offline = !okAt || now.getTime() - okAt > STALE_MS;
+  // Offline: no network, fetches failing for OFFLINE_MS, or nothing fresh for STALE_MS.
+  const offline = netDown || (failedAt !== null && now.getTime() - failedAt >= OFFLINE_MS) || !okAt || now.getTime() - okAt > STALE_MS;
+  const loadedAt = okAt ? new Date(okAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: !clock24, timeZone: tz }) : null;
   const notes: string[] = [];
   if (sample) notes.push(board ? "Sample notes, cards and chores. Nothing here came from a real text or photo." : "Sample events. Nothing here is connected to a real calendar.");
   if (pairing === "linking") notes.push("Linking this screen to the new link…");
   if (pairing === "refused") notes.push("That new link was turned off or mistyped; still showing the old one.");
   if (pairing === "offline") notes.push("Couldn't check the new link; still showing the old one.");
   if (data?.needs_reconnect) notes.push("Google sign-in needs redoing in setup.");
-  else if (offline && data) notes.push("Can't reach the calendar right now; showing the last copy.");
-  else if (data?.stale) notes.push("Calendar copy is behind; it will catch up shortly.");
+  else if (data?.stale && !offline) notes.push("Calendar copy is behind; it will catch up shortly.");
 
   const routines: DisplayRoutine[] = (upcoming?.routines ?? data?.routines ?? []).filter((r) => r.member_id);
   const dueSoon = dueItems([...((upcoming ?? data)?.chores ?? []), ...houseRows((upcoming ?? data)?.house, today)], overrides, today, tz);
@@ -986,6 +1013,11 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
       {/* The installed app's status bar follows the day or night background. */}
       <meta name="theme-color" content={theme.bg} />
       {night && screen?.dim !== false && <div aria-hidden className="pointer-events-none fixed inset-0 z-[70] bg-black/25" />}
+      {offline && data && !sample && (
+        <div role="status" className="pointer-events-none fixed left-1/2 top-2 z-[75] -translate-x-1/2 rounded-full border px-4 py-1.5 text-[14px] font-semibold shadow-md" style={{ background: "#fff4d6", borderColor: "#e0b44c", color: "#6b4a00" }}>
+          Offline, showing what was last loaded{loadedAt ? `, last updated ${loadedAt}` : ""}.
+        </div>
+      )}
       {data && !preview && screen?.voice !== "off" && <OmaVoice theme={theme} onChanged={refreshNow} />}
       {picking && view === "month" && (
         <MonthPicker
