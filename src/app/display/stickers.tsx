@@ -1,3 +1,5 @@
+import { useEffect, useRef } from "react";
+
 // Pinboard stickers: original drawings made in code (no outside artwork),
 // each a small SVG in a 100×100 box. An unknown kind is an emoji sent by text.
 
@@ -65,7 +67,28 @@ export const stickerName = (kind: string) => ART[kind]?.name ?? "Sticker";
 // A sticker texted in: "mine:<id>" (its picture is kept by Oma).
 export const MINE = "mine:";
 
-export function StickerArt({ kind }: { kind: string }) {
+// Ours shows this many at a time; more come as the picker scrolls to its end.
+export const OURS_PAGE = 60;
+
+// Put at the end of a long picker: tells it to show more once it scrolls into view.
+export function ShowMore({ onMore }: { onMore: () => void }) {
+  const at = useRef<HTMLDivElement>(null);
+  const more = useRef(onMore);
+  useEffect(() => {
+    more.current = onMore;
+  });
+  useEffect(() => {
+    const el = at.current;
+    if (!el) return;
+    const seen = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && more.current(), { rootMargin: "200px" });
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, []);
+  return <div ref={at} aria-hidden className="col-span-full h-px" />;
+}
+
+// thumb: the picker's small copy, loaded only as it scrolls into view.
+export function StickerArt({ kind, thumb = false }: { kind: string; thumb?: boolean }) {
   if (kind.startsWith(MINE)) {
     return (
       // The board's small copy has its outline and shadow drawn on, in 18% of room on
@@ -73,10 +96,11 @@ export function StickerArt({ kind }: { kind: string }) {
       <span className="relative block h-full w-full">
         {/* eslint-disable-next-line @next/next/no-img-element -- a private, cookie-gated picture. */}
         <img
-          src={`/display/stickers/${encodeURIComponent(kind.slice(MINE.length))}?size=board`}
+          src={`/display/stickers/${encodeURIComponent(kind.slice(MINE.length))}?size=${thumb ? "thumb" : "board"}`}
           alt=""
           draggable={false}
           decoding="async"
+          loading={thumb ? "lazy" : undefined}
           className="pointer-events-none absolute max-w-none object-contain"
           style={{ inset: "-18%", width: "136%", height: "136%" }}
         />

@@ -6,17 +6,19 @@ const NO_STORE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
 const ID = /^[0-9a-f]{32}$|^[0-9a-f-]{36}$/;
 
 // A sticker texted in (its transparent PNG), only for the paired screen. ?size=board
-// is its small copy for the board, outline and shadow drawn on.
+// is its small copy for the board, outline and shadow drawn on; ?size=thumb that
+// copy smaller still, for the sticker picker.
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const size = new URL(request.url).searchParams.get("size") === "board" ? "board" : "full";
+  const asked = new URL(request.url).searchParams.get("size");
+  const size = asked === "board" || asked === "thumb" ? asked : "full";
   if (!ID.test(id) || gvasEnv.mock) return new Response(null, { status: 404, headers: NO_STORE });
   const key = (await cookies()).get(DISPLAY_COOKIE)?.value;
   if (!key) return new Response(null, { status: 401, headers: NO_STORE });
   const res = await fetchMySticker(key, id, size);
   if (!res) return new Response(null, { status: 404, headers: NO_STORE });
   return new Response(res.body, {
-    headers: { "Content-Type": size === "board" ? "image/webp" : "image/png", "Cache-Control": "private, max-age=600", "X-Robots-Tag": "noindex" },
+    headers: { "Content-Type": size === "full" ? "image/png" : "image/webp", "Cache-Control": "private, max-age=600", "X-Robots-Tag": "noindex" },
   });
 }
 
