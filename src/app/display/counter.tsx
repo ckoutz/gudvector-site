@@ -1611,7 +1611,7 @@ function DayBox({ day, colors, radius, background, dim, href, label, onOpen, sti
       <Rings colors={colors} theme={theme} radius={radius} style={{ background, opacity }}>
         <a href={href} onClick={(e) => onOpen(day, e)} aria-hidden tabIndex={-1} className="block h-full" />
       </Rings>
-      {stickersOn(stickers.list, day).length > 0 && (
+      {!dim && stickersOn(stickers.list, day).length > 0 && (
         <DayStickers key={day} view={stickers.view} day={day} today={stickers.today} list={stickers.list} marks={NO_MARKS} mine={stickers.mine} theme={theme} {...stickers.acts} />
       )}
       <div className="pointer-events-none absolute inset-0 z-[2]" style={{ opacity }}>
