@@ -96,7 +96,7 @@ export async function POST(request: Request) {
     const result = await saveHouseJob(key, job, {
       on: form.get("on") === "on",
       ...(form.has("every_months") && Number.isInteger(every) && every >= 1 ? { every_months: every } : {}),
-      ...(/^\d{4}-\d{2}-\d{2}$/.test(last) ? { last_done: last } : form.has("last_done") ? { clear_done: true } : {}),
+      ...(/^\d{4}-\d{2}-\d{2}$/.test(last) ? { last_done: last } : form.get("had_done") === "1" ? { clear_done: true } : {}),
     });
     page += `#${encodeURIComponent(job)}`;
     return back(result.ok ? "Saved." : result.error);

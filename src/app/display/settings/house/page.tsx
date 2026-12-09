@@ -91,6 +91,7 @@ export default async function HousePage({ searchParams }: PageProps<"/display/se
                       <form key={job.key} id={job.key} method="post" action="/display/settings/save" data-setting className="flex flex-col gap-2 py-3">
                         <input type="hidden" name="do" value="house_job" />
                         <input type="hidden" name="key" value={job.key} />
+                        {job.last_done && <input type="hidden" name="had_done" value="1" />}
                         <div className="flex flex-wrap items-baseline justify-between gap-2">
                           <span className={`text-[17px] font-semibold ${job.on ? "" : "text-[#8a8478]"}`}>{job.name}</span>
                           <span className="text-[14px] text-[#6b665c]">{job.one_time_fix ? "Once" : job.typical}</span>
