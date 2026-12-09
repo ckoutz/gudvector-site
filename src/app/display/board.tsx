@@ -537,8 +537,11 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
         } else setTimeout(() => takeDown(tries + 1), 20_000);
       });
   };
-  const mover = useBoardMove(boardRef, data.layout, async (boxes, order) => {
-    if (samplesShown) return true;
+  // The newest move that didn't save (offline): sent again every 20 s, and as soon as
+  // the network is back, until it saves or a newer move replaces it.
+  const unsaved = useRef<{ boxes: Record<string, BoardBox>; order: string[]; n: number } | null>(null);
+  const moves = useRef(0);
+  const sendLayout = (boxes: Record<string, BoardBox>, order: string[]) => {
     const gone = [...goneRef.current];
     const put = fetch("/display/board/layout", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ boxes, order, stickers: stickersRef.current, gone }), cache: "no-store" })
       .then((res) => res.ok)
@@ -549,6 +552,35 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
       if (ok || !goneRef.current.size || takingDown.current) return;
       takingDown.current = true;
       takeDown(0);
+    });
+    return put;
+  };
+  const resend = useRef(() => {});
+  useEffect(() => {
+    resend.current = () => {
+      const u = unsaved.current;
+      if (!u) return;
+      void sendLayout(u.boxes, u.order).then((ok) => {
+        if (unsaved.current?.n !== u.n) return;
+        if (ok) unsaved.current = null;
+        else setTimeout(() => resend.current(), 20_000);
+      });
+    };
+  });
+  useEffect(() => {
+    const up = () => resend.current();
+    window.addEventListener("online", up);
+    return () => window.removeEventListener("online", up);
+  }, []);
+  const mover = useBoardMove(boardRef, data.layout, async (boxes, order) => {
+    if (samplesShown) return true;
+    const n = ++moves.current;
+    const put = sendLayout(boxes, order);
+    void put.then((ok) => {
+      if (moves.current !== n) return;
+      const waiting = unsaved.current;
+      unsaved.current = ok ? null : { boxes, order, n };
+      if (!ok && !waiting) setTimeout(() => resend.current(), 20_000);
     });
     onLayout?.({ boxes, order, stickers: stickersRef.current }, put);
     return put;
