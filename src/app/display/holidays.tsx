@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { YEARLY_STICKER, type YearlyKind, type YearlyMark } from "@/lib/yearly";
 import { StickerArt } from "./stickers";
+import { demoName } from "@/lib/demo";
 
 // This iPad's choice; holidays show unless turned off.
 const KEY = "oma.showHolidays";
@@ -95,7 +96,7 @@ export function YearlySettings({ box, h2 }: { box: string; h2: string }) {
   return (
     <section className={box}>
       <h2 className={h2}>Birthdays and anniversaries</h2>
-      <p className="text-[16px] text-[#6b665c]">The ones you text to Oma, as small rose labels on their day with a sticker (a cake or a heart, which you can change by opening the day), with the age or the year count when the year is known. Surprises never show here. Turning this off only hides the labels: they stay on Google, and the reminders a week and a day before still go to Cam.</p>
+      <p className="text-[16px] text-[#6b665c]">{demoName("The ones you text to Oma, as small rose labels on their day with a sticker (a cake or a heart, which you can change by opening the day), with the age or the year count when the year is known. Surprises never show here. Turning this off only hides the labels: they stay on Google, and the reminders a week and a day before still go to Cam.")}</p>
       <div className="mt-3 flex items-center gap-3">
         <span className="flex-1 text-[17px]">Show birthdays and anniversaries</span>
         <button type="button" aria-pressed={!on} onClick={() => set(false)} className={pill(!on)}>Off</button>

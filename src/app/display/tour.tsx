@@ -134,6 +134,7 @@ export function Tour() {
   const [picked, setStep] = useState<number | null | undefined>(undefined);
   const step = picked === undefined ? (seen ? null : 0) : picked;
   const [box, setBox] = useState<Box | null>(null);
+  const [vp, setVp] = useState({ w: 1024, h: 768 });
   const current = step === null ? null : STEPS[step];
   const dialog = useRef<HTMLDivElement>(null);
 
@@ -155,7 +156,10 @@ export function Tour() {
     return () => document.removeEventListener("keydown", onKey);
   }, [step]);
 
-  const measure = useCallback(() => setBox(boxOf(current?.target)), [current]);
+  const measure = useCallback(() => {
+    setBox(boxOf(current?.target));
+    setVp({ w: window.innerWidth, h: window.innerHeight });
+  }, [current]);
   useEffect(() => {
     if (!current) return;
     document.querySelector(`[data-tour="${current.target}"]`)?.scrollIntoView({ block: "nearest" });
@@ -189,8 +193,7 @@ export function Tour() {
   }
 
   const last = step === STEPS.length - 1;
-  const vw = typeof window === "undefined" ? 1024 : window.innerWidth;
-  const vh = typeof window === "undefined" ? 768 : window.innerHeight;
+  const { w: vw, h: vh } = vp;
   const cardW = Math.min(360, vw - 32);
   // The card sits below the highlighted part when there's room, otherwise above; centred without one.
   const below = box ? box.top + box.height + 12 + 220 < vh : true;
@@ -209,8 +212,8 @@ export function Tour() {
       {box ? (
         <div
           aria-hidden
-          className="pointer-events-none fixed rounded-2xl ring-4 ring-[#f2c14e] transition-all duration-300"
-          style={{ ...box, boxShadow: "0 0 0 9999px rgba(10, 12, 14, 0.55)" }}
+          className="pointer-events-none fixed rounded-2xl transition-all duration-300"
+          style={{ ...box, boxShadow: "0 0 0 4px #f2c14e, 0 0 0 9999px rgba(10, 12, 14, 0.55)" }}
         />
       ) : (
         <div aria-hidden className="fixed inset-0 bg-[rgba(10,12,14,0.55)]" />
@@ -244,7 +247,7 @@ export function Tour() {
         </div>
       </div>
       {current.phone && (
-        <div className={`fixed z-[1] top-1/2 -translate-y-1/2 ${phoneLeft ? "left-6" : "right-6"}`}>
+        <div className={`fixed z-[1] ${vh > vw ? "bottom-6" : "top-1/2 -translate-y-1/2"} ${phoneLeft ? "left-6" : "right-6"}`}>
           <Phone key={step} thread={current.phone} label={current.phoneLabel ?? current.title} small={vw < 700} />
         </div>
       )}
