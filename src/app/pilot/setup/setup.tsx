@@ -4,7 +4,23 @@ import { useCallback, useEffect, useState } from "react";
 
 type Member = { id: string; name: string; color: string | null; is_group: boolean };
 type Chore = { id: string; text: string; kind: string; people: string[]; weekdays: number };
-type State = { name: string; members: Member[]; place: string | null; chores: Chore[]; telegram_bot: string };
+type State = {
+  name: string;
+  members: Member[];
+  place: string | null;
+  chores: Chore[];
+  telegram_bot: string;
+  payment_status: "paid" | "unpaid" | "cancelled" | null;
+  payment_link: string;
+  billing_portal_link: string;
+};
+
+const PAYMENT: Record<string, string> = {
+  paid: "Paid. Thank you!",
+  // A new checkout here would start a second subscription; the card is fixed in Stripe's portal.
+  unpaid: "The last payment didn't go through; update your card with the link below.",
+  cancelled: "Your pilot is cancelled.",
+};
 
 const COLORS = ["#1d6b8f", "#c0504d", "#5b8c3a", "#8e5ea2", "#d08a2c", "#2f8f83"];
 // Monday first, like the chores' weekday bits.
@@ -98,7 +114,26 @@ export function Setup() {
         </p>
       )}
 
-      <Section n={1} title="Who's in the family">
+      <Section n={1} title="Pay for the pilot">
+        <p>{state.payment_status ? PAYMENT[state.payment_status] : "Not paid yet."}</p>
+        <p>You pay on Stripe&rsquo;s own page; your card details never reach Oma. It renews monthly. Payments aren&rsquo;t refunded; cancelling stops the next renewal.</p>
+        {!state.payment_link ? (
+          <p>Payments aren&rsquo;t switched on yet.</p>
+        ) : state.payment_status === null || state.payment_status === "cancelled" ? (
+          <a className={`${button} inline-flex items-center`} href={state.payment_link} rel="noreferrer noopener">
+            Pay on Stripe
+          </a>
+        ) : null}
+        {state.billing_portal_link && state.payment_status && (
+          <p>
+            <a className="text-orange-ink underline" href={state.billing_portal_link} target="_blank" rel="noreferrer noopener">
+              Change your card or cancel
+            </a>
+          </p>
+        )}
+      </Section>
+
+      <Section n={2} title="Who's in the family">
         <ul className="space-y-1">
           {people.map((m) => (
             <li key={m.id} className="flex items-center gap-2">
@@ -131,7 +166,7 @@ export function Setup() {
         </form>
       </Section>
 
-      <Section n={2} title="Telegram for each person">
+      <Section n={3} title="Telegram for each person">
         <p>Each person opens their own Start link on their phone, in Telegram, and taps Start. A link works once, for 7 days. Send /stop to Oma any time to stop her messages.</p>
         {!state.telegram_bot && <p>Telegram isn&rsquo;t switched on yet.</p>}
         <ul className="space-y-2">
@@ -162,7 +197,7 @@ export function Setup() {
         </ul>
       </Section>
 
-      <Section n={3} title="Home, for the weather">
+      <Section n={4} title="Home, for the weather">
         <p>{state.place ? `Home is set to ${state.place}.` : "Your ZIP code puts the local weather on the screen."}</p>
         <form
           className="flex gap-2"
@@ -177,7 +212,7 @@ export function Setup() {
         </form>
       </Section>
 
-      <Section n={4} title="A few chores">
+      <Section n={5} title="A few chores">
         <ul className="space-y-1">
           {state.chores.map((c) => (
             <li key={c.id} className="flex flex-wrap items-center gap-2">
@@ -233,7 +268,7 @@ export function Setup() {
         )}
       </Section>
 
-      <Section n={5} title="The counter iPad">
+      <Section n={6} title="The counter iPad">
         <p>On the iPad, open this site&rsquo;s /display page in Safari, then type the pairing code. A code works once, for 30 minutes. A short tour shows the first time.</p>
         {screen ? (
           <p className="font-mono text-3xl font-bold tracking-widest text-ink" aria-live="polite">{screen}</p>
@@ -254,7 +289,7 @@ export function Setup() {
         )}
       </Section>
 
-      <Section n={6} title="Try Oma">
+      <Section n={7} title="Try Oma">
         <p>Once your Telegram is linked, text Oma like you&rsquo;d text a person. Try:</p>
         <ul className="list-disc space-y-1 pl-6">
           {TRIES.map((t) => (
