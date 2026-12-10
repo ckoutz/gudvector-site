@@ -19,7 +19,7 @@ function widest(box: HTMLElement): number {
   const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
   for (let node = walk.nextNode(); node; node = walk.nextNode()) {
     const el = node.parentElement;
-    const words = node.textContent?.split(/\s+/).filter(Boolean) ?? [];
+    const words = node.textContent?.split(/[ \t\n\r\f]+/).filter(Boolean) ?? [];
     if (!el || !words.length) continue;
     const css = getComputedStyle(el);
     ruler.font = `${css.fontStyle} ${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
