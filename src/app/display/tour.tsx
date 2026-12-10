@@ -74,6 +74,16 @@ export const STEPS: Step[] = [
   },
 ];
 
+// The pilot family's own screen: no made-up family, and no texted adds or
+// photos, which the pilot's Telegram doesn't do yet.
+const PILOT_TEXT: Record<string, string> = {
+  "Welcome to Oma": "This is your family's calendar on the kitchen counter. Here's a quick look around; skip it any time.",
+  "Shopping list": "Anyone can message Oma on Telegram what to buy, and it shows up here.",
+  "Pinboard and stickers": "Your family's Pinboard, for pictures and stickers.",
+  "Oma's morning note": "Every morning Oma sums up the day on the screen, and sends it on Telegram at 7 AM.",
+};
+export const PILOT_STEPS: Step[] = STEPS.filter((s) => s.title !== "Text Oma to add things").map(({ target, title, text }) => ({ target, title, text: PILOT_TEXT[title] ?? text }));
+
 const DONE_KEY = "oma-tour-done";
 const PAD = 8;
 
@@ -128,14 +138,14 @@ function seenTour(): boolean {
 
 const noSubscribe = () => () => {};
 
-export function Tour() {
+export function Tour({ steps = STEPS }: { steps?: Step[] }) {
   // It opens by itself until this browser finishes or skips it once.
   const seen = useSyncExternalStore(noSubscribe, seenTour, () => true);
   const [picked, setStep] = useState<number | null | undefined>(undefined);
   const step = picked === undefined ? (seen ? null : 0) : picked;
   const [box, setBox] = useState<Box | null>(null);
   const [vp, setVp] = useState({ w: 1024, h: 768 });
-  const current = step === null ? null : STEPS[step];
+  const current = step === null ? null : steps[step];
   const dialog = useRef<HTMLDivElement>(null);
 
   // Keyboard focus stays inside the tour while it's open.
@@ -192,12 +202,14 @@ export function Tour() {
     );
   }
 
-  const last = step === STEPS.length - 1;
+  const last = step === steps.length - 1;
   const { w: vw, h: vh } = vp;
   const cardW = Math.min(360, vw - 32);
-  // The card sits below the highlighted part when there's room, otherwise above; centred without one.
+  // The card sits below the highlighted part when there's room, otherwise above;
+  // centred without one, or when the part fills the screen.
   const below = box ? box.top + box.height + 12 + 220 < vh : true;
-  const cardStyle: React.CSSProperties = box
+  const above = box ? box.top - 12 - 220 > 0 : false;
+  const cardStyle: React.CSSProperties = box && (below || above)
     ? {
         width: cardW,
         left: Math.max(16, Math.min(box.left, vw - cardW - 16)),
@@ -208,7 +220,7 @@ export function Tour() {
   const phoneLeft = box ? box.left + box.width / 2 > vw / 2 : false;
 
   return (
-    <div ref={dialog} role="dialog" aria-modal="true" aria-label={`Tour, step ${step + 1} of ${STEPS.length}: ${current.title}`} className="fixed inset-0 z-[90]">
+    <div ref={dialog} role="dialog" aria-modal="true" aria-label={`Tour, step ${step + 1} of ${steps.length}: ${current.title}`} className="fixed inset-0 z-[90]">
       {box ? (
         <div
           aria-hidden
@@ -221,7 +233,7 @@ export function Tour() {
       {/* The card stays above the phone, so Next can always be tapped. */}
       <div className="fixed z-[2] rounded-2xl bg-[#fffdf8] p-5 text-[#2b2a26] shadow-2xl" style={cardStyle}>
         <p className="text-[13px] font-semibold uppercase tracking-wide text-[#2f6b3a]">
-          {step + 1} of {STEPS.length}
+          {step + 1} of {steps.length}
         </p>
         <h2 className="mt-1 text-[21px] font-bold leading-tight">{current.title}</h2>
         <p className="mt-2 text-[16px] leading-snug">{current.text}</p>

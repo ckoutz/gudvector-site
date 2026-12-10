@@ -26,7 +26,7 @@ import { restore, useOwnScreen, usePairFromLink } from "./link-screen";
 import { shade, statusFill, tagOf, tagsOf } from "./status";
 import { useScreenFit } from "./screen-fit";
 import { demoName } from "@/lib/demo";
-import { Tour } from "./tour";
+import { PILOT_STEPS, Tour } from "./tour";
 import { USUAL_SIZE } from "./sticker-zone";
 
 const SERIF: CSSProperties = { fontFamily: 'Georgia, "Times New Roman", serif' };
@@ -1033,6 +1033,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
       )}
       {data && !preview && screen?.voice !== "off" && <OmaVoice theme={theme} onChanged={refreshNow} />}
       {sample && !preview && process.env.OMA_DEMO === "1" && <Tour />}
+      {data && !sample && !preview && process.env.OMA_PILOT === "1" && <Tour steps={PILOT_STEPS} />}
       {picking && view === "month" && (
         <MonthPicker
           shown={shown}
