@@ -205,9 +205,11 @@ export function Tour({ steps = STEPS }: { steps?: Step[] }) {
   const last = step === steps.length - 1;
   const { w: vw, h: vh } = vp;
   const cardW = Math.min(360, vw - 32);
-  // The card sits below the highlighted part when there's room, otherwise above; centred without one.
+  // The card sits below the highlighted part when there's room, otherwise above;
+  // centred without one, or when the part fills the screen.
   const below = box ? box.top + box.height + 12 + 220 < vh : true;
-  const cardStyle: React.CSSProperties = box
+  const above = box ? box.top - 12 - 220 > 0 : false;
+  const cardStyle: React.CSSProperties = box && (below || above)
     ? {
         width: cardW,
         left: Math.max(16, Math.min(box.left, vw - cardW - 16)),
