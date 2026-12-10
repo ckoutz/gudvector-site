@@ -8,6 +8,8 @@ import { fetchSettings, SCREEN_DEFAULTS, type ScreenSettings } from "@/lib/scree
 import { local, shift } from "../shared";
 import { tagsOf } from "../status";
 import { DraftGuard } from "./draft";
+import { demoName, demoNamed } from "@/lib/demo";
+import { demoShut } from "../demo-ended";
 import { HearIt } from "../voice";
 import { FlightSoundSettings } from "../flight-sound";
 import { HolidaySettings, YearlySettings } from "../holidays";
@@ -69,10 +71,11 @@ function Colors({ palette, value }: { palette: Record<string, string>; value: st
 // One screen of plain forms (each saves on its own, so it works without
 // scripts). Settings change only how this screen looks and sounds.
 export default async function SettingsPage({ searchParams }: PageProps<"/display/settings">) {
+  if (await demoShut()) redirect("/display");
   const key = gvasEnv.mock ? null : ((await cookies()).get(DISPLAY_COOKIE)?.value ?? null);
   const samples = samplesState((await cookies()).get(SAMPLES_COOKIE)?.value);
   if (!gvasEnv.mock && !key) redirect("/display");
-  const loaded = key ? await fetchSettings(key) : { ok: true as const, data: sample() };
+  const loaded = key ? await fetchSettings(key) : { ok: true as const, data: demoNamed(sample()) };
   if (!loaded.ok && loaded.status === 401) redirect("/display");
   const { note } = await searchParams;
   const s = loaded.ok ? loaded.data : null;
@@ -194,7 +197,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
                 {s.ask_yes
                   ? "Oma asks for a Yes before every change she makes by text."
                   : "Oma just adds shopping items, chores, to-dos, reminders, birthdays and new events, and pins cards, then says what she did. Text undo within 10 minutes to take it back."}{" "}
-                She always asks Yes before changing or deleting calendar events or statuses, texting anyone else, anything about Emily, and settings.
+                She always asks Yes before changing or deleting calendar events or statuses, texting anyone else, anything about {demoName("Emily")}, and settings.
               </p>
               <button className={`${button} mt-4`}>{s.ask_yes ? "Turn off: just do small changes" : "Turn on: ask Yes first"}</button>
             </form>
@@ -206,7 +209,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/display
               <p className="text-[16px] text-[#6b665c]">
                 {s.morning_texts === false
                   ? "Oma doesn't text the morning summary or her nudges. The morning card still shows here, and reminders you set yourself still go out."
-                  : "Oma texts Cam the morning summary at 7 AM, a nudge an hour before appointments, and one at 5 PM for to-dos still open. At most 6 a day, none 9 PM to 7 AM."}
+                  : demoName("Oma texts Cam the morning summary at 7 AM, a nudge an hour before appointments, and one at 5 PM for to-dos still open. At most 6 a day, none 9 PM to 7 AM.")}
               </p>
               <button className={`${button} mt-4`}>{s.morning_texts === false ? "Turn on" : "Turn off"}</button>
             </form>

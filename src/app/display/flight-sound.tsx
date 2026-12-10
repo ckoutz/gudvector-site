@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { demoName } from "@/lib/demo";
 import type { LiveFlight } from "@/lib/household";
 
 // This iPad's own choices: both start Off.
@@ -119,7 +120,7 @@ export function FlightSoundSettings({ box, h2 }: { box: string; h2: string }) {
     <section className={box}>
       <h2 className={h2}>Flight sound</h2>
       <p className="text-[16px] text-[#6b665c]">
-        A soft ding when Cam&apos;s plane takes off, at the iPad&apos;s own volume. Never between 9 PM and 7 AM, never with the screen off, and not for a flight already in the air when it was typed in. After the screen wakes up, the first tap anywhere turns sound on.
+        A soft ding when {demoName("Cam's")} plane takes off, at the iPad&apos;s own volume. Never between 9 PM and 7 AM, never with the screen off, and not for a flight already in the air when it was typed in. After the screen wakes up, the first tap anywhere turns sound on.
       </p>
       {toggle("Flight sound", sound, setSound)}
       {toggle("Landing chime too", landing, setLanding)}

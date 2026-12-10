@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 import { configuredBrandId, proxyHosts } from "./src/lib/brand-ids";
+import { isDemo } from "./src/lib/demo";
 
 // A client deployment (a known NEXT_PUBLIC_BRAND, see src/lib/brand.ts) serves only
 // the portal, owner dashboard and quote pages; Güd Vector's own pages go to sign-in.
@@ -14,9 +15,25 @@ const nextConfig: NextConfig = {
   env: {
     DISPLAY_BUILD: (process.env.VERCEL_GIT_COMMIT_SHA ?? "dev").slice(0, 7),
     DISPLAY_BUILT_AT: new Date().toISOString(),
+    // The hosted demo's made-up names reach the screen's own code too.
+    OMA_DEMO: isDemo ? "1" : "",
   },
+  // The hosted demo is only the counter screen; every other page is the screen.
+  ...(isDemo
+    ? {
+        async headers() {
+          return [{ source: "/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }, { key: "Referrer-Policy", value: "no-referrer" }] }];
+        },
+      }
+    : {}),
   ...(allowedOrigins.length ? { experimental: { serverActions: { allowedOrigins } } } : {}),
   async redirects() {
+    if (isDemo) {
+      return [
+        { source: "/", destination: "/display", permanent: false },
+        { source: "/:path((?!display(?:/|$)|demo/|favicon\\.ico$|icon\\.png$|apple-icon\\.png$|robots\\.txt$).*)", destination: "/display", permanent: false },
+      ];
+    }
     return [
       ...(isClientBrand
         ? gudVectorPages.map((source) => ({ source, destination: "/portal/login", permanent: false }))
