@@ -17,6 +17,7 @@ type State = {
 
 const PAYMENT: Record<string, string> = {
   paid: "Paid. Thank you!",
+  // A new checkout here would start a second subscription; the card is fixed in Stripe's portal.
   unpaid: "The last payment didn't go through; update your card with the link below.",
   cancelled: "Your pilot is cancelled.",
 };
@@ -118,7 +119,7 @@ export function Setup() {
         <p>You pay on Stripe&rsquo;s own page; your card details never reach Oma. It renews monthly. Payments aren&rsquo;t refunded; cancelling stops the next renewal.</p>
         {!state.payment_link ? (
           <p>Payments aren&rsquo;t switched on yet.</p>
-        ) : state.payment_status !== "paid" ? (
+        ) : state.payment_status === null || state.payment_status === "cancelled" ? (
           <a className={`${button} inline-flex items-center`} href={state.payment_link} rel="noreferrer noopener">
             Pay on Stripe
           </a>
