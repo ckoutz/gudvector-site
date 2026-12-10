@@ -24,7 +24,7 @@ export function demoOpen(given: string | undefined, now: number = Date.now()): b
   return isDemo && !!given && same(given, code) && now < until;
 }
 
-// Our names and where the house is, in the samples, swapped for made-up ones.
+// Our names and the house's town and ZIP, in the samples, swapped for made-up ones.
 const NAMES: Record<string, string> = {
   Cameron: "Alex",
   Cam: "Alex",
@@ -33,7 +33,6 @@ const NAMES: Record<string, string> = {
   Concord: "Pine Valley",
   "94518": "95000",
   "94520": "95000",
-  "built about 1950": "built about 1965",
 };
 const NAMED = new RegExp(`\\b(${Object.keys(NAMES).join("|")})\\b`, "g");
 
