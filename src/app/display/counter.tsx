@@ -25,6 +25,7 @@ import { displayHref, dom, dow, FALLBACK_TZ, local, markScriptRuns, range, shift
 import { restore, useOwnScreen, usePairFromLink } from "./link-screen";
 import { shade, statusFill, tagOf, tagsOf } from "./status";
 import { useScreenFit } from "./screen-fit";
+import { demoName } from "@/lib/demo";
 import { USUAL_SIZE } from "./sticker-zone";
 
 const SERIF: CSSProperties = { fontFamily: 'Georgia, "Times New Roman", serif' };
@@ -616,7 +617,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   const camWorking = useMemo(() => {
     const d = upcoming ?? data;
     if (!d) return false;
-    const cam = d.members.find((m) => !m.is_group && m.name.trim().toLowerCase() === "cam");
+    const cam = d.members.find((m) => !m.is_group && m.name.trim().toLowerCase() === demoName("Cam").toLowerCase());
     return !!cam && place(d.events, tz).some(
       (e) => e.all_day && e.member_id === cam.id && onDay(e, today) && (e.block === "working" || tagOf(d, e)?.trigger === "Working"),
     );

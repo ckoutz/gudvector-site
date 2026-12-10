@@ -24,10 +24,20 @@ export function demoOpen(given: string | undefined, now: number = Date.now()): b
   return isDemo && !!given && same(given, code) && now < until;
 }
 
-const NAMES: Record<string, string> = { Cam: "Alex", Emily: "Riley", Murphy: "Biscuit" };
+// Our names and where the house is, in the samples, swapped for made-up ones.
+const NAMES: Record<string, string> = {
+  Cameron: "Alex",
+  Cam: "Alex",
+  Emily: "Riley",
+  Murphy: "Biscuit",
+  Concord: "Pine Valley",
+  "94518": "95000",
+  "94520": "95000",
+  "built about 1950": "built about 1965",
+};
 const NAMED = new RegExp(`\\b(${Object.keys(NAMES).join("|")})\\b`, "g");
 
-/** Our first names swapped for made-up ones (demo only). */
+/** Our names and town swapped for made-up ones (demo only). */
 export function demoName(text: string): string {
   return process.env.OMA_DEMO === "1" ? text.replace(NAMED, (n) => NAMES[n]) : text;
 }
