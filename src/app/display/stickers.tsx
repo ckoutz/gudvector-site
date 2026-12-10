@@ -1,4 +1,5 @@
 import { type CSSProperties, useEffect, useRef } from "react";
+import { demoName } from "@/lib/demo";
 
 // Pinboard stickers: original drawings made in code (no outside artwork),
 // each a small SVG in a 100×100 box. An unknown kind is an emoji sent by text.
@@ -71,7 +72,7 @@ export const MINE = "mine:";
 export const OURS_PAGE = 60;
 
 // Ours' starting category tabs (GVAS sends the household's own; this is for an older GVAS).
-export const OURS_CATEGORIES = ["Family", "Murphy and pets", "Food", "Holidays", "Places", "Funny", "Other"];
+export const OURS_CATEGORIES = ["Family", demoName("Murphy and pets"), "Food", "Holidays", "Places", "Funny", "Other"];
 export const ALL = "All";
 export const categoryOf = (s: { category?: string }) => s.category || "Other";
 

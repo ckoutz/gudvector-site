@@ -30,6 +30,10 @@ const NAMES: Record<string, string> = {
   Cam: "Alex",
   Emily: "Riley",
   Murphy: "Biscuit",
+  // Member ids (m-cam) end up in links and the page.
+  cam: "alex",
+  emily: "riley",
+  murphy: "biscuit",
   Concord: "Pine Valley",
   "94518": "95000",
   "94520": "95000",
