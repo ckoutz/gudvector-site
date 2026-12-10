@@ -35,6 +35,6 @@ test("only the right code opens it, and only until it ends", () => {
 
 test("the demo swaps our names for made-up ones, and nothing else", () => {
   const data = { members: [{ name: "Cam" }, { name: "Emily" }], title: "Feed Murphy; Cam's flight; Camera" };
-  assert.equal(JSON.stringify(load({ OMA_DEMO: "1" }).demoNamed(data)), JSON.stringify({ members: [{ name: "Alex" }, { name: "Sam" }], title: "Feed Biscuit; Alex's flight; Camera" }));
+  assert.equal(JSON.stringify(load({ OMA_DEMO: "1" }).demoNamed(data)), JSON.stringify({ members: [{ name: "Alex" }, { name: "Riley" }], title: "Feed Biscuit; Alex's flight; Camera" }));
   assert.equal(load({}).demoNamed(data), data);
 });

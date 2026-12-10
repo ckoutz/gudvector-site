@@ -31,7 +31,8 @@ const nextConfig: NextConfig = {
     if (isDemo) {
       return [
         { source: "/", destination: "/display", permanent: false },
-        { source: "/:path((?!display(?:/|$)|demo/|favicon\\.ico$|icon\\.png$|apple-icon\\.png$|robots\\.txt$).*)", destination: "/display", permanent: false },
+        // Pages only: files (icons, the phone frame, robots.txt) are served as they are.
+        { source: "/:path((?!display(?:/|$)|demo/)(?!.*\\.[a-z0-9]+$).*)", destination: "/display", permanent: false },
       ];
     }
     return [

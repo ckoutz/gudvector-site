@@ -24,7 +24,7 @@ export function demoOpen(given: string | undefined, now: number = Date.now()): b
   return isDemo && !!given && same(given, code) && now < until;
 }
 
-const NAMES: Record<string, string> = { Cam: "Alex", Emily: "Sam", Murphy: "Biscuit" };
+const NAMES: Record<string, string> = { Cam: "Alex", Emily: "Riley", Murphy: "Biscuit" };
 const NAMED = new RegExp(`\\b(${Object.keys(NAMES).join("|")})\\b`, "g");
 
 /** Our first names swapped for made-up ones (demo only). */
