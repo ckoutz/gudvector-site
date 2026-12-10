@@ -25,7 +25,7 @@ export function useShowHolidays() {
 export function HolidayTag({ name, night, small = false, wrap = false }: { name: string; night: boolean; small?: boolean; wrap?: boolean }) {
   return (
     <span
-      className={`inline-block max-w-full font-semibold leading-tight ${wrap ? "rounded-md" : "truncate rounded-full"} ${small ? `${wrap ? "px-1.5 portrait:px-0.5" : "px-1.5"} py-px text-[11px]` : "px-2 py-0.5 text-[13px]"}`}
+      className={`inline-block max-w-full font-semibold leading-tight ${wrap ? "rounded-md" : "truncate rounded-full"} ${small ? `${wrap ? "px-1 portrait:px-0.5" : "px-1.5"} py-px text-[11px]` : "px-2 py-0.5 text-[13px]"}`}
       style={{ background: night ? "rgba(232,199,102,0.18)" : "#f7e7b8", color: night ? "#e8c766" : "#7a5200" }}
     >
       {name}
@@ -65,7 +65,7 @@ export function useShowYearly() {
 export function YearlyTag({ name, kind, sticker, night, small = false, wrap = false }: { name: string; kind: YearlyKind; sticker?: string; night: boolean; small?: boolean; wrap?: boolean }) {
   return (
     <span
-      className={`inline-block max-w-full font-semibold leading-tight ${wrap ? "rounded-md" : "truncate rounded-full"} ${small ? `${wrap ? "px-1.5 portrait:px-0.5" : "px-1.5"} py-px text-[11px]` : "px-2 py-0.5 text-[13px]"}`}
+      className={`inline-block max-w-full font-semibold leading-tight ${wrap ? "rounded-md" : "truncate rounded-full"} ${small ? `${wrap ? "px-1 portrait:px-0.5" : "px-1.5"} py-px text-[11px]` : "px-2 py-0.5 text-[13px]"}`}
       style={{ background: night ? "rgba(240,150,172,0.18)" : "#fbe1e7", color: night ? "#f3a6b8" : "#8a2440" }}
     >
       <span aria-hidden="true" className="mr-1 inline-block h-[1.2em] w-[1.2em] align-[-0.25em]"><StickerArt kind={sticker || YEARLY_STICKER[kind]} /></span>{name}

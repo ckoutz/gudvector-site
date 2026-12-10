@@ -29,8 +29,8 @@ function widest(box: HTMLElement): number {
   return most;
 }
 
-// Words in a narrow portrait column: they break only at spaces, and the text
-// gets smaller only when a word wouldn't fit whole. Landscape is left as is.
+// Words in a narrow Week column: they break only at spaces, and the text gets
+// smaller only when a word wouldn't fit whole.
 export function FitWords({ className, children }: { className?: string; children: ReactNode }) {
   const outer = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
@@ -43,7 +43,6 @@ export function FitWords({ className, children }: { className?: string; children
     const show = (next: Fit | null) =>
       setFit((was) => (was?.zoom === next?.zoom && was?.whole === next?.whole ? was : next));
     const measure = () => {
-      if (!portrait.matches) return show(null);
       const room = box.clientWidth;
       const need = widest(words) + 1;
       if (!room || need <= room) return show({ zoom: 1, whole: true });
