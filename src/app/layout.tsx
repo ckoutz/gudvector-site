@@ -3,6 +3,7 @@ import { Bricolage_Grotesque, DM_Sans, Figtree } from "next/font/google";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
 import { BrandFooter, BrandHeader } from "@/components/brand-chrome";
+import { isPilot } from "@/lib/pilot-flag";
 import { ChatBubble } from "@/components/chat-bubble";
 import { OrganizationJsonLd } from "@/components/json-ld";
 import { siteConfig } from "@/lib/site-config";
@@ -70,7 +71,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         >
           Skip to content
         </a>
-        {isGudVector ? (
+        {isPilot ? (
+          <main id="main" className="flex-1">
+            {children}
+          </main>
+        ) : isGudVector ? (
           <>
             <OrganizationJsonLd />
             <Header />
