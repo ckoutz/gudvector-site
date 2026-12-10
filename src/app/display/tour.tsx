@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { PhoneFrame, Thread, type Bubble } from "@/components/gus-phone";
 
 // The demo's click-through tour: bubbles over the real (sample) screen, and
@@ -87,7 +87,7 @@ function boxOf(target: string | undefined): Box | null {
   return r.width && r.height ? { top: r.top - PAD, left: r.left - PAD, width: r.width + PAD * 2, height: r.height + PAD * 2 } : null;
 }
 
-function Phone({ thread, label }: { thread: Bubble[]; label: string }) {
+function Phone({ thread, label, small }: { thread: Bubble[]; label: string; small: boolean }) {
   const [shown, setShown] = useState(0);
   useEffect(() => {
     if (shown >= thread.length) return;
@@ -95,7 +95,7 @@ function Phone({ thread, label }: { thread: Bubble[]; label: string }) {
     return () => clearTimeout(t);
   }, [shown, thread.length]);
   return (
-    <div className="w-[230px]">
+    <div className={small ? "w-[150px]" : "w-[230px]"}>
       <PhoneFrame label={label}>
         <div className="flex flex-col items-center border-b border-line bg-peach-2 pb-2 pt-1">
           <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-orange text-[15px] font-semibold text-white">O</span>
@@ -106,6 +106,9 @@ function Phone({ thread, label }: { thread: Bubble[]; label: string }) {
           <span className="flex-1 rounded-full border border-line px-3 py-1 text-[10.5px] text-muted">Text Message</span>
         </div>
       </PhoneFrame>
+      <p className="sr-only">
+        {thread.map((b) => ("time" in b ? b.time : `${b.from === "me" ? "You" : "Oma"}: ${b.text}`)).join(". ")}
+      </p>
       {shown >= thread.length && (
         <button type="button" onClick={() => setShown(0)} className="mx-auto mt-2 block text-[14px] font-semibold text-white underline">
           Play again
@@ -132,6 +135,25 @@ export function Tour() {
   const step = picked === undefined ? (seen ? null : 0) : picked;
   const [box, setBox] = useState<Box | null>(null);
   const current = step === null ? null : STEPS[step];
+  const dialog = useRef<HTMLDivElement>(null);
+
+  // Keyboard focus stays inside the tour while it's open.
+  useEffect(() => {
+    const el = dialog.current;
+    if (!el) return;
+    el.querySelector<HTMLElement>("[data-tour-next]")?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Tab") return;
+      const all = Array.from(el.querySelectorAll<HTMLElement>("button"));
+      if (!all.length) return;
+      const at = all.indexOf(document.activeElement as HTMLElement);
+      const next = at === -1 ? 0 : (at + (e.shiftKey ? -1 : 1) + all.length) % all.length;
+      e.preventDefault();
+      all[next].focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [step]);
 
   const measure = useCallback(() => setBox(boxOf(current?.target)), [current]);
   useEffect(() => {
@@ -183,7 +205,7 @@ export function Tour() {
   const phoneLeft = box ? box.left + box.width / 2 > vw / 2 : false;
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={`Tour, step ${step + 1} of ${STEPS.length}: ${current.title}`} className="fixed inset-0 z-[90]">
+    <div ref={dialog} role="dialog" aria-modal="true" aria-label={`Tour, step ${step + 1} of ${STEPS.length}: ${current.title}`} className="fixed inset-0 z-[90]">
       {box ? (
         <div
           aria-hidden
@@ -193,7 +215,8 @@ export function Tour() {
       ) : (
         <div aria-hidden className="fixed inset-0 bg-[rgba(10,12,14,0.55)]" />
       )}
-      <div className="fixed rounded-2xl bg-[#fffdf8] p-5 text-[#2b2a26] shadow-2xl" style={cardStyle}>
+      {/* The card stays above the phone, so Next can always be tapped. */}
+      <div className="fixed z-[2] rounded-2xl bg-[#fffdf8] p-5 text-[#2b2a26] shadow-2xl" style={cardStyle}>
         <p className="text-[13px] font-semibold uppercase tracking-wide text-[#2f6b3a]">
           {step + 1} of {STEPS.length}
         </p>
@@ -209,20 +232,20 @@ export function Tour() {
               <button type="button" onClick={() => setStep(0)} className="min-h-11 rounded-xl border border-[#d8d2c4] px-4 text-[16px] font-semibold">
                 Start over
               </button>
-              <button type="button" onClick={close} className="min-h-11 rounded-xl bg-[#2f6b3a] px-5 text-[16px] font-semibold text-white">
+              <button type="button" data-tour-next onClick={close} className="min-h-11 rounded-xl bg-[#2f6b3a] px-5 text-[16px] font-semibold text-white">
                 Done
               </button>
             </>
           ) : (
-            <button type="button" onClick={() => setStep(step + 1)} className="min-h-11 rounded-xl bg-[#2f6b3a] px-5 text-[16px] font-semibold text-white">
+            <button type="button" data-tour-next onClick={() => setStep(step + 1)} className="min-h-11 rounded-xl bg-[#2f6b3a] px-5 text-[16px] font-semibold text-white">
               Next
             </button>
           )}
         </div>
       </div>
       {current.phone && (
-        <div className={`fixed top-1/2 -translate-y-1/2 ${phoneLeft ? "left-6" : "right-6"}`}>
-          <Phone key={step} thread={current.phone} label={current.phoneLabel ?? current.title} />
+        <div className={`fixed z-[1] top-1/2 -translate-y-1/2 ${phoneLeft ? "left-6" : "right-6"}`}>
+          <Phone key={step} thread={current.phone} label={current.phoneLabel ?? current.title} small={vw < 700} />
         </div>
       )}
     </div>
