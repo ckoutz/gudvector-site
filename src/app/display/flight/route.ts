@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { isDemo } from "@/lib/demo";
+import { DEMO_FLIGHT, isDemo } from "@/lib/demo";
 import { gvasEnv } from "@/lib/gvas";
 import { DISPLAY_COOKIE, flightCall } from "@/lib/household";
 
@@ -8,7 +8,6 @@ const NO_STORE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
 // Mock mode keeps one made-up flight in memory so the panel can be tried; the
 // demo always shows the same made-up one and never looks up a real flight.
 let mockFlight: string | null = null;
-const DEMO_FLIGHT = "DEMO101";
 
 function mockLive() {
   const day = new Date().toISOString().slice(0, 10);
