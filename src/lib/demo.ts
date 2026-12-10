@@ -9,6 +9,9 @@ const until = Date.parse(process.env.OMA_DEMO_UNTIL ?? "");
 /** On only with a long random code and an end date. */
 export const isDemo = code.length >= 16 && Number.isFinite(until);
 
+/** The demo's made-up flight; the demo never looks up a real one. */
+export const DEMO_FLIGHT = "DEMO101";
+
 /** When the demo link stops working. */
 export const demoUntil = isDemo ? new Date(until) : null;
 

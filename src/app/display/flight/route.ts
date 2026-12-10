@@ -1,17 +1,19 @@
 import { cookies } from "next/headers";
-import { isDemo } from "@/lib/demo";
+import { DEMO_FLIGHT, isDemo } from "@/lib/demo";
 import { gvasEnv } from "@/lib/gvas";
 import { DISPLAY_COOKIE, flightCall } from "@/lib/household";
 
 const NO_STORE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
 
-// Mock mode keeps one made-up flight in memory so the panel can be tried.
+// Mock mode keeps one made-up flight in memory so the panel can be tried; the
+// demo always shows the same made-up one and never looks up a real flight.
 let mockFlight: string | null = null;
 
 function mockLive() {
   const day = new Date().toISOString().slice(0, 10);
-  if (!mockFlight) return { flight: null, found: false, airborne: false, altitude_ft: null, speed_kt: null, heading: null, latitude: null, longitude: null, seen_at: null };
-  return { flight: { callsign: mockFlight, day }, found: true, airborne: true, altitude_ft: 41000, speed_kt: 480, heading: 200, latitude: 33.6, longitude: -77.4, seen_at: new Date(Date.now() - 20_000).toISOString() };
+  const sign = isDemo ? DEMO_FLIGHT : mockFlight;
+  if (!sign) return { flight: null, found: false, airborne: false, altitude_ft: null, speed_kt: null, heading: null, latitude: null, longitude: null, seen_at: null };
+  return { flight: { callsign: sign, day }, found: true, airborne: true, altitude_ft: 41000, speed_kt: 480, heading: 200, latitude: 33.6, longitude: -77.4, seen_at: new Date(Date.now() - 20_000).toISOString() };
 }
 
 function sameSite(request: Request) {
@@ -46,7 +48,7 @@ export async function PUT(request: Request) {
     if (!/^(?:[A-Z]{3}\d{1,4}[A-Z]{0,2}|N\d{1,5}[A-Z]{0,2})$/.test(sign)) return Response.json({ ok: false, error: "That doesn't look like a flight number; try one like EJA917." }, { status: 422, headers: NO_STORE });
     // Demo visitors share one server, so the demo keeps nobody's typing.
     if (!isDemo) mockFlight = sign;
-    return Response.json({ callsign: sign, day: new Date().toISOString().slice(0, 10) }, { headers: NO_STORE });
+    return Response.json({ callsign: isDemo ? DEMO_FLIGHT : sign, day: new Date().toISOString().slice(0, 10) }, { headers: NO_STORE });
   }
   return call("PUT", { flight: clean });
 }

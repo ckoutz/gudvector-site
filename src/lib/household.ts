@@ -3,6 +3,7 @@
 
 import type { Yearly } from "./yearly";
 import { gvasEnv } from "@/lib/gvas";
+import { DEMO_FLIGHT } from "@/lib/demo";
 import type { ScreenValues, StatusTag } from "@/lib/screen";
 
 export const DISPLAY_COOKIE = "gv_display";
@@ -881,6 +882,7 @@ export function sampleDisplay(start: string, end: string, today: string): Displa
     { id: "r2", member_id: m.emily, text: "Water the plants", note: "", done_at: null },
   ];
   return {
+    ...(process.env.OMA_DEMO === "1" ? { flight: { callsign: DEMO_FLIGHT, day: today } } : {}),
     time_zone: "America/Los_Angeles",
     members: [
       { id: m.cam, name: "Cam", color: "#1d6b8f", is_group: false },
