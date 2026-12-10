@@ -39,7 +39,9 @@ async function forward(request: Request, { params }: Context, method: string): P
       store.set(PILOT_COOKIE, key, {
         httpOnly: true,
         secure: process.env.NODE_ENV === "production",
-        sameSite: "strict",
+        // Lax, so the setup page opened from a Telegram or email link still finds it;
+        // changes need a same-origin request anyway.
+        sameSite: "lax",
         path: "/pilot",
         maxAge: 400 * 24 * 60 * 60,
       });
