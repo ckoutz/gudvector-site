@@ -113,7 +113,7 @@ export function PictureCards({ cards, theme, onAction, mover }: {
     return at?.position || pinned ? at : mover?.place(key, 28);
   };
   return (
-    <div className={`${mover?.free ? "" : "relative "}min-h-0 flex-1`}>
+    <div className={`${mover?.free ? "" : "relative [container-type:size] "}min-h-0 flex-1`}>
       {board.map((card, i) => {
         const key = `c-${card.id}`;
         const col = i % cols;
@@ -123,6 +123,8 @@ export function PictureCards({ cards, theme, onAction, mover }: {
         const left = (100 / cols) * (col + 0.5) + (seeded(card.id, 1) - 0.5) * 8;
         const top = (100 / rowsN) * row + seeded(card.id, 2) * 6;
         const tilt = (seeded(card.id, 5) - 0.5) * 12;
+        // Half the card's width plus room for its tilt, so it stays inside the board.
+        const half = `calc(min(${((100 / rowsN) * 0.92 * shape) / 2}cqh, ${(100 / cols) * 0.65}cqw) + ${(100 / rowsN) * 0.92 * 0.06}cqh)`;
         return (
           <a
             key={card.id}
@@ -136,7 +138,7 @@ export function PictureCards({ cards, theme, onAction, mover }: {
             className="absolute block"
             {...mover?.item(key, false)}
             style={spotted(place(key, card.pinned, i), tilt, {
-              left: `${left}%`,
+              left: mover?.free ? `${left}%` : `clamp(${half}, ${left}%, calc(100cqw - ${half}))`,
               top: `${top}%`,
               height: `${(100 / rowsN) * 0.92}%`,
               aspectRatio: `${shape}`,
