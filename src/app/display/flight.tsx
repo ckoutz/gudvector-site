@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { FlightAirport, FlightRoute, LiveFlight } from "@/lib/household";
 import type { Theme } from "./counter";
+import { demoName } from "@/lib/demo";
 import { CloseX } from "./close-x";
 import { Globe, offRouteNm, toLL } from "./globe";
 
@@ -46,7 +47,7 @@ export function FlightButton({ theme, onOpen, airborne }: { theme: Theme; onOpen
     <button
       type="button"
       onClick={onOpen}
-      aria-label={airborne ? "Cam's flight, in the air" : "Cam's flight"}
+      aria-label={demoName(airborne ? "Cam's flight, in the air" : "Cam's flight")}
       className="relative flex h-11 w-11 items-center justify-center rounded-full border"
       style={airborne ? { borderColor: GLOW, background: GLOW, color: "#fff", boxShadow: `0 0 14px 3px ${GLOW}99` } : { borderColor: theme.line, background: theme.panel, color: theme.ink }}
     >
@@ -203,9 +204,9 @@ export function FlightPanel({
   const waiting = !!route?.origin && !route.departed_at && !route.landed;
   return (
     <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/40 p-4" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-label="Cam's flight" className="max-h-[92vh] w-[min(560px,94vw)] overflow-y-auto rounded-2xl border p-5 shadow-2xl" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }}>
+      <div role="dialog" aria-label={demoName("Cam's flight")} className="max-h-[92vh] w-[min(560px,94vw)] overflow-y-auto rounded-2xl border p-5 shadow-2xl" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }}>
         <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 className="text-[22px] font-bold">Cam&apos;s flight{callsign ? ` ${callsign}` : ""}</h2>
+          <h2 className="text-[22px] font-bold">{demoName("Cam's flight")}{callsign ? ` ${callsign}` : ""}</h2>
           <CloseX onClose={onClose} className="" style={pill} />
         </div>
         {!callsign || editing ? (

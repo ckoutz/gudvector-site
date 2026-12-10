@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { fetchDisplay, sampleDisplay, type DisplayData, type DisplayResult } from "@/lib/household";
+import { demoNamed } from "@/lib/demo";
 import { SAMPLES_COOKIE, samplesState, withSamples } from "@/lib/samples";
 import { FALLBACK_TZ, local, range, sideRange, type InitialDisplay, type View } from "./shared";
 
@@ -27,7 +28,7 @@ export async function loadInitial(key: string | null, asked: View | null, who: s
     const today = local(now, tz).day;
     const [start, end] = range(view, today, mon);
     const [from, until] = sideRange(today);
-    if (!key) return { today, data: over(sampleDisplay(start, end, today), start, end, today), upcoming: over(sampleDisplay(from, until, today), from, until, today) };
+    if (!key) return demoNamed({ today, data: over(sampleDisplay(start, end, today), start, end, today), upcoming: over(sampleDisplay(from, until, today), from, until, today) });
     const [main, next] = await Promise.all([fetchRange(key, start, end), fetchRange(key, from, until)]);
     if (!main.ok && main.status === "unauthorized") return "unauthorized";
     return { today, data: over(main.ok ? main.data : null, start, end, today), upcoming: over(next.ok ? next.data : null, from, until, today) };

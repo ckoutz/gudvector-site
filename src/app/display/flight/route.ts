@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { isDemo } from "@/lib/demo";
 import { gvasEnv } from "@/lib/gvas";
 import { DISPLAY_COOKIE, flightCall } from "@/lib/household";
 
@@ -43,7 +44,8 @@ export async function PUT(request: Request) {
     const typed = clean.replace(/[\s-]/g, "").toUpperCase();
     const sign = /^\d{1,4}QS$/.test(typed) ? `N${typed}` : /^\d{1,4}$/.test(typed) ? `EJA${typed}` : typed;
     if (!/^(?:[A-Z]{3}\d{1,4}[A-Z]{0,2}|N\d{1,5}[A-Z]{0,2})$/.test(sign)) return Response.json({ ok: false, error: "That doesn't look like a flight number; try one like EJA917." }, { status: 422, headers: NO_STORE });
-    mockFlight = sign;
+    // Demo visitors share one server, so the demo keeps nobody's typing.
+    if (!isDemo) mockFlight = sign;
     return Response.json({ callsign: sign, day: new Date().toISOString().slice(0, 10) }, { headers: NO_STORE });
   }
   return call("PUT", { flight: clean });
@@ -53,7 +55,7 @@ export async function PUT(request: Request) {
 export async function DELETE(request: Request) {
   if (!sameSite(request)) return Response.json({ ok: false }, { status: 403, headers: NO_STORE });
   if (gvasEnv.mock) {
-    mockFlight = null;
+    if (!isDemo) mockFlight = null;
     return new Response(null, { status: 204, headers: NO_STORE });
   }
   return call("DELETE");

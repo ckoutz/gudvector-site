@@ -3,6 +3,8 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { CloseX } from "../../close-x";
 import { gvasEnv } from "@/lib/gvas";
+import { demoName, demoNamed } from "@/lib/demo";
+import { demoShut } from "../../demo-ended";
 import { DISPLAY_COOKIE } from "@/lib/household";
 import { fetchHouse, SAMPLE_HOUSE, type HouseData, type HouseJob } from "@/lib/screen";
 import { DraftGuard } from "../draft";
@@ -45,7 +47,7 @@ function YourHouse({ h }: { h: HouseData }) {
       <h2 className={h2}>Your house</h2>
       {!p.saved && <p className="mb-3 text-[16px] text-[#6b665c]">Not saved yet: fill it in and Save, or text Oma about the house.</p>}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <label className={field}>Zip code (Concord, CA)<input name="zip" defaultValue={p.zip} inputMode="numeric" maxLength={10} className={select} /></label>
+        <label className={field}>{demoName("Zip code (Concord, CA)")}<input name="zip" defaultValue={p.zip} inputMode="numeric" maxLength={10} className={select} /></label>
         <label className={field}>Kind of house<input name="kind" defaultValue={p.kind} maxLength={80} placeholder="1-story ranch" className={select} /></label>
         <label className={field}>Built about<input name="built" type="number" min={1800} max={2100} defaultValue={p.built ?? ""} className={select} /></label>
         <label className={field}>Basement
@@ -150,9 +152,10 @@ function JobDetails({ job, h, reports }: { job: HouseJob; h: HouseData; reports:
 // The House page: Oma's list of house jobs, how often each one is due, and
 // whether it's on. Plain forms, each saving on its own.
 export default async function HousePage({ searchParams }: PageProps<"/display/settings/house">) {
+  if (await demoShut()) redirect("/display");
   const key = gvasEnv.mock ? null : ((await cookies()).get(DISPLAY_COOKIE)?.value ?? null);
   if (!gvasEnv.mock && !key) redirect("/display");
-  const loaded = key ? await fetchHouse(key) : { ok: true as const, data: SAMPLE_HOUSE };
+  const loaded = key ? await fetchHouse(key) : { ok: true as const, data: demoNamed(SAMPLE_HOUSE) };
   if (!loaded.ok && loaded.status === 401) redirect("/display");
   const { note, only } = await searchParams;
   const reports = only === "reports";
@@ -177,7 +180,7 @@ export default async function HousePage({ searchParams }: PageProps<"/display/se
               <input type="hidden" name="do" value="house" />
               <h2 className={h2}>Weekly house jobs: {h.on ? "On" : "Off"}</h2>
               <p className="text-[16px] text-[#6b665c]">
-                Each week Oma texts Cam one or two jobs (safety and the inspection&apos;s watch list first, seasonal ones in season), plus up to 3 questions about when something was last done. Reply done, snooze, skip or not sure. Never to Emily, and nothing goes to Google. If Cam is working that day, it waits for his first day home. It follows the Morning text and nudges switch.
+                {demoName("Each week Oma texts Cam one or two jobs (safety and the inspection's watch list first, seasonal ones in season), plus up to 3 questions about when something was last done. Reply done, snooze, skip or not sure. Never to Emily, and nothing goes to Google. If Cam is working that day, it waits for his first day home. It follows the Morning text and nudges switch.")}
               </p>
               <p className="mt-2 text-[16px] font-semibold">{h.caveat}</p>
               <div className="mt-4 flex flex-wrap items-center gap-3 text-[16px]">

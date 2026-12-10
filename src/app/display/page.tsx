@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { gvasEnv } from "@/lib/gvas";
 import { DISPLAY_COOKIE } from "@/lib/household";
 import { Counter } from "./counter";
+import { DemoEnded, demoShut } from "./demo-ended";
 import { loadInitial } from "./initial";
 import { LinkScreen, type LinkNotice } from "./link-screen";
 import { DISPLAY_JS_COOKIE, displayHref, VIEWS, type View } from "./shared";
@@ -32,6 +33,7 @@ export const metadata: Metadata = {
 // see today and to pair is in the server HTML, for browsers that can't run
 // the client JS (Safari before 16.4).
 export default async function DisplayPage({ searchParams }: PageProps<"/display">) {
+  if (await demoShut()) return <DemoEnded />;
   const store = await cookies();
   const key = gvasEnv.mock ? null : (store.get(DISPLAY_COOKIE)?.value ?? null);
   const params = await searchParams;

@@ -1,6 +1,8 @@
 // Typed client for the GVAS public quote API (gud-vector-agent-suite).
 // Server-side only: call from server components and server actions.
 
+import { isDemo } from "./demo";
+
 export type QuoteStatus = "sent" | "viewed" | "accepted" | "paid" | "declined";
 
 export type QuoteItem = {
@@ -63,11 +65,12 @@ export function isGvasError(err: unknown): err is GvasError {
   return err instanceof GvasError;
 }
 
+// The hosted demo never has a backend address or keys, even if one is set.
 export const gvasEnv = {
-  apiUrl: process.env.NEXT_PUBLIC_GVAS_API_URL?.replace(/\/+$/, "") ?? "",
-  businessKey: process.env.NEXT_PUBLIC_GVAS_BUSINESS_KEY ?? "",
-  calendlyUrl: process.env.NEXT_PUBLIC_CALENDLY_URL ?? "",
-  mock: process.env.GVAS_MOCK === "1",
+  apiUrl: isDemo ? "" : (process.env.NEXT_PUBLIC_GVAS_API_URL?.replace(/\/+$/, "") ?? ""),
+  businessKey: isDemo ? "" : (process.env.NEXT_PUBLIC_GVAS_BUSINESS_KEY ?? ""),
+  calendlyUrl: isDemo ? "" : (process.env.NEXT_PUBLIC_CALENDLY_URL ?? ""),
+  mock: isDemo || process.env.GVAS_MOCK === "1",
 };
 
 // ---------------------------------------------------------------------------

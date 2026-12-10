@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { isGudVector } from "@/lib/brand";
+import { isDemo } from "@/lib/demo";
 import { siteConfig } from "@/lib/site-config";
 
 const disallow = ["/portal", "/portal/", "/api/", "/q/", "/display"];
@@ -20,7 +21,7 @@ const searchAndRetrievalBots = [
 const trainingBots = ["GPTBot", "ClaudeBot", "Google-Extended"];
 
 export default function robots(): MetadataRoute.Robots {
-  if (!isGudVector) {
+  if (!isGudVector || isDemo) {
     return { rules: [{ userAgent: "*", disallow: "/" }] };
   }
   return {
