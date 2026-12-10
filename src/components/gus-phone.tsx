@@ -4,7 +4,7 @@ import Image from "next/image";
 // Larkspur Lawn & Garden is the fictional demo business on demo.gudvector.com.
 
 type Card = { label: string; title: string; sub: string };
-type Bubble = { from: "gus" | "me"; text: string; card?: Card; slots?: boolean } | { time: string };
+export type Bubble = { from: "gus" | "me"; text: string; card?: Card; slots?: boolean } | { time: string };
 
 type Story = {
   business: string;
@@ -95,7 +95,7 @@ const stories = {
 } satisfies Record<string, Story>;
 
 /** Blank iPhone frame; the screen inset was measured against the 658x1362 source. */
-function PhoneFrame({ label, children }: { label: string; children: React.ReactNode }) {
+export function PhoneFrame({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div role="img" aria-label={label} className="relative mx-auto aspect-[658/1362] w-full max-w-[300px]">
       <Image
@@ -124,7 +124,7 @@ function Avatar({ size = "h-7 w-7 text-[12px]" }: { size?: string }) {
   );
 }
 
-function Thread({ items, slots = [] }: { items: Bubble[]; slots?: string[] }) {
+export function Thread({ items, slots = [] }: { items: Bubble[]; slots?: string[] }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col justify-end gap-1.5 overflow-hidden px-2.5 pb-2">
       {items.map((m, i) =>

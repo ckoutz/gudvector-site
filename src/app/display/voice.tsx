@@ -216,6 +216,7 @@ export function OmaVoice({ theme, onChanged }: { theme: Theme; onChanged: () => 
       <button
         type="button"
         aria-label={state === "listening" ? "Stop listening" : "Tap to talk to Oma"}
+        data-tour="talk"
         aria-pressed={state === "listening"}
         onClick={() => (state === "listening" ? stop("tap") : void start())}
         disabled={state === "thinking"}
