@@ -6,6 +6,7 @@ import { KitchenTimers } from "./timers";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Groceries } from "./groceries";
 import { CloseX } from "./close-x";
+import { FitWords } from "./fit-words";
 import { OmaVoice } from "./voice";
 import { FlightButton, FlightPanel, useFlight } from "./flight";
 import { useFlightSound } from "./flight-sound";
@@ -1377,9 +1378,13 @@ function ringsOn(data: DisplayData, placed: Placed[], day: string, short = false
 function Card({ data, e, theme, compact, day }: { data: DisplayData; e: Placed; theme: Theme; compact?: boolean; day?: string }) {
   const [bg, fg] = theme.cards[Math.min(memberIndex(data.members, e.member_id), theme.cards.length - 1)];
   return (
-    <div className="rounded-md px-2 py-1.5" style={{ background: tint(e.title, theme.night, bg), borderLeft: `4px solid ${fg}`, color: theme.night ? fg : theme.ink }}>
+    <div className={`rounded-md py-1.5 ${compact ? "px-2 portrait:px-1" : "px-2"}`} style={{ background: tint(e.title, theme.night, bg), borderLeft: `4px solid ${fg}`, color: theme.night ? fg : theme.ink }}>
       {!e.all_day && <div className="text-[12px] font-medium" style={{ color: fg }}>{(day && carried(e, day)) || timeLabel(e.startMin)}</div>}
-      <div className={`font-semibold leading-tight ${compact ? "line-clamp-3 text-[14px]" : "text-[15px]"}`}>{e.title}</div>
+      {compact ? (
+        <FitWords><div className="line-clamp-3 text-[14px] font-semibold leading-tight">{e.title}</div></FitWords>
+      ) : (
+        <div className="text-[15px] font-semibold leading-tight">{e.title}</div>
+      )}
       <Dots data={data} e={e} theme={theme} />
     </div>
   );
@@ -1638,7 +1643,7 @@ const WeekView = memo(function WeekView({ data, placed, start, today, theme, wea
           .filter((e) => onDay(e, day) && ringIndex(data, e) < 0)
           .sort((a, b) => Number(b.all_day) - Number(a.all_day) || startOn(a, day) - startOn(b, day));
         return (
-          <DayBox key={day} day={day} colors={order.map((i) => theme.rings[i])} radius={14} background={filled(day === today ? theme.today : theme.panel, order, theme)} href={displayHref("day", who)} label={`Open ${DOW[dow(day)]} ${dom(day)}`} onOpen={onOpen} stickers={stickers} className="gap-1.5 p-2">
+          <DayBox key={day} day={day} colors={order.map((i) => theme.rings[i])} radius={14} background={filled(day === today ? theme.today : theme.panel, order, theme)} href={displayHref("day", who)} label={`Open ${DOW[dow(day)]} ${dom(day)}`} onOpen={onOpen} stickers={stickers} className="gap-1.5 p-2 portrait:p-1">
               <div>
                 <div className="tap w-fit">
                   <div className="text-[14px]" style={{ color: theme.muted }}>{DOW[dow(day)]}</div>
@@ -1646,10 +1651,10 @@ const WeekView = memo(function WeekView({ data, placed, start, today, theme, wea
                 </div>
                 <div className="tap"><DayWeather weather={weather} day={day} theme={theme} /></div>
               </div>
-              {holidays && holidayOn(day) && <div className="tap"><HolidayTag name={holidayOn(day)!} night={theme.night} small wrap /></div>}
-              <div className="tap empty:hidden"><YearlyTags marks={yearlyOn(yearly, day)} night={theme.night} small wrap /></div>
+              {holidays && holidayOn(day) && <FitWords className="tap"><HolidayTag name={holidayOn(day)!} night={theme.night} small wrap /></FitWords>}
+              {yearlyOn(yearly, day).length > 0 && <FitWords className="tap"><YearlyTags marks={yearlyOn(yearly, day)} night={theme.night} small wrap /></FitWords>}
               {labels.map((l) => (
-                <div key={l.id} role="button" onClick={(ev) => ringTap(ev, placed, l.id, day, onRing)} className="tap text-[12px] font-semibold leading-tight" style={{ color: theme.rings[l.i] }}>{l.text}</div>
+                <FitWords key={l.id} className="tap"><div role="button" onClick={(ev) => ringTap(ev, placed, l.id, day, onRing)} className="text-[12px] font-semibold leading-tight" style={{ color: theme.rings[l.i] }}>{l.text}</div></FitWords>
               ))}
               <div className="flex min-h-0 flex-col gap-1.5 overflow-hidden">
                 {items.map((e) => <div key={e.id} className="tap"><Card data={data} e={e} theme={theme} compact day={day} /></div>)}
