@@ -26,6 +26,7 @@ import { restore, useOwnScreen, usePairFromLink } from "./link-screen";
 import { shade, statusFill, tagOf, tagsOf } from "./status";
 import { useScreenFit } from "./screen-fit";
 import { demoName } from "@/lib/demo";
+import { Tour } from "./tour";
 import { USUAL_SIZE } from "./sticker-zone";
 
 const SERIF: CSSProperties = { fontFamily: 'Georgia, "Times New Roman", serif' };
@@ -1031,6 +1032,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
         </div>
       )}
       {data && !preview && screen?.voice !== "off" && <OmaVoice theme={theme} onChanged={refreshNow} />}
+      {sample && !preview && process.env.OMA_DEMO === "1" && <Tour />}
       {picking && view === "month" && (
         <MonthPicker
           shown={shown}
@@ -1103,6 +1105,7 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
             <a
               href="/display/settings"
               aria-label="Settings"
+              data-tour="settings"
               className="flex h-11 w-11 items-center justify-center rounded-full border"
               style={{ borderColor: theme.line, background: theme.panel, color: theme.ink }}
             >
@@ -1120,10 +1123,11 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
           </header>
 
           <div className={`mt-2 ${fullBoard ? "hidden" : "flex"} flex-wrap items-center gap-x-2 gap-y-2`}>
-            <div className="flex rounded-xl p-1" style={{ background: theme.night ? "#262b2e" : "#ebe6da" }}>
+            <div data-tour="views" className="flex rounded-xl p-1" style={{ background: theme.night ? "#262b2e" : "#ebe6da" }}>
               {views.map((v) => (
                 <a
                   key={v}
+                  data-tour={v}
                   {...go(v, focus)}
                   aria-current={view === v ? "page" : undefined}
                   className="whitespace-nowrap rounded-lg px-3 py-2 text-[16px] font-medium min-[900px]:px-[14px] min-[1100px]:px-5 min-[1100px]:py-2.5 min-[1100px]:text-[17px]"
@@ -1874,7 +1878,7 @@ function ChoresColumn({ data, routines, ticks, onTick, theme }: {
   };
   const extra = routines.slice(CHORE_ROWS);
   return (
-    <div className="rounded-2xl border p-4" style={{ background: theme.panel, borderColor: theme.line }}>
+    <div data-tour="chores" className="rounded-2xl border p-4" style={{ background: theme.panel, borderColor: theme.line }}>
       <h2 className="text-[20px] font-bold min-[1100px]:text-[22px]" style={SERIF}>Today&apos;s chores</h2>
       <div className="mt-3 flex flex-col gap-2">
         {routines.slice(0, CHORE_ROWS).map(row)}
@@ -2087,7 +2091,7 @@ function MomBot({ data, tz, now, theme, compact = false }: { data: DisplayData |
   const tomorrow = placed.filter((e) => !e.all_day && e.startDay === shift(here.day, 1)).sort((a, b) => a.startMin - b.startMin)[0];
   if (tomorrow) lines.push(`Tomorrow: ${name(tomorrow)}'s ${tomorrow.title.toLowerCase()} at ${timeLabel(tomorrow.startMin)}.`);
   return (
-    <div className="rounded-2xl p-4" style={{ background: theme.night ? "#1f2a27" : "#e4efe6" }}>
+    <div data-tour="oma" className="rounded-2xl p-4" style={{ background: theme.night ? "#1f2a27" : "#e4efe6" }}>
       <div className="text-[13px] font-semibold tracking-wide" style={{ color: theme.muted }}>OMA</div>
       {compact ? (
         // A native disclosure, so tapping shows the rest without scripts too.

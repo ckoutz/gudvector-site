@@ -92,7 +92,7 @@ export function Groceries({ server, theme, onTouch, onSaved }: {
   };
 
   return (
-    <section className="rounded-2xl border p-4" style={{ background: theme.panel, borderColor: theme.line }}>
+    <section data-tour="shopping" className="rounded-2xl border p-4" style={{ background: theme.panel, borderColor: theme.line }}>
       <div className="mb-1 flex items-baseline justify-between gap-2">
         <h2 className="text-[20px] font-bold min-[1100px]:text-[22px]" style={SERIF}>Shopping list</h2>
         {checked.length > 0 && (
