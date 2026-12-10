@@ -1,7 +1,7 @@
 "use client";
 
 import { CloseX, RedX, xCorner } from "./close-x";
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { CardAction, DisplayCard, DisplayData } from "@/lib/household";
 import { type Mover, ResizeHandle } from "./board-move";
 import type { Theme } from "./counter";
@@ -93,6 +93,15 @@ export function PictureCards({ cards, theme, onAction, mover }: {
     const t = setTimeout(() => setMessage(null), NOTE_MS);
     return () => clearTimeout(t);
   }, [message]);
+  const strip = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  useEffect(() => {
+    const el = strip.current;
+    if (!el) return;
+    const watch = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
   const board = cards.filter((c) => !c.on_shelf);
   const shelf = cards.filter((c) => c.on_shelf);
   const n = board.length;
@@ -113,7 +122,7 @@ export function PictureCards({ cards, theme, onAction, mover }: {
     return at?.position || pinned ? at : mover?.place(key, 28);
   };
   return (
-    <div className={`${mover?.free ? "" : "relative "}min-h-0 flex-1`}>
+    <div ref={strip} className={`${mover?.free ? "" : "relative "}min-h-0 flex-1`}>
       {board.map((card, i) => {
         const key = `c-${card.id}`;
         const col = i % cols;
@@ -123,6 +132,9 @@ export function PictureCards({ cards, theme, onAction, mover }: {
         const left = (100 / cols) * (col + 0.5) + (seeded(card.id, 1) - 0.5) * 8;
         const top = (100 / rowsN) * row + seeded(card.id, 2) * 6;
         const tilt = (seeded(card.id, 5) - 0.5) * 12;
+        // Half the card's width plus room for its tilt, so it stays inside the board.
+        const tall = size ? (size.h / rowsN) * 0.92 : 0;
+        const half = size ? Math.min((tall * shape) / 2, (size.w / cols) * 0.65) + tall * 0.06 : 0;
         return (
           <a
             key={card.id}
@@ -136,7 +148,7 @@ export function PictureCards({ cards, theme, onAction, mover }: {
             className="absolute block"
             {...mover?.item(key, false)}
             style={spotted(place(key, card.pinned, i), tilt, {
-              left: `${left}%`,
+              left: mover?.free || !size ? `${left}%` : `${Math.max(half, Math.min((size.w * left) / 100, size.w - half))}px`,
               top: `${top}%`,
               height: `${(100 / rowsN) * 0.92}%`,
               aspectRatio: `${shape}`,

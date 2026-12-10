@@ -303,7 +303,7 @@ export function AddEvent({ data, today, theme, onUse, ask, onTodo, onEdited, onC
               )}
               {!editing && (
               <div className="mt-3 flex flex-wrap gap-2">
-                <button type="button" onClick={() => setWho(null)} className="rounded-full border-2 px-5 py-2.5 text-[17px] font-semibold" style={pill(who === null)}>Family</button>
+                <button type="button" onClick={() => setWho(null)} className="rounded-full border-2 px-5 py-2.5 text-[17px] font-semibold" style={pill(!people.some((p) => p.id === who))}>Family</button>
                 {people.map((p) => (
                   <button key={p.id} type="button" onClick={() => setWho(p.id)} className="rounded-full border-2 px-5 py-2.5 text-[17px] font-semibold" style={pill(who === p.id)}>{p.name}</button>
                 ))}
