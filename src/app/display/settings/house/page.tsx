@@ -47,7 +47,7 @@ function YourHouse({ h }: { h: HouseData }) {
       <h2 className={h2}>Your house</h2>
       {!p.saved && <p className="mb-3 text-[16px] text-[#6b665c]">Not saved yet: fill it in and Save, or text Oma about the house.</p>}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <label className={field}>Zip code (Concord, CA)<input name="zip" defaultValue={p.zip} inputMode="numeric" maxLength={10} className={select} /></label>
+        <label className={field}>{demoName("Zip code (Concord, CA)")}<input name="zip" defaultValue={p.zip} inputMode="numeric" maxLength={10} className={select} /></label>
         <label className={field}>Kind of house<input name="kind" defaultValue={p.kind} maxLength={80} placeholder="1-story ranch" className={select} /></label>
         <label className={field}>Built about<input name="built" type="number" min={1800} max={2100} defaultValue={p.built ?? ""} className={select} /></label>
         <label className={field}>Basement
