@@ -4,6 +4,7 @@ import { CloseX } from "./close-x";
 import { useEffect, useState, type CSSProperties } from "react";
 import QRCode from "qrcode";
 import type { DisplayData, DisplayEvent } from "@/lib/household";
+import { isPilot } from "@/lib/pilot-flag";
 import type { Theme } from "./counter";
 
 const shiftDay = (d: string, n: number) => {
@@ -133,7 +134,7 @@ export function EventCard({ data, e, when, theme, onClose, onEdit, onDeleted, st
         ) : step === "removeYes" || step === "removing" ? (
           <>
             <p className="text-[20px] leading-snug">
-              Remove &quot;{status}&quot; {whole ? (oneDay ? `on ${dayName(first)}` : `from ${dayName(first)} to ${dayName(last)}`) : `on ${dayName(pickDay ?? first)} only`}? It changes {calendar === "Family calendar" ? "the Family calendar" : calendar} in Google too.
+              Remove &quot;{status}&quot; {whole ? (oneDay ? `on ${dayName(first)}` : `from ${dayName(first)} to ${dayName(last)}`) : `on ${dayName(pickDay ?? first)} only`}? It changes {calendar === "Family calendar" ? "the Family calendar" : calendar}{isPilot ? "" : " in Google"} too.
             </p>
             {error && <p className="mt-2 text-[15px] font-semibold" style={{ color: theme.night ? "#f3b48c" : "#8a3b12" }}>{error}</p>}
             <div className="mt-4 flex justify-end gap-2">
