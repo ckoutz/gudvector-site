@@ -49,8 +49,8 @@ export default function PilotPrivacy() {
       </Part>
       <Part title="How long we keep it">
         <p>
-          While your family uses Oma. Messages and Oma&rsquo;s replies are kept until your family&rsquo;s information is
-          deleted. Deleted events, chores and list items are gone right away. A removed picture or sticker can be put back
+          While your family uses Oma. Messages, Oma&rsquo;s replies and your YES confirmations are deleted after 90 days.
+          Deleted events, chores and list items are gone right away. A removed picture or sticker can be put back
           for 30 days, then it&rsquo;s deleted, and a picture that was never used is deleted after 7 days.
         </p>
         <p>
@@ -58,8 +58,10 @@ export default function PilotPrivacy() {
           to 30 more days, then it&rsquo;s gone.
         </p>
         <p>
-          When you cancel or the pilot ends, ask us to delete your family&rsquo;s information and we will. Ask us any time
-          for a copy, or to delete it.
+          Ask us any time, including when you cancel or the pilot ends, and we delete your family&rsquo;s information in
+          one step: people, events, chores, lists, reminders, pictures, stickers, messages and settings. If you pay
+          monthly, cancel in Stripe first so you aren&rsquo;t charged again; Stripe keeps its own payment records. Ask us
+          any time for a copy.
         </p>
       </Part>
       <Part title="Questions">
