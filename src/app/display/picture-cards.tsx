@@ -76,8 +76,9 @@ function spotted(spot: CSSProperties | undefined, tilt: number, auto: CSSPropert
   return spot?.position ? { ...spot, transform: `rotate(${tilt}deg)` } : { ...auto, ...spot };
 }
 
-export function PictureCards({ cards, theme, onAction, mover }: {
+export function PictureCards({ cards, theme, onAction, mover, shelfShown = true }: {
   data: DisplayData;
+  shelfShown?: boolean;
   mover?: Mover;
   cards: DisplayCard[];
   theme: Theme;
@@ -181,7 +182,7 @@ export function PictureCards({ cards, theme, onAction, mover }: {
           {message}
         </p>
       )}
-      {shelf.length > 0 && (
+      {shelfShown && shelf.length > 0 && (
         <details className="absolute bottom-1 right-1 z-30">
           <summary className="cursor-pointer list-none rounded-full border px-4 py-2 text-[16px] font-semibold" style={button}>Shelf ({shelf.length})</summary>
           <div className="absolute bottom-12 right-0 grid w-[min(560px,80vw)] grid-cols-3 gap-3 rounded-2xl border p-3 shadow-2xl" style={{ background: theme.panel, borderColor: theme.line }}>

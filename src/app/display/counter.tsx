@@ -994,7 +994,8 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
   const pick = (id: string) => go(view, focus === id ? null : id);
   const away = view === "month" ? shown.slice(0, 7) !== today.slice(0, 7) : view === "week" ? start !== range("week", today, mon)[0] : shown !== today;
   const c = clock(here.minutes);
-  const boardView = (d: DisplayData) => (
+  // The screen saver shows it as full screen: no title row, controls or hint.
+  const boardView = (d: DisplayData, saver = false) => (
   <Board
     data={d}
     pins={d.pins ?? []}
@@ -1010,7 +1011,8 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
     today={today}
     tz={tz}
     theme={theme}
-    full={full}
+    full={full || saver}
+    saver={saver}
     onFull={() => setFull(true)}
     onLayout={(layout, saved) => setLocal((x) => ({ ...x, layout: { ...layout, removed: x.layout?.removed } }), saved)}
   />
@@ -1062,8 +1064,8 @@ export function Counter({ sample, initial, addFailed = false }: { sample: boolea
       )}
       {data && !preview && <KitchenTimers server={data.timers ?? []} theme={theme} picking={timerPick} onClose={() => setTimerPick(false)} />}
       {asleep && idleBoard && data ? (
-        <div className="fixed inset-0 z-[80] flex flex-col p-5" style={{ background: theme.bg }}>
-          <div inert className="pointer-events-none flex min-h-0 flex-1 flex-col">{boardView(data)}</div>
+        <div className="fixed inset-0 z-[80] flex flex-col p-1.5" style={{ background: theme.bg }}>
+          <div inert className="pointer-events-none flex min-h-0 flex-1 flex-col">{boardView(data, true)}</div>
           <button type="button" aria-label="Wake the screen" onClick={wake} className="absolute inset-0" />
         </div>
       ) : (

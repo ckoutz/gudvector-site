@@ -408,13 +408,15 @@ function freshSticker(): { key: string; turn: number; spot: [number, number, num
   };
 }
 
-export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick, onAdd, onDelete, onEdit, saveFailed, today, tz, theme, full = false, onFull, onLayout }: {
+export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick, onAdd, onDelete, onEdit, saveFailed, today, tz, theme, full = false, saver = false, onFull, onLayout }: {
   data: DisplayData; pins: DisplayPin[]; chores: DisplayChore[]; ticks: Ticks; onTick: (id: string, done: boolean) => void;
   pictures?: DisplayCard[]; onCard?: (id: string, action: CardAction) => Promise<string | null>;
   onAdd: (memberId: string, text: string) => Promise<boolean>; onDelete: (id: string) => Promise<boolean>;
   onEdit?: (memberId: string, edit: StickyEdit) => Promise<boolean>;
   saveFailed: boolean; today: string; tz: string; theme: Theme;
   full?: boolean; onFull?: () => void;
+  // The screen saver: the board alone, without the Shelf button.
+  saver?: boolean;
   onLayout?: (layout: { boxes: Record<string, BoardBox>; order: string[]; stickers: Record<string, BoardSticker> }, saved: Promise<unknown>) => void;
 }) {
   // Once there are pictures, the area stays so taking the last one down keeps its place.
@@ -1083,7 +1085,7 @@ export function Board({ data, pins, chores, pictures = [], onCard, ticks, onTick
       </div>
       {showPictures && onCard && (
         <div className="flex min-h-0 flex-[1.3] px-4 pb-4 pt-2">
-          <PictureCards data={data} cards={pictures} theme={theme} onAction={cardAct ?? onCard} mover={mover} />
+          <PictureCards data={data} cards={pictures} theme={theme} onAction={cardAct ?? onCard} mover={mover} shelfShown={!saver} />
         </div>
       )}
       </div>
