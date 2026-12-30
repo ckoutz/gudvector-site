@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import type { VoiceReply } from "@/lib/household";
 import { CloseX } from "./close-x";
+import { pcmReader } from "./pcm";
 import type { Theme } from "./counter";
 
 // Tap to talk: listening ends on a second tap, after QUIET_MS of quiet once
@@ -44,6 +45,41 @@ async function ask(path: string, init: RequestInit): Promise<VoiceReply | null> 
   return res?.ok ? ((await res.json()) as VoiceReply) : null;
 }
 
+const JSON_TYPE = { "Content-Type": "application/json" };
+
+// Plays Oma's answer as its first audio arrives; if none came, the whole reply as before.
+async function playAsItComes() {
+  const ctx = speaker;
+  if (!ctx) return;
+  let started = false;
+  try {
+    const res = await fetch("/display/voice/say", { method: "POST", headers: JSON_TYPE, body: "{}" });
+    if (!res.ok || !res.body) throw new Error("no stream");
+    const rate = Number(res.headers.get("x-sample-rate")) || 24_000;
+    const read = pcmReader();
+    const pieces = res.body.getReader();
+    let at = 0;
+    for (;;) {
+      const { done, value } = await pieces.read();
+      if (done) break;
+      const samples = read(value);
+      if (!samples.length) continue;
+      const buffer = ctx.createBuffer(1, samples.length, rate);
+      buffer.getChannelData(0).set(samples);
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ctx.destination);
+      at = Math.max(at, ctx.currentTime + 0.1);
+      source.start(at);
+      at += buffer.duration;
+      started = true;
+    }
+  } catch {}
+  if (started) return;
+  const whole = await ask("/display/voice/say", { headers: JSON_TYPE, body: JSON.stringify({ whole: true }) });
+  if (whole) await play(whole.audio);
+}
+
 // Tap the mic to talk; the mic is on only while it shows Listening.
 // onChanged: after every answer, since a YES may have changed what the screen shows.
 export function OmaVoice({ theme, onChanged }: { theme: Theme; onChanged: () => void }) {
@@ -60,7 +96,7 @@ export function OmaVoice({ theme, onChanged }: { theme: Theme; onChanged: () => 
     if (!reply) return setProblem("Oma couldn't answer just now. Try again.");
     setSaid(reply);
     onChanged();
-    void play(reply.audio);
+    void (reply.stream ? playAsItComes() : play(reply.audio));
   };
 
   const start = async () => {

@@ -1025,7 +1025,8 @@ export async function flightCall(key: string, method: "GET" | "PUT" | "DELETE", 
   }
 }
 
-export type VoiceReply = { heard: string; reply: string; audio: string };
+// stream: audio is empty and comes from voiceSay as it's made (GVAS's switch decides).
+export type VoiceReply = { heard: string; reply: string; audio: string; stream?: boolean };
 
 // Oma's tap to talk: "" = a recorded clip, "text" = the YES/No buttons, "sample" = Hear it.
 export async function voiceCall(key: string, path: "" | "text" | "sample", body: BodyInit, contentType: string): Promise<{ ok: true; data: VoiceReply } | { ok: false; status: number }> {
@@ -1033,17 +1034,29 @@ export async function voiceCall(key: string, path: "" | "text" | "sample", body:
   try {
     const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/voice${path ? `/${path}` : ""}`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": contentType },
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": contentType, "X-Voice-Stream": "1" },
       body,
       cache: "no-store",
       signal: AbortSignal.timeout(45_000),
     });
     if (!res.ok) return { ok: false, status: [401, 404, 413, 422, 429].includes(res.status) ? res.status : 503 };
     const data = (await res.json()) as Partial<VoiceReply>;
-    return { ok: true, data: { heard: String(data.heard ?? ""), reply: String(data.reply ?? ""), audio: String(data.audio ?? "") } };
+    return { ok: true, data: { heard: String(data.heard ?? ""), reply: String(data.reply ?? ""), audio: String(data.audio ?? ""), stream: data.stream === true } };
   } catch {
     return { ok: false, status: 503 };
   }
+}
+
+// Oma's last spoken answer on this screen: raw PCM as it's made, or whole (JSON, base64 MP3).
+export async function voiceSay(key: string, whole: boolean): Promise<Response | null> {
+  if (!gvasEnv.apiUrl) return null;
+  return fetch(`${gvasEnv.apiUrl}/v1/household/display/voice/say`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ whole }),
+    cache: "no-store",
+    signal: AbortSignal.timeout(45_000),
+  }).catch(() => null);
 }
 
 // Dinner: a vote tapped on the screen, or the one-time setup from Settings.

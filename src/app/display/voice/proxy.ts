@@ -1,17 +1,19 @@
 import { cookies } from "next/headers";
 import { gvasEnv } from "@/lib/gvas";
-import { DISPLAY_COOKIE, voiceCall } from "@/lib/household";
+import { DISPLAY_COOKIE, voiceCall, voiceSay } from "@/lib/household";
 
 const NO_STORE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
 const MAX_CLIP = 2 * 1024 * 1024;
 
 // Shared by the voice routes: same-origin only, the screen's cookie, then GVAS.
-export async function relay(request: Request, path: "" | "text" | "sample") {
+function sameOrigin(request: Request) {
   const origin = request.headers.get("origin");
   const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
-  if (!origin || !host || URL.parse(origin)?.host !== host) {
-    return Response.json({ ok: false }, { status: 403, headers: NO_STORE });
-  }
+  return !!origin && !!host && URL.parse(origin)?.host === host;
+}
+
+export async function relay(request: Request, path: "" | "text" | "sample") {
+  if (!sameOrigin(request)) return Response.json({ ok: false }, { status: 403, headers: NO_STORE });
   let body: BodyInit = "{}";
   let type = "application/json";
   if (path === "") {
@@ -37,4 +39,25 @@ export async function relay(request: Request, path: "" | "text" | "sample") {
   const result = await voiceCall(key, path, body, type);
   if (result.ok) return Response.json(result.data, { headers: NO_STORE });
   return Response.json({ ok: false }, { status: result.status, headers: NO_STORE });
+}
+
+// Oma's last answer spoken as it's made; passed straight through so it starts playing early.
+export async function say(request: Request) {
+  if (!sameOrigin(request)) return Response.json({ ok: false }, { status: 403, headers: NO_STORE });
+  let whole: unknown = false;
+  try {
+    ({ whole } = (await request.json()) as { whole?: unknown });
+  } catch {}
+  if (gvasEnv.mock) return Response.json({ ok: false }, { status: 404, headers: NO_STORE });
+  const key = (await cookies()).get(DISPLAY_COOKIE)?.value;
+  if (!key) return Response.json({ ok: false }, { status: 401, headers: NO_STORE });
+  const res = await voiceSay(key, whole === true);
+  if (!res?.ok || !res.body) {
+    const status = res && [401, 404, 429].includes(res.status) ? res.status : 503;
+    return Response.json({ ok: false }, { status, headers: NO_STORE });
+  }
+  if (whole === true) return Response.json(await res.json(), { headers: NO_STORE });
+  return new Response(res.body, {
+    headers: { ...NO_STORE, "Content-Type": "audio/pcm", "X-Sample-Rate": res.headers.get("x-sample-rate") ?? "24000" },
+  });
 }
