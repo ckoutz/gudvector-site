@@ -69,7 +69,7 @@ async function playAsItComes() {
       const source = ctx.createBufferSource();
       source.buffer = buffer;
       source.connect(ctx.destination);
-      at = Math.max(at, ctx.currentTime + 0.1);
+      if (at < ctx.currentTime) at = ctx.currentTime + 0.1;
       source.start(at);
       at += buffer.duration;
       started = true;
