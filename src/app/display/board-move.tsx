@@ -2,6 +2,7 @@
 
 import { type CSSProperties, type DragEvent, type MouseEvent, type PointerEvent, type RefObject, useEffect, useRef, useState } from "react";
 import type { BoardBox } from "@/lib/household";
+import { tapOnItem } from "./tap";
 
 // Hold this long without moving to pick an item up; a plain tap still enlarges it.
 const HOLD_MS = 500;
@@ -274,21 +275,17 @@ export function useBoardMove(
       onPointerCancel: up,
       onClickCapture: (e) => {
         const el = e.currentTarget as HTMLElement;
-        // A tap on one of its own buttons (a chore line, +, Take down) does that instead.
+        // A tap on one of its own buttons (a chore line, +, Take down) does that, once the item is in front.
         const control = (e.target as Element).closest("button, input, label, summary");
         const own = !!control && el.contains(control);
-        if (swallow.current || (held === key && !own)) {
-          swallow.current = false;
-          e.preventDefault();
-          e.stopPropagation();
-          return;
-        }
-        // A tap on a partly covered item brings it to the front; the next tap enlarges it.
-        if (!own && covered(el)) {
-          e.preventDefault();
-          e.stopPropagation();
-          raise(key);
-        }
+        const action = tapOnItem({ justMoved: swallow.current, heldHere: held === key, onOwnControl: own, covered: () => covered(el) });
+        if (action === "pass") return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (action === "swallow") swallow.current = false;
+        // A tap anywhere on a partly covered item, its lines included, only brings
+        // it to the front; the next tap checks off a line or enlarges it.
+        else raise(key);
       },
       onContextMenu: (e) => e.preventDefault(),
       // A link or picture dragged by the browser would cancel the move.
