@@ -7,6 +7,7 @@ import type { Theme } from "./counter";
 
 const MINUTES = [1, 3, 5, 10, 15, 20, 30, 45, 60];
 // The server drops a finished timer after 30 minutes; the screen stops ringing then too.
+const QUICK_MS = 3_000;
 const RING_MS = 30 * 60_000;
 
 // Safari only lets a page make sound after a touch, so the first touch arms the alarm.
@@ -51,7 +52,7 @@ function left(ms: number): string {
 }
 
 // Kitchen timers: a strip everyone can see across the room, plus the picker.
-export function KitchenTimers({ server, people, theme, picking, onClose }: { server: DisplayTimer[]; people: TimerPerson[]; theme: Theme; picking: boolean; onClose: () => void }) {
+export function KitchenTimers({ server: shown, people, theme, picking, onClose }: { server: DisplayTimer[]; people: TimerPerson[]; theme: Theme; picking: boolean; onClose: () => void }) {
   const [added, setAdded] = useState<DisplayTimer[]>([]);
   const [stopped, setStopped] = useState<string[]>([]);
   const [now, setNow] = useState(() => Date.now());
@@ -69,6 +70,9 @@ export function KitchenTimers({ server, people, theme, picking, onClose }: { ser
     onClose();
   };
 
+  // While a timer runs, GVAS is asked every few seconds, so one stopped by text stops here too.
+  const [quick, setQuick] = useState<{ list: DisplayTimer[]; from: DisplayTimer[] } | null>(null);
+  const server = quick && quick.from === shown ? quick.list : shown;
   const seen = new Set(server.map((t) => t.id));
   // Once GVAS lists a timer started here, it alone says whether it's still going.
   if (added.some((t) => seen.has(t.id))) setAdded(added.filter((t) => !seen.has(t.id)));
@@ -77,6 +81,24 @@ export function KitchenTimers({ server, people, theme, picking, onClose }: { ser
     .sort((a, b) => Date.parse(a.ends_at) - Date.parse(b.ends_at));
   const ringing = timers.filter((t) => Date.parse(t.ends_at) <= now);
   const live = timers.length > 0;
+
+  useEffect(() => {
+    if (!live) return;
+    let gone = false;
+    const check = async () => {
+      try {
+        const res = await fetch("/display/timers", { cache: "no-store" });
+        if (res.status !== 200) return;
+        const list = (await res.json()) as DisplayTimer[];
+        if (!gone && Array.isArray(list)) setQuick({ list, from: shown });
+      } catch {}
+    };
+    const t = setInterval(check, QUICK_MS);
+    return () => {
+      gone = true;
+      clearInterval(t);
+    };
+  }, [live, shown]);
 
   // Only the strip ticks each second, never the whole screen.
   useEffect(() => {

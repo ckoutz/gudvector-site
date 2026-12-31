@@ -1,8 +1,19 @@
 import { cookies } from "next/headers";
 import { gvasEnv } from "@/lib/gvas";
-import { DISPLAY_COOKIE, startTimer } from "@/lib/household";
+import { DISPLAY_COOKIE, listTimers, startTimer } from "@/lib/household";
 
 const NO_STORE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
+
+// The paired screen's running timers, checked every few seconds while one runs, so a
+// timer stopped by text stops ringing here too.
+export async function GET() {
+  if (gvasEnv.mock) return new Response(null, { status: 204, headers: NO_STORE });
+  const key = (await cookies()).get(DISPLAY_COOKIE)?.value;
+  if (!key) return Response.json({ ok: false }, { status: 401, headers: NO_STORE });
+  const result = await listTimers(key);
+  if (result.ok) return Response.json(result.data, { headers: NO_STORE });
+  return Response.json({ ok: false }, { status: result.status, headers: NO_STORE });
+}
 
 // Starts a kitchen timer for the paired screen. JSON { label, seconds }.
 export async function POST(request: Request) {
