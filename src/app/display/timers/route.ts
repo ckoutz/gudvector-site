@@ -7,7 +7,7 @@ const NO_STORE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
 // The paired screen's running timers, checked every few seconds while one runs, so a
 // timer stopped by text stops ringing here too.
 export async function GET() {
-  if (gvasEnv.mock) return Response.json(null, { status: 204, headers: NO_STORE });
+  if (gvasEnv.mock) return new Response(null, { status: 204, headers: NO_STORE });
   const key = (await cookies()).get(DISPLAY_COOKIE)?.value;
   if (!key) return Response.json({ ok: false }, { status: 401, headers: NO_STORE });
   const result = await listTimers(key);
