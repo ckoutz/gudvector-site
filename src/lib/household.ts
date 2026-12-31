@@ -975,6 +975,22 @@ export async function startTimer(key: string, label: string, seconds: number, te
 }
 
 // Stops a kitchen timer, counting down or ringing.
+// The timers still counting down or ringing, for the screen's quick check while one runs.
+export async function listTimers(key: string): Promise<{ ok: true; data: DisplayTimer[] } | { ok: false; status: number }> {
+  if (!gvasEnv.apiUrl) return { ok: false, status: 503 };
+  try {
+    const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/timers`, {
+      headers: { Authorization: `Bearer ${key}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return { ok: false, status: res.status === 401 ? 401 : 503 };
+    return { ok: true, data: (await res.json()) as DisplayTimer[] };
+  } catch {
+    return { ok: false, status: 503 };
+  }
+}
+
 export async function stopTimer(key: string, id: string): Promise<"ok" | "unauthorized" | "unavailable"> {
   if (!gvasEnv.apiUrl) return "unavailable";
   try {
