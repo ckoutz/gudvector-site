@@ -139,6 +139,8 @@ export type DisplayData = {
   removed_cards?: RemovedCard[];
   // Kitchen timers counting down or ringing, soonest first.
   timers?: DisplayTimer[];
+  // Who a timer can be for (texted when it ends); only when timer texts are on.
+  timer_people?: TimerPerson[];
   // The shared grocery list: open lines, then today's checked ones.
   groceries?: DisplayGrocery[];
   // Cam's flight today, set by text (after YES) or typed in the plane panel.
@@ -228,6 +230,9 @@ export type LiveFlight = {
 export type DisplayGrocery = { id: string; text: string; done_at: string | null };
 
 export type DisplayTimer = { id: string; label: string; seconds: number; ends_at: string };
+
+// texts: this person said YES to Oma's texts, so a timer can text them.
+export type TimerPerson = { id: string; name: string; texts: boolean };
 
 // Left, top, width, height as fractions of the cork board.
 export type BoardBox = [number, number, number, number];
@@ -950,13 +955,13 @@ function sampleWeather(today: string): DisplayWeather {
 }
 
 // Starts a kitchen timer from the paired screen; GVAS keeps its end time.
-export async function startTimer(key: string, label: string, seconds: number): Promise<{ ok: true; data: DisplayTimer } | { ok: false; status: number }> {
+export async function startTimer(key: string, label: string, seconds: number, textTo: string[] = []): Promise<{ ok: true; data: DisplayTimer } | { ok: false; status: number }> {
   if (!gvasEnv.apiUrl) return { ok: false, status: 503 };
   try {
     const res = await fetch(`${gvasEnv.apiUrl}/v1/household/display/timers`, {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ label, seconds }),
+      body: JSON.stringify(textTo.length ? { label, seconds, text_to: textTo } : { label, seconds }),
       cache: "no-store",
       signal: AbortSignal.timeout(10_000),
     });
