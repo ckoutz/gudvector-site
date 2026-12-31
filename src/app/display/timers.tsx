@@ -64,6 +64,10 @@ export function KitchenTimers({ server, people, theme, picking, onClose }: { ser
   const busy = useRef(false);
   const chosen = people.filter((p) => who === "both" || p.id === who);
   const noText = chosen.filter((p) => !p.texts).map((p) => p.name);
+  const close = () => {
+    setWho("");
+    onClose();
+  };
 
   const seen = new Set(server.map((t) => t.id));
   // Once GVAS lists a timer started here, it alone says whether it's still going.
@@ -174,11 +178,11 @@ export function KitchenTimers({ server, people, theme, picking, onClose }: { ser
         </div>
       )}
       {picking && (
-        <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/40 p-4" onClick={(e) => e.target === e.currentTarget && onClose()}>
-          <div data-draft role="dialog" aria-label="Kitchen timer" className="w-[min(560px,94vw)] rounded-2xl border p-5 shadow-2xl" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }}>
+        <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/40 p-4" onClick={(e) => e.target === e.currentTarget && close()}>
+          <div data-draft role="dialog" aria-label="Kitchen timer" className="max-h-full w-[min(560px,94vw)] overflow-y-auto rounded-2xl border p-5 shadow-2xl" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }}>
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-[22px] font-bold">Kitchen timer</h2>
-              <CloseX onClose={onClose} className="" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }} />
+              <CloseX onClose={close} className="" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }} />
             </div>
             <label className="mb-3 block text-[15px]" style={{ color: theme.muted }}>
               Name (optional)
