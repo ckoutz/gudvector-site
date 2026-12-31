@@ -14,9 +14,12 @@ export async function POST(request: Request) {
   }
   let label: unknown;
   let seconds: unknown;
+  let textTo: unknown;
   try {
-    ({ label, seconds } = (await request.json()) as { label?: unknown; seconds?: unknown });
+    ({ label, seconds, text_to: textTo } = (await request.json()) as { label?: unknown; seconds?: unknown; text_to?: unknown });
   } catch {}
+  // Members to text when it ends; GVAS texts only those who said YES.
+  const people = Array.isArray(textTo) ? textTo.filter((id): id is string => typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id)).slice(0, 8) : [];
   const name = typeof label === "string" ? label.split(/\s+/).join(" ").trim().slice(0, 40) : "";
   if (typeof seconds !== "number" || !Number.isInteger(seconds) || seconds < 1 || seconds > 12 * 3600) {
     return Response.json({ ok: false }, { status: 400, headers: NO_STORE });
@@ -27,7 +30,7 @@ export async function POST(request: Request) {
   }
   const key = (await cookies()).get(DISPLAY_COOKIE)?.value;
   if (!key) return Response.json({ ok: false }, { status: 401, headers: NO_STORE });
-  const result = await startTimer(key, name, seconds);
+  const result = await startTimer(key, name, seconds, people);
   if (result.ok) return Response.json(result.data, { status: 201, headers: NO_STORE });
   return Response.json({ ok: false }, { status: result.status, headers: NO_STORE });
 }

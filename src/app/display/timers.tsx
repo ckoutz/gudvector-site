@@ -2,7 +2,7 @@
 
 import { CloseX } from "./close-x";
 import { useEffect, useRef, useState } from "react";
-import type { DisplayTimer } from "@/lib/household";
+import type { DisplayTimer, TimerPerson } from "@/lib/household";
 import type { Theme } from "./counter";
 
 const MINUTES = [1, 3, 5, 10, 15, 20, 30, 45, 60];
@@ -51,7 +51,7 @@ function left(ms: number): string {
 }
 
 // Kitchen timers: a strip everyone can see across the room, plus the picker.
-export function KitchenTimers({ server, theme, picking, onClose }: { server: DisplayTimer[]; theme: Theme; picking: boolean; onClose: () => void }) {
+export function KitchenTimers({ server, people, theme, picking, onClose }: { server: DisplayTimer[]; people: TimerPerson[]; theme: Theme; picking: boolean; onClose: () => void }) {
   const [added, setAdded] = useState<DisplayTimer[]>([]);
   const [stopped, setStopped] = useState<string[]>([]);
   const [now, setNow] = useState(() => Date.now());
@@ -59,7 +59,15 @@ export function KitchenTimers({ server, theme, picking, onClose }: { server: Dis
   const [name, setName] = useState("");
   const [other, setOther] = useState("");
   const [failed, setFailed] = useState(false);
+  // Who it's for: "" is just the screen, "both" is everyone listed, else one person's id.
+  const [who, setWho] = useState("");
   const busy = useRef(false);
+  const chosen = people.filter((p) => who === "both" || p.id === who);
+  const noText = chosen.filter((p) => !p.texts).map((p) => p.name);
+  const close = () => {
+    setWho("");
+    onClose();
+  };
 
   const seen = new Set(server.map((t) => t.id));
   // Once GVAS lists a timer started here, it alone says whether it's still going.
@@ -113,13 +121,14 @@ export function KitchenTimers({ server, theme, picking, onClose }: { server: Dis
       const res = await fetch("/display/timers", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ label: name.trim() || "Timer", seconds: Math.round(minutes * 60) }),
+        body: JSON.stringify({ label: name.trim() || "Timer", seconds: Math.round(minutes * 60), text_to: chosen.filter((p) => p.texts).map((p) => p.id) }),
       });
       if (!res.ok) throw new Error();
       const timer = (await res.json()) as DisplayTimer;
       setAdded((a) => [...a, timer]);
       setName("");
       setOther("");
+      setWho("");
       onClose();
     } catch {
       setFailed(true);
@@ -169,11 +178,11 @@ export function KitchenTimers({ server, theme, picking, onClose }: { server: Dis
         </div>
       )}
       {picking && (
-        <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/40 p-4" onClick={(e) => e.target === e.currentTarget && onClose()}>
-          <div data-draft role="dialog" aria-label="Kitchen timer" className="w-[min(560px,94vw)] rounded-2xl border p-5 shadow-2xl" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }}>
+        <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/40 p-4" onClick={(e) => e.target === e.currentTarget && close()}>
+          <div data-draft role="dialog" aria-label="Kitchen timer" className="max-h-full w-[min(560px,94vw)] overflow-y-auto rounded-2xl border p-5 shadow-2xl" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }}>
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-[22px] font-bold">Kitchen timer</h2>
-              <CloseX onClose={onClose} className="" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }} />
+              <CloseX onClose={close} className="" style={{ background: theme.panel, borderColor: theme.line, color: theme.ink }} />
             </div>
             <label className="mb-3 block text-[15px]" style={{ color: theme.muted }}>
               Name (optional)
@@ -186,6 +195,33 @@ export function KitchenTimers({ server, theme, picking, onClose }: { server: Dis
                 style={{ borderColor: theme.line, background: theme.bg, color: theme.ink }}
               />
             </label>
+            {people.length > 0 && (
+              <div className="mb-3">
+                <div className="mb-1 text-[15px]" style={{ color: theme.muted }}>
+                  Who is it for?
+                </div>
+                <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Who is it for?">
+                  {[{ id: "", name: "Just the screen" }, ...people, ...(people.length === 2 ? [{ id: "both", name: "Both" }] : [])].map((p) => (
+                    <button
+                      key={p.id || "screen"}
+                      type="button"
+                      role="radio"
+                      aria-checked={who === p.id}
+                      onClick={() => setWho(p.id)}
+                      className={chip}
+                      style={who === p.id ? { background: "#2f6b3a", borderColor: "#2f6b3a", color: "#fff" } : { borderColor: theme.line, background: theme.bg }}
+                    >
+                      {p.name}
+                    </button>
+                  ))}
+                </div>
+                {noText.length > 0 && (
+                  <p className="mt-2 text-[15px]" style={{ color: theme.muted }}>
+                    {noText.join(" and ")} {noText.length === 1 ? "hasn't" : "haven't"} said YES to Oma&apos;s texts yet, so no text goes to {noText.length === 1 ? noText[0] : "them"}. The screen still rings.
+                  </p>
+                )}
+              </div>
+            )}
             <div className="grid grid-cols-3 gap-2">
               {MINUTES.map((m) => (
                 <button key={m} type="button" onClick={() => void start(m)} className={`${chip} justify-center`} style={{ borderColor: theme.line, background: theme.bg }}>
